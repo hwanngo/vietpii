@@ -1,0 +1,4 @@
+target/
+# Thư viện native do build.sh dựng ra. Không commit nhị phân vào kho; CI dựng
+# cho từng nền tảng rồi nhúng vào jar phát hành.
+/src/main/resources/vietpii/native/

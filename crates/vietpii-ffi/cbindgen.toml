@@ -1,0 +1,42 @@
+# Sinh header: `cbindgen --config crates/vietpii-ffi/cbindgen.toml \
+#   --crate vietpii-ffi --output crates/vietpii-ffi/include/vietpii.h`
+#
+# Header được **commit** vào kho, và CI kiểm lại rằng sinh ra đúng file đã
+# commit. Lý do: Go (cgo) và Java (jextract, nếu dùng) đọc header này, nên nó
+# là một phần API công khai. Nếu chỉ sinh lúc build thì một thay đổi ABI sẽ lặng
+# lẽ đi qua review.
+language = "C"
+header = """/* vietpii — C ABI.
+ *
+ * SINH TỰ ĐỘNG bởi cbindgen từ crates/vietpii-ffi. Đừng sửa tay.
+ * Sinh lại:
+ *   cbindgen --config crates/vietpii-ffi/cbindgen.toml \\
+ *            --crate vietpii-ffi --output crates/vietpii-ffi/include/vietpii.h
+ *
+ * Giấy phép: MIT HOẶC Apache-2.0.
+ */"""
+include_guard = "VIETPII_H"
+pragma_once = false
+autogen_warning = ""
+cpp_compat = true
+documentation = true
+documentation_style = "doxy"
+tab_width = 4
+style = "type"
+usize_is_size_t = true
+sys_includes = ["stdbool.h", "stdint.h", "stdlib.h"]
+no_includes = true
+
+[export]
+prefix = ""
+include = ["VietpiiStatus", "VietpiiOperatorKind"]
+
+[export.rename]
+# Kiểu mờ: cbindgen biết chúng từ chữ ký hàm nên không cần khai gì thêm.
+
+[enum]
+prefix_with_name = true
+rename_variants = "ScreamingSnakeCase"
+
+[parse]
+parse_deps = false

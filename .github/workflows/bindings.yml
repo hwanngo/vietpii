@@ -1,0 +1,226 @@
+name: bindings
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: bindings-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  header:
+    name: header sinh ra khớp bản đã commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cbindgen
+      # Header là API công khai: Go đọc nó qua cgo, và người dùng C đọc nó
+      # trực tiếp. Nếu chỉ sinh lúc build thì một thay đổi ABI sẽ lặng lẽ đi
+      # qua review — nên nó được commit, và job này giữ cho bản commit đúng.
+      - name: sinh lại và so
+        run: |
+          set -euo pipefail
+          cbindgen --config crates/vietpii-ffi/cbindgen.toml \
+                   --crate vietpii-ffi --output /tmp/vietpii.h
+          if ! diff -u crates/vietpii-ffi/include/vietpii.h /tmp/vietpii.h; then
+            echo "::error::header đã lệch; chạy lại cbindgen và commit kết quả"
+            exit 1
+          fi
+      # Bản copy trong bindings/go phải có (go get chỉ tải cây thư mục của
+      # module đó) và phải khớp bản gốc.
+      - name: bản copy cho Go khớp bản gốc
+        run: diff -u crates/vietpii-ffi/include/vietpii.h bindings/go/include/vietpii.h
+
+      # Header phải biên dịch được như C thuần, cả C99: bên gọi không nhất
+      # thiết dùng C11 hay C++.
+      - name: header biên dịch được như C
+        run: |
+          set -euo pipefail
+          printf '#include "vietpii.h"\nint main(void){return (int)vietpii_entity_len();}\n' > /tmp/h.c
+          for std in c99 c11 c17; do
+            cc -std=$std -Wall -Wextra -pedantic -Werror \
+               -Icrates/vietpii-ffi/include -c /tmp/h.c -o /tmp/h.o
+            echo "ok: $std"
+          done
+
+  ffi:
+    name: vietpii-ffi (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p vietpii-ffi
+      - run: cargo clippy -p vietpii-ffi --all-targets -- -D warnings
+
+  miri:
+    name: miri (crate unsafe duy nhất)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri
+      - uses: Swatinem/rust-cache@v2
+      # vietpii-ffi là chỗ duy nhất trong kho có `unsafe`, và nó toàn là vòng
+      # đời bộ nhớ thô: Box::into_raw, con trỏ trỏ vào vùng đệm của String,
+      # Vec::from_raw_parts. Đó đúng là loại lỗi Miri bắt được mà test thường
+      # thì không.
+      - run: cargo miri test -p vietpii-ffi
+
+  go:
+    name: go (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: bindings/go/go.mod
+      # Thứ tự quan trọng: cgo không dựng được thư viện Rust, nên nó phải có
+      # trước `go build`.
+      - run: ./build.sh
+        working-directory: bindings/go
+      - run: gofmt -l . | tee /tmp/fmt && test ! -s /tmp/fmt
+        working-directory: bindings/go
+      - run: go vet ./...
+        working-directory: bindings/go
+      - run: go test ./...
+        working-directory: bindings/go
+      # -race bắt lỗi đồng thời; cgocheck2 bắt việc truyền con trỏ Go sai cách
+      # qua biên cgo, đúng loại lỗi đã xuất hiện khi viết binding này.
+      - run: go test -race ./...
+        working-directory: bindings/go
+      - run: GOEXPERIMENT=cgocheck2 go test -count=1 ./...
+        working-directory: bindings/go
+      - run: go run ./examples/basic
+        working-directory: bindings/go
+
+  java:
+    name: java (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # 22 là MSJV của binding: Panama final từ đây. Test trên bản này để
+          # không dùng nhầm API mới hơn.
+          java-version: "22"
+          cache: maven
+      - name: dựng thư viện native
+        shell: bash
+        run: ./build.sh
+        working-directory: bindings/java
+      - name: mvn test
+        shell: bash
+        run: mvn -B test
+        working-directory: bindings/java
+      - name: chạy ví dụ
+        shell: bash
+        run: mvn -B -q test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java
+        working-directory: bindings/java
+
+  # Dựng thư viện native cho từng nền tảng, rồi gom vào một jar duy nhất có
+  # nhúng sẵn tất cả. Đây là thứ người dùng Java tải về: `mvn dependency` là
+  # xong, không phải cài Rust.
+  #
+  # Người dùng Go **không** nhận artifact nhúng: cgo link lúc build nên họ vẫn
+  # phải tự dựng thư viện tĩnh. Xem docs/bindings.md.
+  native-libs:
+    name: thư viện native (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x64,    runner: ubuntu-latest,  target: x86_64-unknown-linux-gnu,  lib: libvietpii_ffi.so }
+          - { platform: linux-arm64,  runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, lib: libvietpii_ffi.so }
+          - { platform: darwin-arm64, runner: macos-latest,   target: aarch64-apple-darwin,      lib: libvietpii_ffi.dylib }
+          - { platform: darwin-x64,   runner: macos-13,       target: x86_64-apple-darwin,       lib: libvietpii_ffi.dylib }
+          - { platform: windows-x64,  runner: windows-latest, target: x86_64-pc-windows-msvc,    lib: vietpii_ffi.dll }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      # Mỗi nền tảng dựng trên runner của chính nó, không cross-compile: cgo và
+      # linker của từng hệ đủ khác nhau để cross-compile tốn nhiều thời gian
+      # hơn là nó tiết kiệm.
+      - run: cargo build -p vietpii-ffi --release --target ${{ matrix.target }}
+      - name: thu thập
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/vietpii/native/${{ matrix.platform }}
+          cp target/${{ matrix.target }}/release/${{ matrix.lib }} \
+             out/vietpii/native/${{ matrix.platform }}/
+          ls -l out/vietpii/native/${{ matrix.platform }}/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.platform }}
+          path: out/
+          retention-days: 7
+
+  java-fat-jar:
+    name: jar có nhúng mọi nền tảng
+    needs: [native-libs, java]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "22"
+          cache: maven
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: bindings/java/src/main/resources
+      - name: kiểm đã có đủ nền tảng
+        run: |
+          set -euo pipefail
+          cd bindings/java/src/main/resources/vietpii/native
+          for p in linux-x64 linux-arm64 darwin-arm64 darwin-x64 windows-x64; do
+            test -d "$p" || { echo "::error::thiếu $p"; exit 1; }
+            echo "ok: $p ($(ls "$p"))"
+          done
+      # Test lại với jar đã nhúng: đường tìm thư viện qua classpath là đường mà
+      # người dùng artifact thật sự đi, nên nó phải được chạy ít nhất một lần.
+      - run: mvn -B package
+        working-directory: bindings/java
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vietpii-java-jar
+          path: bindings/java/target/*.jar
+          retention-days: 14

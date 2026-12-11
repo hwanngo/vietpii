@@ -1,0 +1,30 @@
+[package]
+name = "vietpii-ffi"
+description = "Stable C ABI for vietpii: the shared layer behind the Go and Java bindings."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish = false
+
+[lib]
+name = "vietpii_ffi"
+# `cdylib` cho Go (cgo) và Java (Panama); `staticlib` cho ai muốn link tĩnh;
+# `rlib` để `cargo test` chạy được unit test trong crate này.
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+vietpii = { workspace = true }
+
+[lints.rust]
+# Đây là crate duy nhất trong kho được dùng `unsafe`. Không cấm được, nhưng
+# bắt buộc mỗi khối phải có lý do viết ra.
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

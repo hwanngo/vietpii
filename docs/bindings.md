@@ -1,0 +1,211 @@
+# Binding: ngôn ngữ nào đi đường nào
+
+`vietpii` là một thư viện Rust. Mỗi ngôn ngữ khác gọi tới nó qua **một** trong
+ba con đường, và lựa chọn ấy không tuỳ tiện: nó quyết định ai phải dựng gì, lỗi
+offset nào có thể xảy ra, và thư viện có chạy được ở đâu.
+
+| Ngôn ngữ | Đường | Crate / module | Người dùng cần |
+|---|---|---|---|
+| Rust | trực tiếp | `vietpii` | `cargo add vietpii` |
+| Python | **PyO3** | `crates/vietpii-py` | `pip install vietpii` |
+| JavaScript / TypeScript | **WASM** | `crates/vietpii-wasm` | `npm install vietpii` |
+| Go | **C ABI** + cgo | `crates/vietpii-ffi` → `bindings/go` | Rust toolchain, tự dựng |
+| Java | **C ABI** + Panama | `crates/vietpii-ffi` → `bindings/java` | JDK 22+, thư viện nhúng trong jar |
+| C / C++ | **C ABI** trực tiếp | `crates/vietpii-ffi` | header + thư viện |
+
+## Vì sao Python đi PyO3
+
+PyO3 nói trực tiếp với CPython ABI: nó dựng được `list` và `dict` thật, ném
+được `ValueError` thật, và `maturin` đóng gói thành wheel có sẵn nhị phân cho
+mọi nền tảng phổ biến. Người dùng chỉ `pip install`, không cần Rust.
+
+Đi qua C ABI thay vào đó sẽ phải tự dựng lại tất cả những thứ đó bằng `ctypes`
+hoặc `cffi`, chậm hơn và không cho được object Python tự nhiên. Không có lý do
+nào để chọn.
+
+## Vì sao JS/TS đi WASM
+
+Ở chế độ chỉ-luật, `vietpii` không cần model và không đọc file nào. Nên toàn bộ
+việc phát hiện PII **chạy được ngay trong trình duyệt**: văn bản của người dùng
+không phải rời khỏi máy họ. Đó là tính chất mà một API phía server không thể
+có, và nó là lý do thật sự để chọn WASM chứ không chỉ là "WASM tiện".
+
+Một native addon cho Node (qua C ABI) sẽ nhanh hơn một chút nhưng chỉ chạy
+trong Node, phải nhúng nhị phân cho từng nền tảng, và không dùng được trong
+trình duyệt — mất đúng cái tính chất đáng giá nhất.
+
+## Vì sao Go và Java đi chung một tầng C ABI
+
+Cả hai không có đường nào tốt hơn C:
+
+- **Go** chỉ gọi thư viện native qua cgo, và cgo chỉ hiểu C.
+- **Java** có Panama (`java.lang.foreign`), cũng chỉ gọi được C ABI. JNI thì
+  cần một lớp C trung gian — tức là vẫn C, cộng thêm việc phải tự viết và tự
+  dựng lớp đó.
+
+Viết hai tầng FFI riêng sẽ nhân đôi đúng loại lỗi khó tìm nhất: vòng đời bộ
+nhớ, chuyển đổi offset, panic băng qua biên. Nên có **một** tầng duy nhất —
+[`crates/vietpii-ffi`](../crates/vietpii-ffi) — và nó được test bằng
+`cargo test` và kiểm dưới Miri, chứ không chỉ được test gián tiếp qua hai
+binding.
+
+Đó cũng là crate duy nhất trong kho được dùng `unsafe`; lõi `vietpii` giữ nguyên
+`#![forbid(unsafe_code)]`.
+
+### Hợp đồng của tầng C ABI
+
+- **Không panic nào băng qua biên.** Mọi hàm bọc thân trong `catch_unwind` và
+  trả về mã lỗi số; `PANIC` nghĩa là đã bắt được.
+- **Rust cấp thì Rust giải phóng.** Mỗi handle có hàm `*_free` riêng. Bên gọi
+  không bao giờ gọi `free()` của C lên con trỏ của vietpii — bộ cấp phát của
+  Rust có thể không phải `malloc`.
+- **Chuỗi là con trỏ + độ dài**, không kết thúc NUL. Văn bản thật (nhất là log)
+  có thể chứa byte `0`, và một API dựa trên NUL sẽ thất bại đúng vào dữ liệu
+  hay gặp nhất.
+- **Kết quả trả theo mảng.** Một lệnh gọi lấy cả mảng kết quả, không phải mỗi
+  phần tử một lần qua biên: với một văn bản dài, chi phí biên sẽ lấn át cả việc
+  phát hiện.
+- **Con trỏ mờ**, tạo và hủy tường minh. Bên gọi không bao giờ đọc vào bên
+  trong engine.
+
+## Offset: chỗ dễ sai nhất
+
+Rust đếm **byte UTF-8**. Python đếm **ký tự** (code point). JavaScript và Java
+đếm **đơn vị mã UTF-16**. Go đếm byte, giống Rust.
+
+Với tiếng Việt ba con số này khác nhau gần như ở mọi câu. Cùng một văn bản, cùng
+một số điện thoại:
+
+```
+"Anh Nguyễn Văn An, CCCD 001199012345, gọi 0912345678"
+                                           ^
+         byte UTF-8 (Rust, Go):  47
+   đơn vị UTF-16 (Java, JS):     42
+        code point (Python):     42
+```
+
+Dùng lẫn chúng thì phép cắt chuỗi lệch đi — và **chuỗi cắt sai vẫn là một chuỗi
+hợp lệ**, nên lỗi không nổ ra ở chỗ gây ra nó. Với một thư viện che PII thì
+đoạn cắt lệch nghĩa là dữ liệu cá nhân bị lộ một phần, nên đây không phải lỗi
+thẩm mỹ.
+
+Cách xử lý, giống nhau ở mọi binding: **phơi cả hai hệ, đặt tên để không lẫn
+được, và kiểm bằng văn bản có dấu.**
+
+| Binding | Hệ "tự nhiên" của ngôn ngữ | Hệ byte UTF-8 |
+|---|---|---|
+| `vietpii-py` | `char_start`, `char_end` (code point) | `start`, `end` |
+| `vietpii-wasm` | `charStart`, `charEnd` (UTF-16) | `start`, `end` |
+| `bindings/go` | `Start`, `End` (byte) | cùng một cái |
+| `bindings/java` | `start()`, `end()` (UTF-16) | `utf8Start()`, `utf8End()` |
+
+Java đi ngược quy ước của hai binding kia, và đó là có chủ ý: ở `vietpii-py` và
+`vietpii-wasm`, `start` là byte còn hệ tự nhiên mang tiền tố `char`. Trong Java
+thì cái tên trần `start()` phải là hệ dùng được với `String.substring`, vì đó
+là phép cắt mà gần như mọi người gọi, và dùng sai mặc định ở đây nghĩa là lộ
+một phần dữ liệu cá nhân. Hệ byte vì vậy mang tên dài hơn và rõ hơn:
+`utf8Start()`. Nếu một ngày ba binding được thống nhất lại thì nên thống nhất
+theo hướng này, không phải ngược lại.
+
+Việc chuyển đổi được làm **trong tầng C ABI**, không trong từng binding: đó là
+nơi duy nhất còn giữ cả văn bản gốc lẫn danh sách offset, nên làm một lượt quét
+cho cả mảng là đủ. Tính riêng từng kết quả sẽ là `O(n²)`, và với một file vài MB
+thì có hàng chục nghìn kết quả.
+
+Mọi test offset dùng văn bản tiếng Việt **có dấu**. Với chuỗi ASCII thì byte và
+UTF-16 trùng nhau, nên một tầng chuyển đổi hỏng hoàn toàn vẫn cho test xanh.
+
+## Layout struct: Go an toàn, Java phải tự kiểm
+
+cgo đọc layout từ chính header, nên Go không thể lệch. Panama buộc phải khai
+`MemoryLayout` cho từng struct **bằng tay**, và một `paddingLayout` thiếu sẽ làm
+mọi trường sau nó đọc lệch — thành những con số vẫn trông hợp lý.
+
+Nên tầng C tự báo kích thước và vị trí trường của chính nó qua
+`vietpii_abi_info()`, và `AbiLayoutTest` so từng con số với layout viết tay.
+Test đó cũng là cái sẽ bắt được trường hợp chạy trên nền tảng 32-bit, nơi
+`size_t` không còn là 8 byte.
+
+## Đóng gói thư viện gốc
+
+Go và Java cần cùng một thư viện native nhưng ở hai thời điểm khác nhau, nên
+cách đóng gói khác nhau. Đây là quyết định, cùng lý do:
+
+### Java: nhúng sẵn trong jar
+
+Thư viện cho năm nền tảng — `linux-x64`, `linux-arm64`, `darwin-arm64`,
+`darwin-x64`, `windows-x64` — được dựng trên runner của chính nền tảng ấy và
+nhúng vào jar dưới `/vietpii/native/<os>-<arch>/`. Lúc chạy,
+`NativeLibrary` giải nén ra file tạm rồi nạp.
+
+Làm được vì **Java nạp thư viện lúc chạy**: một jar mang được nhị phân cho mọi
+nền tảng, và JVM chỉ lấy đúng cái nó cần. Người dùng khai một dependency Maven
+là xong — không cần Rust, không cần biết vietpii viết bằng gì.
+
+Nền tảng ngoài danh sách thì tự dựng và chỉ đường bằng
+`-Dvietpii.library.path=...`. Danh sách năm nền tảng trên là những gì
+GitHub-hosted runner cung cấp; thêm nền tảng nghĩa là thêm runner.
+
+### Go: người dùng tự dựng
+
+cgo link **lúc build**, không lúc chạy, nên không có cách nào nhúng nhị phân vào
+một module Go cho người dùng. Một module Go cũng không có cơ chế "chạy script
+sau khi tải về" — và nếu có thì nó sẽ là một cơ chế đáng ngại.
+
+Nên `bindings/go` yêu cầu chạy `./build.sh` trước `go build`, và README nói
+thẳng điều đó ở ngay đầu. Mặc định là **link tĩnh**
+(`libvietpii_ffi.a`): binary đi ra không phụ thuộc vào `.so`/`.dylib` nào ở máy
+đích, nên người dùng không phải dựng `LD_LIBRARY_PATH` trong container của họ.
+Đổi lại binary to thêm khoảng 2 MB — đánh đổi đúng cho một thư viện.
+
+Hệ quả phải nói rõ: **cross-compile khó hơn Go thuần đáng kể.** `GOOS`/`GOARCH`
+một mình không đủ, còn cần thư viện native cho đúng đích và một C
+cross-compiler. Cách dễ hơn là build trong môi trường đích. Chi tiết trong
+[`bindings/go/README.md`](../bindings/go/README.md).
+
+### Header được commit, không chỉ được sinh
+
+`crates/vietpii-ffi/include/vietpii.h` sinh bằng `cbindgen` nhưng **được
+commit**, và CI kiểm lại rằng sinh ra đúng bản đã commit. Lý do: header là API
+công khai — Go đọc nó qua cgo, người dùng C đọc nó trực tiếp. Nếu chỉ sinh lúc
+build thì một thay đổi ABI sẽ lặng lẽ đi qua review; commit nó thì thay đổi ABI
+hiện ra trong diff.
+
+`bindings/go/include/vietpii.h` là bản copy, vì `go get` chỉ tải cây thư mục của
+module đó. CI kiểm hai bản khớp nhau.
+
+## Phiên bản tối thiểu
+
+| | Yêu cầu | Vì sao |
+|---|---|---|
+| Rust | 1.85 | MSRV của lõi; edition 2024 |
+| Go | 1.24 | `runtime.AddCleanup` làm lưới an toàn khi quên `Close` |
+| Java | **22** | Panama final từ JEP 454 |
+
+Java 17 thì **không** chạy được binding này. Nếu buộc phải hỗ trợ 17 thì phải
+viết lại bằng JNI: thêm một thư viện C trung gian, thêm một bước dựng, và
+`GetStringUTFChars` trả về **CESU-8** chứ không phải UTF-8 — một bẫy nữa đúng
+ngay chỗ đã khó nhất. Panama tránh được cả ba. Vì vậy mức tối thiểu là 22, và
+đó là một lựa chọn có chủ ý, không phải sự thiếu sót.
+
+## Chạy test của từng binding
+
+```bash
+# tầng C ABI
+cargo test -p vietpii-ffi
+cargo +nightly miri test -p vietpii-ffi     # vòng đời bộ nhớ thô
+
+# Go
+cd bindings/go && ./build.sh && go vet ./... && go test -race ./...
+
+# Java
+cd bindings/java && ./build.sh && mvn test
+```
+
+Mỗi binding có một ví dụ chạy được, và cả hai ví dụ đều tự khẳng định offset
+cắt đúng chỗ trên văn bản tiếng Việt có dấu:
+
+```bash
+cd bindings/go   && go run ./examples/basic
+cd bindings/java && ./example.sh
+```

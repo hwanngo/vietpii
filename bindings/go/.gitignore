@@ -1,0 +1,3 @@
+# Thư viện native do build.sh dựng ra. Không commit: nó là nhị phân, khác nhau
+# theo nền tảng, và dựng lại chỉ mất vài chục giây.
+/lib/
