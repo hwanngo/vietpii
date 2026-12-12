@@ -6,9 +6,16 @@ cargo install cargo-fuzz
 cargo +nightly fuzz run analyze -- -max_total_time=600
 ```
 
-CI chạy cả ba target 10 phút mỗi đêm (`.github/workflows/fuzz.yml`), và **giữ
-corpus giữa các lần chạy** — fuzz bắt đầu lại từ đầu mỗi đêm thì chỉ dò mãi phần
-nông nhất của không gian đầu vào.
+CI chạy cả ba target 10 phút mỗi target, nhưng **chỉ khi bấm tay**
+(`.github/workflows/fuzz.yml` → Run workflow). Trước đây có lịch chạy 03:00 UTC
+hằng đêm; đã bỏ, vì fuzz chạy nền mà không ai đọc kết quả thì không khác gì
+không chạy, mà vẫn tốn phút Actions. Khi nào có người theo dõi kết quả thật thì
+bật `schedule` lại.
+
+Dù chạy bằng cách nào, CI cũng **giữ corpus giữa các lần chạy** — fuzz bắt đầu
+lại từ số không mỗi lần thì chỉ dò mãi phần nông nhất của không gian đầu vào.
+Con số 2,38 triệu lượt trong README là của lần chạy gần nhất, không phải con số
+tự lớn lên theo ngày.
 
 ## Ba target
 

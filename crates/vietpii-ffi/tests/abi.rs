@@ -476,18 +476,59 @@ fn version_is_reported() {
     assert_eq!(s(vietpii_version()).as_deref(), Some(vietpii::VERSION));
 }
 
+/// Handle chỉ-đọc, mang được sang thread khác mà không phải vòng qua `usize`.
+///
+/// Cách thường thấy là `let addr = e as usize` rồi ép ngược lại trong closure,
+/// vì `*const T` không `Send`. Nhưng cú vòng đó **xoá provenance của con trỏ**,
+/// và Miri nói thẳng ra điều đó: "this program is using integer-to-pointer
+/// casts ... which means that Miri might miss pointer bugs in this program".
+/// Nghĩa là đúng cái test kiểm chuyện chia sẻ handle giữa nhiều thread lại hoá
+/// ra là test Miri soi kém nhất — ngược hẳn với thứ ta cần. Bọc trong newtype
+/// thì con trỏ đi nguyên vẹn, Miri theo dõi được đầy đủ.
+#[derive(Clone, Copy)]
+struct SharedEngine(*const VietpiiEngine);
+
+// SAFETY: `vietpii_engine_analyze` nhận `*const VietpiiEngine` và không ghi gì
+// vào engine, còn engine thì bất biến sau khi dựng xong. "Một handle const dùng
+// được đồng thời từ nhiều thread" chính là tính chất mà test dưới đây tồn tại
+// để chứng minh — nên nếu giả định này sai thì chính test này phải đổ, đó là
+// điều ta muốn.
+unsafe impl Send for SharedEngine {}
+
+impl SharedEngine {
+    /// Lấy con trỏ ra. Phải đi qua một phương thức, không đọc thẳng `shared.0`.
+    ///
+    /// Từ Rust 2021, closure bắt **từng trường rời** thay vì cả biến. Viết
+    /// `shared.0` trong closure thì nó chỉ bắt đúng cái `*const VietpiiEngine`,
+    /// không bắt `SharedEngine` — và thế là `unsafe impl Send` ở trên thành vô
+    /// nghĩa, closure vẫn không `Send`. Gọi phương thức thì `self` là cả struct,
+    /// nên closure bắt cả struct và `Send` mới có hiệu lực.
+    fn ptr(self) -> *const VietpiiEngine {
+        self.0
+    }
+}
+
 #[test]
 fn one_engine_serves_many_threads() {
     // Go gọi từ nhiều goroutine, Java từ nhiều thread. Nếu handle không chịu
     // được việc đó thì cả hai binding phải thêm lock, nên kiểm ở đây.
     let e = new_default_engine();
-    let addr = e as usize;
-    let handles: Vec<_> = (0..8)
+    let shared = SharedEngine(e);
+
+    // Dưới Miri, 8 thread **không** chạy song song: Miri xen kẽ chúng trên một
+    // bộ thông dịch duy nhất, nên mỗi lượt cộng thẳng vào thời gian mà không
+    // mua thêm chút độ phủ nào. Hai chế độ kiểm hai thứ khác nhau: chạy thật
+    // cần nhiều lượt và song song thật mới có cơ bắt được data race, còn giá
+    // trị của Miri nằm ở bộ lập lịch xen kẽ và phép kiểm UB chứ không nằm ở
+    // thông lượng. Vậy nên để số lượt lớn cho `cargo test` và số lượt nhỏ cho
+    // Miri: vẫn qua đủ các lối xen kẽ, mà không ngốn mười mấy phút CI.
+    let (threads, rounds) = if cfg!(miri) { (3, 2) } else { (8, 20) };
+
+    let handles: Vec<_> = (0..threads)
         .map(|_| {
             std::thread::spawn(move || {
-                let e = addr as *const VietpiiEngine;
-                for _ in 0..20 {
-                    let f = analyze(e, TEXT);
+                for _ in 0..rounds {
+                    let f = analyze(shared.ptr(), TEXT);
                     assert!(flen(f) >= 3);
                     unsafe { vietpii_findings_free(f) };
                 }

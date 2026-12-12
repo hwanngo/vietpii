@@ -84,19 +84,42 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@nightly
+      # Ghim nightly theo ngày, không dùng `@nightly` trôi tự do, vì hai lý do.
+      # Một: nightly đổi mỗi ngày, mà khoá cache của rust-cache gắn với phiên
+      # bản toolchain — để trôi thì lần chạy nào cũng là cache trắng, thêm bao
+      # nhiêu `cache-directories` cũng vô ích. Hai: nightly trôi là nguồn gãy
+      # ngẫu nhiên vào một buổi sáng không ai đụng gì tới kho.
+      #
+      # Chọn đúng ngày này vì miri có sẵn cho nó — điều đó **không** đúng với mọi
+      # bản nightly, và nếu ngày ghim rơi vào bản thiếu miri thì job chết ngay ở
+      # bước cài toolchain. Đã kiểm bằng `rustup toolchain install
+      # nightly-2026-12-10 --component miri`: ra rustc 1.102.0-nightly
+      # (4d56d8a17 2026-12-09) kèm miri 0.1.0. Lưu ý kênh `nightly-<ngày>` là bản
+      # *phát hành* ngày đó, dựng từ commit hôm trước — nên đừng suy từ việc
+      # `nightly` trên máy ai đó chạy được mà kết luận ngày này chạy được.
+      #
+      # Cái giá của việc ghim: bản ghim cũ dần, mà miri bản mới thường kèm thêm
+      # phép kiểm UB mới. Vài tháng nên nâng một lần.
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: nightly-2026-12-10
           components: miri
+      # `cache-directories` là thứ phải khai thêm: mặc định rust-cache chỉ giữ
+      # `~/.cargo` và `./target`, mà miri còn dựng riêng một sysroot có gắn
+      # thiết bị đo (std/core/alloc biên dịch lại) nằm ngoài cả hai chỗ đó. Thiếu
+      # dòng này thì mỗi lần chạy đều dựng lại sysroot từ đầu.
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-directories: ~/.cache/miri
       # vietpii-ffi là chỗ duy nhất trong kho có `unsafe`, và nó toàn là vòng
       # đời bộ nhớ thô: Box::into_raw, con trỏ trỏ vào vùng đệm của String,
       # Vec::from_raw_parts. Đó đúng là loại lỗi Miri bắt được mà test thường
       # thì không.
       #
-      # `+nightly` không thừa: miri chỉ có trên nightly, nhưng
+      # Tiền tố `+nightly-...` không thừa: miri chỉ có trên nightly, nhưng
       # `rust-toolchain.toml` ở gốc kho ghim `channel = "stable"`, và rustup ưu
-      # tiên file đó hơn cả toolchain mà action này đặt làm mặc định. Thiếu
-      # `+nightly` thì job chết ngay ở dòng đầu: "the 'miri' component ... is not
+      # tiên file đó hơn cả toolchain mà action này đặt làm mặc định. Thiếu tiền
+      # tố thì job chết ngay ở dòng đầu: "the 'miri' component ... is not
       # available for the 'stable-x86_64-unknown-linux-gnu' toolchain".
       #
       # `-Zmiri-disable-isolation`: `validate::current_year` gọi
@@ -105,7 +128,7 @@ jobs:
       # when isolation is enabled"). Tắt isolation chỉ mở lại đồng hồ, hệ thống
       # tệp và nguồn ngẫu nhiên — mọi phép kiểm về bộ nhớ và UB, tức toàn bộ lý
       # do chạy miri ở đây, vẫn nguyên vẹn.
-      - run: cargo +nightly miri test -p vietpii-ffi
+      - run: cargo +nightly-2026-12-10 miri test -p vietpii-ffi
         env:
           MIRIFLAGS: -Zmiri-disable-isolation
 

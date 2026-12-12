@@ -1,9 +1,12 @@
 name: fuzz
 
+# Chỉ chạy khi bấm tay. Trước đây có `schedule` 03:00 UTC mỗi đêm, đã bỏ: fuzz
+# chạy nền hằng đêm mà không ai đọc kết quả thì chỉ đốt phút Actions, và nó
+# dùng nightly nên hỏng âm thầm vào một buổi sáng bất kỳ là chuyện sớm muộn.
+# Fuzz vẫn là một phần của dự án — `fuzz/` còn nguyên, chạy tay được bất cứ lúc
+# nào, ở đây hoặc cục bộ theo `docs/fuzzing.md`. Khi nào có người thật sự theo
+# dõi kết quả thì bật `schedule` lại, và nhớ ghim nightly theo ngày khi bật.
 on:
-  schedule:
-    # 03:00 UTC mỗi ngày.
-    - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
       minutes:
@@ -31,8 +34,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cargo-fuzz
 
-      # Giữ corpus giữa các lần chạy: fuzz bắt đầu lại từ đầu mỗi đêm sẽ chỉ dò
-      # mãi phần nông nhất của không gian đầu vào.
+      # Giữ corpus giữa các lần chạy: fuzz bắt đầu lại từ số không mỗi lần sẽ chỉ
+      # dò mãi phần nông nhất của không gian đầu vào.
       - name: lấy corpus
         uses: actions/cache@v4
         with:
