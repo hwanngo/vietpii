@@ -74,6 +74,8 @@ impl Finding {
         self
     }
 
+    /// The span on the original text.
+    ///
     /// Span trên văn bản gốc.
     #[inline]
     pub fn span(&self) -> Range<usize> {
@@ -92,6 +94,8 @@ impl Finding {
         self.len() == 0
     }
 
+    /// Whether two findings overlap.
+    ///
     /// Hai kết quả có chồng lấn nhau không.
     #[inline]
     pub fn overlaps(&self, other: &Finding) -> bool {

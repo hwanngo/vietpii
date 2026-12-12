@@ -1,17 +1,23 @@
+//! Detect and redact personal data (PII) in Vietnamese text.
+//!
 //! Phát hiện và che dữ liệu cá nhân trong văn bản tiếng Việt.
 //!
-//! `vietpii` nhận diện 19 loại thực thể, trong đó 17 loại được che sẵn: số định
-//! danh cá nhân, mã số thuế, CMND 9 số, hộ chiếu, số điện thoại, email, IP, số
-//! thẻ và số tài khoản ngân hàng, biển số xe, tên người và địa chỉ.
+//! `vietpii` recognises **19 entity kinds, 17 of them redacted by default**:
+//! national ID, tax ID, the old 9-digit ID card, passport, phone, email, IP
+//! address, bank card and account numbers, licence plate, person names and
+//! addresses.
 //!
-//! Hai con số trên có test giữ cho khớp code (`doc_counts_match_the_crate_docs`
-//! trong `entity.rs`): thêm một `Entity` mà quên sửa dòng này thì test đỏ.
+//! Nhận diện 19 loại thực thể, trong đó 17 loại được che sẵn. Hai con số này có
+//! test giữ cho khớp code (`doc_counts_match_the_crate_docs` trong `entity.rs`):
+//! thêm một `Entity` mà quên sửa dòng này thì test đỏ.
 //!
-//! # Chế độ chỉ-luật
+//! # Rules only by default / Chế độ chỉ-luật
 //!
-//! Mặc định engine **không cần model và không đọc file**: nó chạy được trong
-//! WASM, trong hàm serverless, trên máy yếu. Bật feature `ner` để thêm model
-//! ONNX cho tên người và địa chỉ.
+//! The default engine **loads no model and reads no file**, so it runs inside
+//! WebAssembly, in a serverless function, or on a small machine. Enable the
+//! `ner` feature to add an ONNX model for person names and addresses.
+//!
+//! Mặc định engine không cần model và không đọc file.
 //!
 //! ```
 //! use vietpii::{Engine, Entity, Operator};
@@ -32,18 +38,24 @@
 //! assert_eq!(out.restore(), "CCCD 001199012345 của tôi");
 //! ```
 //!
-//! # Dùng với LLM
+//! # Using it with an LLM / Dùng với LLM
 //!
-//! [`Operator::Pseudonymize`] cho bí danh nhất quán, nên model vẫn phân biệt được
-//! hai người khác nhau; sau khi model trả lời, [`Redaction::restore_in`] đưa giá
-//! trị thật trở lại ở phía bạn.
+//! [`Operator::Pseudonymize`] gives each value a stable alias, so the model can
+//! still tell two people apart; once it answers, [`Redaction::restore_in`] puts
+//! the real values back on your side of the boundary.
 //!
-//! # Cảnh báo
+//! Bí danh nhất quán, nên model vẫn phân biệt được hai người khác nhau; sau khi
+//! model trả lời, giá trị thật được đưa trở lại ở phía bạn.
 //!
-//! Đây là **công cụ kỹ thuật, không phải tư vấn pháp lý**. Dùng thư viện này
-//! không tự làm hệ thống của bạn tuân thủ Luật Bảo vệ dữ liệu cá nhân
-//! 91/2025/QH15 hay Nghị định 356/2025/NĐ-CP. Không recognizer nào đạt recall
-//! 100%; hãy đo trên dữ liệu của chính bạn trước khi tin vào nó.
+//! # Warning / Cảnh báo
+//!
+//! This is **a technical tool, not legal advice**. Using it does not by itself
+//! make a system compliant with Vietnam's personal data protection law
+//! (91/2025/QH15) or decree 356/2025/NĐ-CP. No recognizer reaches 100% recall:
+//! measure it on your own data before trusting it.
+//!
+//! Đây là công cụ kỹ thuật, không phải tư vấn pháp lý. Không recognizer nào đạt
+//! recall 100%; hãy đo trên dữ liệu của chính bạn trước khi tin vào nó.
 //!
 //! Trạng thái đối chiếu từng quy tắc với văn bản gốc nằm ở `docs/verification.md`.
 

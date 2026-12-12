@@ -25,6 +25,8 @@ pub enum Sensitivity {
 
 macro_rules! entities {
     ($( $variant:ident = $label:literal, $sens:ident, $default:literal, $vi:literal; )*) => {
+        /// One kind of personal data this library recognises.
+        ///
         /// Một loại thực thể PII.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
         #[non_exhaustive]
@@ -33,6 +35,8 @@ macro_rules! entities {
         }
 
         impl Entity {
+            /// The stable label used in redacted text and in JSON.
+            ///
             /// Nhãn ổn định dùng trong văn bản đã che và trong JSON.
             pub const fn label(self) -> &'static str {
                 match self { $( Self::$variant => $label, )* }
@@ -43,16 +47,22 @@ macro_rules! entities {
                 match self { $( Self::$variant => $vi, )* }
             }
 
+            /// The suggested sensitivity level.
+            ///
             /// Mức nhạy cảm đề xuất.
             pub const fn sensitivity(self) -> Sensitivity {
                 match self { $( Self::$variant => Sensitivity::$sens, )* }
             }
 
+            /// Whether it belongs to the default set.
+            ///
             /// Có nằm trong bộ bật sẵn hay không.
             pub const fn in_default_set(self) -> bool {
                 match self { $( Self::$variant => $default, )* }
             }
 
+            /// Every entity kind the library knows.
+            ///
             /// Toàn bộ thực thể thư viện biết.
             pub const ALL: &'static [Entity] = &[ $( Self::$variant, )* ];
         }
@@ -101,6 +111,8 @@ impl fmt::Display for Entity {
     }
 }
 
+/// The error returned when an entity name cannot be parsed.
+///
 /// Lỗi khi đọc tên thực thể từ chuỗi.
 #[derive(Debug, thiserror::Error)]
 #[error("không có thực thể nào tên `{0}`")]

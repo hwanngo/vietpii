@@ -31,6 +31,8 @@ pub trait NerEngine: Send + Sync {
     }
 }
 
+/// Detects and redacts personal data in Vietnamese text.
+///
 /// Bộ phát hiện và che PII.
 pub struct Engine {
     entities: HashSet<Entity>,
@@ -63,6 +65,8 @@ impl Default for Engine {
 }
 
 impl Engine {
+    /// A rules-only engine with the default entity set: no model, no I/O.
+    ///
     /// Engine chỉ dùng luật, bật bộ thực thể mặc định. Không cần model, không cần I/O.
     pub fn rules_only() -> Self {
         Self::builder()
@@ -70,11 +74,15 @@ impl Engine {
             .expect("cấu hình mặc định luôn hợp lệ")
     }
 
+    /// Starts building a configured engine.
+    ///
     /// Bắt đầu cấu hình.
     pub fn builder() -> EngineBuilder {
         EngineBuilder::default()
     }
 
+    /// The entity kinds this engine has enabled.
+    ///
     /// Những thực thể đang bật.
     pub fn entities(&self) -> Vec<Entity> {
         let mut v: Vec<Entity> = self.entities.iter().copied().collect();
@@ -98,6 +106,8 @@ impl Engine {
         v
     }
 
+    /// Whether this engine runs the NER model.
+    ///
     /// Có đang dùng model NER không.
     pub fn has_ner(&self) -> bool {
         self.ner.is_some()
@@ -189,6 +199,8 @@ impl Engine {
         }
     }
 
+    /// Redacts `text` with `op`, returning the redacted text and its mapping.
+    ///
     /// Che PII trong `text` bằng `op`, trả về văn bản đã che và bảng ánh xạ.
     pub fn redact(&self, text: &str, op: &Operator) -> Redaction {
         self.redact_findings(text, &self.analyze(text), op)
