@@ -2,11 +2,25 @@
 
 ## Chạy thử
 
+Có `justfile` ở gốc kho gói sẵn mọi lệnh dưới đây, kèm vài lệnh mà gõ tay rất dễ
+sai — `just py` chẳng hạn, vì pytest nạp `.so` đã chép sẵn nên quên dựng lại là
+được một màn xanh giả. `just --list` xem hết; `brew install just` nếu chưa có.
+
+```bash
+just preflight   # lint + test + test-doc + deny
+```
+
+Hoặc gõ thẳng, nếu không muốn cài thêm công cụ:
+
 ```bash
 cargo test --workspace --features vietpii/serde,vietpii/parallel
 cargo clippy --workspace --all-targets --features vietpii/serde,vietpii/parallel
 cargo fmt --all --check
 ```
+
+`justfile` **chép lại** lệnh của CI chứ không phải nguồn của chúng — CI không gọi
+nó. Mỗi recipe có một dòng `# CI:` chỉ đúng workflow và job nó soi theo, nên khi
+hai bên lệch thì còn tìm ra được. Sửa lệnh ở một nơi thì nhớ sửa cả nơi kia.
 
 Trước khi gửi PR, chạy thêm bộ đo chất lượng:
 
