@@ -74,7 +74,9 @@ Trên bộ test tổng hợp 400 mẫu, cả ba cấu hình chịu cùng điều
 | Go | theo kho | `go get github.com/hwanngo/vietpii/bindings/go` |
 
 Ruby và Java chưa lên chợ nào: gem nằm ở [`bindings/ruby`](bindings/ruby), còn jar
-có sẵn ở [Releases](https://github.com/hwanngo/vietpii/releases).
+có sẵn ở [Releases](https://github.com/hwanngo/vietpii/releases). Gói Python cho
+nguồn LLM cũng chưa lên PyPI; nó nằm ở
+[`crates/vietpii-llm-py`](crates/vietpii-llm-py).
 
 ### Trong lúc còn là bản thử
 

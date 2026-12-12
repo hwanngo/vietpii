@@ -1,0 +1,25 @@
+[package]
+name = "vietpii-llm-py"
+description = "Python binding for vietpii-llm: use a locally hosted LLM as an extra PII source."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+name = "_vietpii_llm"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+vietpii = { workspace = true, features = ["serde", "parallel"] }
+vietpii-llm = { path = "../vietpii-llm", version = "0.1.0-rc.2" }
+pyo3 = { version = "0.30", features = ["abi3-py39"] }
+
+[features]
+# Giống vietpii-py: `extension-module` không link libpython nên `cargo test`
+# không chạy được binary test. maturin bật nó, cargo thì không.
+default = []
+extension-module = ["pyo3/extension-module"]

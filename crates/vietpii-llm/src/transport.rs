@@ -77,8 +77,8 @@ impl Reach {
 
     fn describe(self) -> &'static str {
         match self {
-            Self::Loopback => "chỉ loopback",
-            Self::PrivateNetwork => "loopback hoặc địa chỉ mạng riêng",
+            Self::Loopback => "loopback only",
+            Self::PrivateNetwork => "loopback or a private network address",
         }
     }
 }
@@ -105,19 +105,22 @@ pub enum TransportError {
     BadResponse(String),
 }
 
+// Thông điệp ở đây viết bằng tiếng Anh, có chủ ý: chúng vượt qua biên binding
+// và thành exception của Python, error của Go, throw của JavaScript — tới tay
+// người chưa bao giờ chọn đọc tiếng Việt. Xem `crates/vietpii/src/error.rs`.
 impl std::fmt::Display for TransportError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::OutOfReach { host, addr, reach } => write!(
                 f,
-                "`{host}` phân giải thành {addr}, nằm ngoài phạm vi cho phép ({}); \
-                 crate này không gửi PII ra internet công khai",
+                "`{host}` resolves to {addr}, which is outside the allowed reach \
+                 ({}); this crate does not send PII to the public internet",
                 reach.describe()
             ),
-            Self::BadAddress(h) => write!(f, "không phân giải được `{h}`"),
-            Self::Io(e) => write!(f, "lỗi vào/ra: {e}"),
-            Self::Http(c, m) => write!(f, "endpoint trả HTTP {c}: {m}"),
-            Self::BadResponse(m) => write!(f, "phản hồi không đọc được: {m}"),
+            Self::BadAddress(h) => write!(f, "cannot resolve `{h}`"),
+            Self::Io(e) => write!(f, "I/O error: {e}"),
+            Self::Http(c, m) => write!(f, "endpoint returned HTTP {c}: {m}"),
+            Self::BadResponse(m) => write!(f, "cannot parse the response: {m}"),
         }
     }
 }

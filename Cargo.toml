@@ -7,6 +7,7 @@ members = [
     "crates/vietpii-eval",
     "crates/vietpii-ffi",
     "crates/vietpii-py",
+    "crates/vietpii-llm-py",
     "crates/vietpii-wasm",
 ]
 resolver = "3"

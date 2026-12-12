@@ -1,0 +1,33 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+# Gói RIÊNG, không phải `vietpii[llm]`. Crate Rust tách khỏi `vietpii` để việc
+# đưa văn bản cho một model phải viết ra trong `Cargo.toml`; bản dịch đúng sang
+# Python là một dòng riêng trong `requirements.txt`, nơi người review nhìn thấy.
+name = "vietpii-llm"
+description = "Use a locally hosted LLM as an extra PII source for Vietnamese text"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT OR Apache-2.0" }
+keywords = ["pii", "vietnamese", "privacy", "redaction", "llm", "ollama"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Natural Language :: Vietnamese",
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+    "Topic :: Text Processing :: Linguistic",
+]
+dynamic = ["version"]
+
+[project.urls]
+Repository = "https://github.com/hwanngo/vietpii"
+
+[tool.maturin]
+features = ["pyo3/extension-module"]
+module-name = "vietpii_llm._vietpii_llm"
+python-source = "python"
+manifest-path = "Cargo.toml"

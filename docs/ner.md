@@ -8,6 +8,7 @@ cài, ở hai trạng thái rất khác nhau.
 |---|---|---|---|
 | **ONNX** (feature `ner`, trong lõi) | ✅ có | ❌ **chưa huấn luyện cái nào** | ❌ |
 | **LLM trên máy / mạng nội bộ** (crate `vietpii-llm`) | ✅ có | dùng model của bạn | ✅ Gemma-4-26B và Qwen4-35B qua llama.cpp |
+| **LLM, từ Python** (gói `vietpii-llm`) | ✅ có | dùng model của bạn | ✅ qua server giả trên loopback; chưa lên PyPI |
 
 Dù là nguồn nào, engine chỉ **thêm** kết quả vào danh sách, không bao giờ xóa
 kết quả của luật — xem `## Những chỗ đã lường trước`. Nên một nguồn mô hình tệ

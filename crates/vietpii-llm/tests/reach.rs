@@ -85,7 +85,8 @@ fn the_error_names_the_address_and_the_reach() {
     let e = PrivateHttp::private_network("8.8.8.8", 443).expect_err("phải lỗi");
     let msg = e.to_string();
     assert!(msg.contains("8.8.8.8"), "{msg}");
-    assert!(msg.contains("internet công khai"), "{msg}");
+    assert!(msg.contains("public internet"), "{msg}");
+    assert!(msg.contains("loopback or a private network"), "{msg}");
 }
 
 #[test]

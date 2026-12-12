@@ -1542,6 +1542,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "vietpii-llm-py"
+version = "0.1.0-rc.2"
+dependencies = [
+ "pyo3",
+ "vietpii",
+ "vietpii-llm",
+]
+
+[[package]]
 name = "vietpii-py"
 version = "0.1.0-rc.2"
 dependencies = [

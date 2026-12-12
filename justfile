@@ -77,6 +77,14 @@ go:
     cd bindings/go && ./build.sh
     cd bindings/go && go test -count=1 ./...
 
+# CI: ci.yml → job `python LLM wheel + pytest`
+# Test chạy bằng một server HTTP giả trên loopback, không cần model nào.
+# Dựng extension của gói LLM rồi chạy pytest.
+llm-py:
+    cargo build --release -p vietpii-llm-py --features pyo3/extension-module
+    cp target/release/lib_vietpii_llm.dylib crates/vietpii-llm-py/python/vietpii_llm/_vietpii_llm.abi3.so
+    cd crates/vietpii-llm-py && PYTHONPATH=python {{justfile_directory()}}/.venv/bin/python -m pytest tests -q
+
 # CI: bindings.yml → job `ruby`
 # Gem kiểm layout ABI ngay lúc nạp, nên thiếu dylib là hỏng ở `require` chứ
 # không phải ở lời gọi đầu tiên.
