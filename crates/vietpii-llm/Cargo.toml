@@ -12,5 +12,5 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
-vietpii = { path = "../vietpii", version = "0.1.0-rc.1" }
+vietpii = { path = "../vietpii", version = "0.1.0-rc.2" }
 serde_json = "1.0.157"

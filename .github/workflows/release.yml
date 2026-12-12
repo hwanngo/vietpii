@@ -219,8 +219,34 @@ jobs:
           esac
           echo "version=$ver → dist-tag=$tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - run: npm publish --access public --tag "${{ steps.disttag.outputs.tag }}"
+      # `npm stage publish`, không phải `npm publish`. Hai lý do, lý do thứ hai
+      # mới là lý do thật.
+      #
+      # Một: `npm publish` một gói CHƯA TỒN TẠI sẽ bị chính npm định tuyến qua
+      # staging, và nếu nửa sau của luồng đó không đi trọn thì số phiên bản vẫn
+      # bị ghi nhận là đã dùng. Đã mất `0.1.0-rc.1` đúng như vậy: registry chỉ
+      # còn placeholder `0.0.0-stage`, không chỗ nào thấy `0.1.0-rc.1`, mà npm
+      # vẫn trả 409 "Cannot stage previously published version". npm không cho
+      # tái sử dụng số phiên bản, kể cả số chưa từng công khai.
+      #
+      # Hai: staging **tách phát hành khỏi 2FA**. `npm stage publish` không đòi
+      # proof-of-presence, chỉ bước duyệt mới đòi — nên CI đẩy được gói lên mà
+      # không cần token vượt 2FA, loại token npm đang siết dần.
+      #
+      # Cái giá phải biết: job này xanh KHÔNG có nghĩa là gói đã công khai. Bản
+      # staged nằm chờ tới khi một maintainer duyệt (`npm stage approve`, hoặc
+      # tab Staged Packages trên npmjs.com — bước này cần 2FA). Nên `github-release`
+      # ở dưới có thể chạy xong trong khi npm còn chưa live. Đó là đánh đổi có
+      # chủ ý: npm là registry duy nhất ở đây còn gỡ lại được, nên để nó chờ một
+      # cái gật của người là rẻ hơn để nó tự bay ra như crates.io và PyPI.
+      - run: npm stage publish --access public --tag "${{ steps.disttag.outputs.tag }}"
         working-directory: pkg
+      - run: |
+          echo "### npm đang chờ bạn duyệt" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Gói đã staged nhưng **chưa công khai**. Duyệt tại" >> "$GITHUB_STEP_SUMMARY"
+          echo "<https://www.npmjs.com/package/vietpii-wasm/access> → tab Staged Packages," >> "$GITHUB_STEP_SUMMARY"
+          echo "hoặc \`npm stage list vietpii-wasm\` rồi \`npm stage approve <stage-id>\`." >> "$GITHUB_STEP_SUMMARY"
 
   # Java không lên Maven Central (chưa có khoá ký và tài khoản Sonatype), nên jar
   # đi kèm GitHub Release. Hai job dưới đây lặp lại `native-libs` và

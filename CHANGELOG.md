@@ -9,7 +9,14 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ## [Chưa phát hành]
 
-Chưa có gì sau 0.1.0-rc.1.
+Chưa có gì sau 0.1.0-rc.2.
+
+## [0.1.0-rc.2]
+
+Giống hệt 0.1.0-rc.1 về mã nguồn. Phải nhảy số vì npm đã ghi nhận
+`vietpii-wasm@0.1.0-rc.1` trong một lần publish hỏng giữa chừng: nội dung không
+bao giờ công khai, registry chỉ còn placeholder `0.0.0-stage`, nhưng npm không
+cho dùng lại số phiên bản đã ghi nhận — kể cả khi nó chưa từng tồn tại thật.
 
 ## [0.1.0-rc.1]
 
