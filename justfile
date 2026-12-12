@@ -77,6 +77,14 @@ go:
     cd bindings/go && ./build.sh
     cd bindings/go && go test -count=1 ./...
 
+# CI: bindings.yml → job `ruby`
+# Gem kiểm layout ABI ngay lúc nạp, nên thiếu dylib là hỏng ở `require` chứ
+# không phải ở lời gọi đầu tiên.
+# Dựng thư viện động rồi test binding Ruby.
+ruby:
+    cargo build --release -p vietpii-ffi
+    cd bindings/ruby && VIETPII_LIBRARY="{{justfile_directory()}}/target/release/libvietpii_ffi.dylib" ruby test/test_vietpii.rb
+
 # ---------------------------------------------------------------- an toàn
 
 # Miri trên crate unsafe duy nhất.

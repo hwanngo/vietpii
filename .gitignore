@@ -48,3 +48,6 @@ fuzz/artifacts/
 # Cấu hình cục bộ của Claude Code. Hiện đã bị gitignore toàn cục của máy này
 # chặn, nhưng ghi vào đây để ý định đó còn hiệu lực khi người khác clone.
 .claude/
+
+# gem dựng cục bộ khi thử đóng gói
+bindings/ruby/*.gem

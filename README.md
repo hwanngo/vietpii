@@ -1,18 +1,17 @@
 # vietpii
 
 Phát hiện và che dữ liệu cá nhân (PII) trong văn bản tiếng Việt. Lõi viết bằng
-Rust, có binding Python, WebAssembly, Go và Java, dùng được làm recognizer cho
-Presidio.
+Rust, có binding Python, WebAssembly, Go, Ruby và Java, dùng được làm
+recognizer cho Presidio.
 
 ```
                        ┌──────────────┐
-  "SĐT 0912345678" ──► │  vietpii core  │ ──► PHONE 0.99  →  "SĐT <PHONE_1>"
-                       │   (Rust)     │
+  "SĐT 0912345678" ──► │ vietpii core │ ──► PHONE 0.99  →  "SĐT <PHONE_1>"
+                       │    (Rust)    │
                        └──────┬───────┘
-      ┌───────┬───────┬────────┼────────┬───────┬───────┐
-    Rust    CLI   Python    WASM    Go    Java  Presidio
-                          (trình   └── C ABI ──┘
-                          duyệt)
+     ┌───────┬───────┬────────┼──────┬──────┬───────┬─────────┐
+    Rust    CLI    Python    WASM    Go    Ruby    Java    Presidio
+                                     └─── C ABI ────┘
 ```
 
 Mỗi ngôn ngữ đi một đường, và lựa chọn ấy có lý do: xem
@@ -284,7 +283,7 @@ crates/vietpii-gen    bộ sinh dữ liệu tổng hợp (train/test)
 crates/vietpii-eval   bộ đo P/R/F1 + cổng chặn hồi quy recall
 crates/vietpii-py     binding Python (PyO3) + recognizer Presidio + LangChain
 crates/vietpii-wasm   binding WebAssembly
-crates/vietpii-ffi    C ABI dùng chung cho Go và Java (chỗ duy nhất có unsafe)
+crates/vietpii-ffi    C ABI dùng chung cho Go, Ruby và Java (chỗ duy nhất có unsafe)
 crates/vietpii-llm    nguồn phụ trợ gọi LLM trên máy hoặc mạng nội bộ
 bindings/go         module Go (cgo)
 bindings/java       artifact Maven (Panama)

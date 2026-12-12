@@ -182,6 +182,41 @@ jobs:
       - run: go run ./examples/basic
         working-directory: bindings/go
 
+  ruby:
+    name: ruby (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      # Gem nạp thư viện qua VIETPII_LIBRARY, nên nó phải tồn tại trước khi
+      # require chạy: kiểm tra layout ABI xảy ra ngay lúc nạp, không phải lúc gọi.
+      - run: cargo build --release -p vietpii-ffi
+      - run: gem install ffi --no-document
+      - name: đường dẫn thư viện theo nền tảng
+        id: lib
+        run: |
+          set -euo pipefail
+          case "${{ matrix.os }}" in
+            macos-*) ext=dylib ;;
+            *)       ext=so ;;
+          esac
+          echo "path=$PWD/target/release/libvietpii_ffi.$ext" >> "$GITHUB_OUTPUT"
+      - run: ruby test/test_vietpii.rb
+        working-directory: bindings/ruby
+        env:
+          VIETPII_LIBRARY: ${{ steps.lib.outputs.path }}
+      - name: gemspec hợp lệ
+        run: ruby -e 'Gem::Specification.load("vietpii.gemspec").validate'
+        working-directory: bindings/ruby
+
   java:
     name: java (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

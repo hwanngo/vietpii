@@ -1,0 +1,32 @@
+# frozen_string_literal: true
+
+require_relative "lib/vietpii/version"
+
+Gem::Specification.new do |spec|
+  spec.name = "vietpii"
+  spec.version = Vietpii::VERSION
+  spec.authors = ["hwanngo"]
+  spec.summary = "Detect and redact personal data (PII) in Vietnamese text"
+  spec.description = <<~TEXT
+    Ruby bindings for vietpii, a Vietnamese PII detection library written in Rust.
+    Recognises 19 entity kinds — national ID, tax ID, passport, phone, email, bank
+    card and account numbers, licence plate, person names and addresses — with no
+    model and no file access in the default configuration.
+  TEXT
+  spec.homepage = "https://github.com/hwanngo/vietpii"
+  spec.licenses = ["MIT", "Apache-2.0"]
+  spec.required_ruby_version = ">= 3.1.0"
+
+  spec.metadata = {
+    "homepage_uri" => spec.homepage,
+    "source_code_uri" => "#{spec.homepage}/tree/main/bindings/ruby",
+    "bug_tracker_uri" => "#{spec.homepage}/issues",
+    "changelog_uri" => "#{spec.homepage}/blob/main/CHANGELOG.md",
+    "rubygems_mfa_required" => "true",
+  }
+
+  spec.files = Dir["lib/**/*.rb", "vendor/*", "README.md", "LICENSE-*"]
+  spec.require_paths = ["lib"]
+
+  spec.add_dependency "ffi", "~> 1.15"
+end

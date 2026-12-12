@@ -11,6 +11,7 @@ offset nào có thể xảy ra, và thư viện có chạy được ở đâu.
 | JavaScript / TypeScript | **WASM** | `crates/vietpii-wasm` | `npm install vietpii-wasm` |
 | Go | **C ABI** + cgo | `crates/vietpii-ffi` → `bindings/go` | Rust toolchain, tự dựng |
 | Java | **C ABI** + Panama | `crates/vietpii-ffi` → `bindings/java` | JDK 22+, thư viện nhúng trong jar |
+| Ruby | **C ABI** + gem `ffi` | `crates/vietpii-ffi` → `bindings/ruby` | `gem install vietpii` |
 | C / C++ | **C ABI** trực tiếp | `crates/vietpii-ffi` | header + thư viện |
 
 ## Vì sao Python đi PyO3
@@ -68,6 +69,20 @@ binding.
 - **Con trỏ mờ**, tạo và hủy tường minh. Bên gọi không bao giờ đọc vào bên
   trong engine.
 
+## Vì sao Ruby đi C ABI qua gem `ffi`
+
+Ruby không có đường nào tương đương PyO3: không có API mở rộng nào vừa ổn định
+vừa cho phép viết bằng Rust mà không phải dựng extension C cho từng bản Ruby.
+Viết extension gốc sẽ buộc người dùng có toolchain lúc `gem install`, đúng cái
+phiền mà Python tránh được nhờ wheel.
+
+Gem `ffi` dùng libffi để gọi thẳng C ABI lúc chạy, nên gem là **Ruby thuần**:
+không biên dịch gì khi cài, chỉ cần thư viện gốc nằm cạnh nó. Đổi lại, layout
+struct phải khai bằng tay — xem mục dưới.
+
+Một điểm Ruby may hơn JavaScript: `String#byteslice` cắt theo byte, nên offset
+byte của lõi dùng được thẳng, không phải quy đổi sang UTF-16.
+
 ## Offset: chỗ dễ sai nhất
 
 Rust đếm **byte UTF-8**. Python đếm **ký tự** (code point). JavaScript và Java
@@ -115,14 +130,19 @@ thì có hàng chục nghìn kết quả.
 Mọi test offset dùng văn bản tiếng Việt **có dấu**. Với chuỗi ASCII thì byte và
 UTF-16 trùng nhau, nên một tầng chuyển đổi hỏng hoàn toàn vẫn cho test xanh.
 
-## Layout struct: Go an toàn, Java phải tự kiểm
+## Layout struct: Go an toàn, Java và Ruby phải tự kiểm
 
 cgo đọc layout từ chính header, nên Go không thể lệch. Panama buộc phải khai
 `MemoryLayout` cho từng struct **bằng tay**, và một `paddingLayout` thiếu sẽ làm
 mọi trường sau nó đọc lệch — thành những con số vẫn trông hợp lý.
 
+Gem `ffi` cũng vậy: `FFI::Struct` là một khai báo bằng tay, và nó không đọc
+header nên không có gì giữ cho nó khớp.
+
 Nên tầng C tự báo kích thước và vị trí trường của chính nó qua
-`vietpii_abi_info()`, và `AbiLayoutTest` so từng con số với layout viết tay.
+`vietpii_abi_info()`. `AbiLayoutTest` (Java) và `check_abi!` (Ruby) so từng con
+số với layout viết tay; bên Ruby phép so chạy ngay khi `require` nạp thư viện,
+nên một cặp gem/thư viện lệch nhau hỏng ở đó chứ không đọc nhầm byte về sau.
 Test đó cũng là cái sẽ bắt được trường hợp chạy trên nền tảng 32-bit, nơi
 `size_t` không còn là 8 byte.
 
@@ -204,17 +224,26 @@ ngay chỗ đã khó nhất. Panama tránh được cả ba. Vì vậy mức t�
 ```bash
 # tầng C ABI
 cargo test -p vietpii-ffi
-cargo +nightly miri test -p vietpii-ffi     # vòng đời bộ nhớ thô
+# vòng đời bộ nhớ thô; cần nightly có miri, và -Zmiri-disable-isolation vì
+# test đọc biến môi trường
+MIRIFLAGS=-Zmiri-disable-isolation \
+  cargo +nightly-2026-12-10 miri test -p vietpii-ffi --test abi
 
 # Go
 cd bindings/go && ./build.sh && go vet ./... && go test -race ./...
 
 # Java
 cd bindings/java && ./build.sh && mvn test
+
+# Ruby (hoặc `just ruby` từ gốc kho)
+cargo build --release -p vietpii-ffi
+cd bindings/ruby && VIETPII_LIBRARY=../../target/release/libvietpii_ffi.dylib \
+  ruby test/test_vietpii.rb
 ```
 
-Mỗi binding có một ví dụ chạy được, và cả hai ví dụ đều tự khẳng định offset
-cắt đúng chỗ trên văn bản tiếng Việt có dấu:
+Go và Java mỗi bên có một ví dụ chạy được, và cả hai đều tự khẳng định offset
+cắt đúng chỗ trên văn bản tiếng Việt có dấu (bên Ruby, `test_vietpii.rb` kiểm
+đúng điều đó, kể cả khẳng định rằng dùng `[]` với offset byte thì SAI):
 
 ```bash
 cd bindings/go   && go run ./examples/basic
