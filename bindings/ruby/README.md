@@ -97,11 +97,57 @@ An `Engine` is safe to share across threads — the Rust core takes `&self` and
 holds no mutable state. `analyze` copies every result into Ruby objects and frees
 the native buffer before returning, so no Rust memory outlives the call.
 
-## Not here yet
+## Redacting
 
-`redact` and the restore mapping are not exposed yet; this first cut covers
-detection. The 27-function C ABI has them, so they are a wiring job, not a
-design question.
+```ruby
+r = engine.redact("Nguyễn Thị Hà, SĐT 0912345678")
+r.text              # => "<PERSON_1>, SĐT <PHONE_1>"
+r.restore           # => "Nguyễn Thị Hà, SĐT 0912345678"
+```
+
+`pseudonymize` is the default: each value gets a stable alias, so a model can
+still tell two people apart, and `restore_in` puts the real values back on your
+side once it answers.
+
+```ruby
+r.restore_in("Đã ghi nhận <PERSON_1> với số <PHONE_1>.")
+# => "Đã ghi nhận Nguyễn Thị Hà với số 0912345678."
+```
+
+Five operators: `Operator.label`, `.remove`, `.mask(keep_last:, char:)`,
+`.hash(key:, length:)` and `.pseudonymize(key:)`. `hash` gives the same tag for
+the same value in **every** text sharing a key, which is what makes anonymised
+records comparable across files.
+
+### Neither reversibility flag means what it sounds like
+
+This is the one place where a plausible reading is wrong, so check
+`restores_exactly?` rather than either flag alone.
+
+`fully_reversible?` only says every mapping entry is marked restorable. Under
+`label`, two different numbers both become `<PHONE>`, so restore puts the first
+one in both places and silently loses the second:
+
+```ruby
+r = engine.redact("Gọi 0912345678 hoặc 0987654321", Vietpii::Operator.label)
+r.fully_reversible?   # => true
+r.byte_exact?         # => false
+r.restore             # => "Gọi 0912345678 hoặc 0912345678"   ❌
+```
+
+`byte_exact?` has the mirror-image problem. The core only examines entries that
+are restorable, so when none of them is — `remove`, `mask` — the check passes
+over an empty set and reports `true` for a redaction that recovers nothing:
+
+```ruby
+r = engine.redact(text, Vietpii::Operator.remove)
+r.byte_exact?         # => true, vacuously
+r.fully_reversible?   # => false
+r.restores_exactly?   # => false
+```
+
+Both tests are pinned in `test_vietpii.rb` with the wrong-looking results spelled
+out, so the behaviour cannot drift unnoticed.
 
 ## Licence
 

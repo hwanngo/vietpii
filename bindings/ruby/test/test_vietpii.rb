@@ -92,3 +92,93 @@ class TestVietpii < Minitest::Test
     assert_equal native::EntityInfo.size, info[:size_entity_info]
   end
 end
+
+class TestRedact < Minitest::Test
+  def setup
+    @engine = Vietpii::Engine.new
+    @text = "Nguyễn Thị Hà, SĐT 0912345678, CCCD 001199012345"
+  end
+
+  def test_pseudonymize_is_the_default_and_round_trips
+    r = @engine.redact(@text)
+    assert_equal "<PERSON_1>, SĐT <PHONE_1>, CCCD <NATIONAL_ID_1>", r.text
+    assert_equal @text, r.restore
+    assert r.restores_exactly?
+  end
+
+  def test_every_operator_produces_the_documented_shape
+    assert_equal "<PERSON>, SĐT <PHONE>, CCCD <NATIONAL_ID>",
+                 @engine.redact(@text, Vietpii::Operator.label).text
+    assert_equal ", SĐT , CCCD ",
+                 @engine.redact(@text, Vietpii::Operator.remove).text
+    assert_match(/\A<PERSON:[0-9a-f]{8}>/,
+                 @engine.redact(@text, Vietpii::Operator.hash(key: "bi-mat")).text)
+    masked = @engine.redact(@text, Vietpii::Operator.mask(keep_last: 4)).text
+    assert_includes masked, "*****5678"
+  end
+
+  # Cái bẫy chính của API này, ghi xuống để không ai tin nhầm một cờ đơn lẻ.
+  def test_fully_reversible_alone_does_not_mean_restore_is_correct
+    two = "Gọi 0912345678 hoặc 0987654321"
+    r = @engine.redact(two, Vietpii::Operator.label)
+
+    assert r.fully_reversible?, "label đánh dấu mọi mục là khôi phục được"
+    refute r.byte_exact?, "nhưng hai số cùng thành <PHONE>"
+    refute r.restores_exactly?
+    # Và đây là hậu quả cụ thể: số thứ hai biến mất.
+    assert_equal "Gọi 0912345678 hoặc 0912345678", r.restore
+    refute_equal two, r.restore
+  end
+
+  # Mặt còn lại của cùng cái bẫy: byte_exact đúng một cách rỗng nghĩa.
+  def test_byte_exact_is_vacuously_true_when_nothing_is_restorable
+    r = @engine.redact(@text, Vietpii::Operator.remove)
+
+    assert r.byte_exact?, "không mục nào khôi phục được nên phép kiểm rỗng"
+    refute r.fully_reversible?
+    refute r.restores_exactly?
+  end
+
+  def test_pseudonymize_keeps_two_people_apart
+    two = "Gọi 0912345678 hoặc 0987654321"
+    r = @engine.redact(two)
+    assert_equal "Gọi <PHONE_1> hoặc <PHONE_2>", r.text
+    assert_equal two, r.restore
+    assert r.restores_exactly?
+  end
+
+  def test_restore_in_other_text
+    r = @engine.redact(@text)
+    assert_equal "Đã ghi nhận Nguyễn Thị Hà với số 0912345678.",
+                 r.restore_in("Đã ghi nhận <PERSON_1> với số <PHONE_1>.")
+  end
+
+  def test_mapping_records_each_replacement
+    r = @engine.redact(@text)
+    assert_equal 3, r.mapping.size
+    phone = r.mapping.find { |m| m.entity == "PHONE" }
+    assert_equal "<PHONE_1>", phone.placeholder
+    assert_equal "0912345678", phone.original
+    assert phone.restorable
+  end
+
+  def test_hash_requires_a_key
+    assert_raises(ArgumentError) { Vietpii::Operator.hash(key: nil) }
+  end
+
+  def test_hash_is_stable_across_texts_with_the_same_key
+    a = @engine.redact("SĐT 0912345678", Vietpii::Operator.hash(key: "k"))
+    b = @engine.redact("Liên hệ 0912345678 nhé", Vietpii::Operator.hash(key: "k"))
+    tag = ->(s) { s[/<PHONE:([0-9a-f]+)>/, 1] }
+    assert_equal tag.call(a.text), tag.call(b.text),
+                 "cùng khóa thì cùng mã băm, nên đối chiếu được giữa bản ghi"
+  end
+
+  def test_reversible_flag_on_operators
+    assert Vietpii::Operator.label.reversible?
+    assert Vietpii::Operator.pseudonymize.reversible?
+    refute Vietpii::Operator.remove.reversible?
+    refute Vietpii::Operator.mask.reversible?
+    refute Vietpii::Operator.hash(key: "k").reversible?
+  end
+end

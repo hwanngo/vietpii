@@ -65,6 +65,39 @@ module Vietpii
              :score,       :float
     end
 
+    class Mapping < FFI::Struct
+      layout :placeholder, Str,
+             :original,    Str,
+             :entity,      Str,
+             :start,       :size_t,
+             :end,         :size_t,
+             :utf16_start, :size_t,
+             :utf16_end,   :size_t,
+             :restorable,  :uint8
+    end
+
+    # Chuỗi Rust CẤP cho ta: phải trả lại bằng vietpii_owned_str_free, khác với
+    # Str vốn chỉ mượn và không được giải phóng.
+    class OwnedStr < FFI::Struct
+      layout :ptr, :pointer, :len, :size_t, :cap, :size_t
+
+      def to_s
+        p = self[:ptr]
+        return "" if p.null? || self[:len].zero?
+
+        p.read_bytes(self[:len]).force_encoding(Encoding::UTF_8)
+      end
+    end
+
+    class Operator < FFI::Struct
+      layout :kind,      :int32,
+             :keep_last, :size_t,
+             :mask_char, :uint32,
+             :key,       :pointer,
+             :key_len,   :size_t,
+             :hash_len,  :size_t
+    end
+
     class EntityInfo < FFI::Struct
       layout :label, Str, :description, Str, :sensitivity, Str, :in_default_set, :uint8
     end
@@ -96,6 +129,15 @@ module Vietpii
     attach_function :vietpii_findings_data, [:pointer], :pointer
     attach_function :vietpii_findings_note, %i[pointer size_t size_t], Str.by_value
     attach_function :vietpii_findings_free, [:pointer], :void
+    attach_function :vietpii_engine_redact, %i[pointer pointer size_t pointer pointer], :int32
+    attach_function :vietpii_redaction_text, [:pointer], Str.by_value
+    attach_function :vietpii_redaction_mapping_len, [:pointer], :size_t
+    attach_function :vietpii_redaction_mapping_data, [:pointer], :pointer
+    attach_function :vietpii_redaction_is_fully_reversible, [:pointer], :uint8
+    attach_function :vietpii_redaction_is_byte_exact, [:pointer], :uint8
+    attach_function :vietpii_redaction_restore_in, %i[pointer pointer size_t pointer], :int32
+    attach_function :vietpii_redaction_free, [:pointer], :void
+    attach_function :vietpii_owned_str_free, [:pointer], :void
     attach_function :vietpii_entity_len, [], :size_t
     attach_function :vietpii_entity_at, [:size_t, :pointer], :int32
 
@@ -109,6 +151,11 @@ module Vietpii
         "size_str" => Str.size,
         "size_finding" => Finding.size,
         "size_entity_info" => EntityInfo.size,
+        "size_mapping" => Mapping.size,
+        "size_operator" => Operator.size,
+        "size_owned_str" => OwnedStr.size,
+        "offset_mapping_restorable" => Mapping.offset_of(:restorable),
+        "offset_operator_key" => Operator.offset_of(:key),
         "offset_finding_utf16_start" => Finding.offset_of(:utf16_start),
         "offset_finding_score" => Finding.offset_of(:score),
         "offset_entity_info_in_default_set" => EntityInfo.offset_of(:in_default_set),
