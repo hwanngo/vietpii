@@ -139,7 +139,19 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+      # Ghim, và lý do cụ thể hơn vẻ ngoài: mặc định của action là `latest`, mà
+      # nó giải `latest` bằng một lần gọi API GitHub lúc chạy. Khi lần gọi đó
+      # hỏng, action **không báo lỗi** — nó in "Searching the latest version"
+      # rồi lặng lẽ rơi về bản dự phòng ghi cứng **v0.9.1**, ra đời năm 2020.
+      # Bản đó có trước khi Cargo có thừa kế workspace (1.64, 2022), nên nó chết
+      # ở `license.workspace = true` trong `crates/vietpii-wasm/Cargo.toml`:
+      # "invalid type: map, expected a string for key `package.license`".
+      #
+      # Đã gặp thật: cùng một commit, lần chạy 13:17 cài v0.15.1 và xanh, lần
+      # 13:26 cài v0.9.1 và đỏ. Ghim thì bỏ hẳn lần tra đó.
       - uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: 'v0.15.1'
       # Những test này bắt loại lỗi chỉ xuất hiện trong wasm — ví dụ
       # `SystemTime::now()` panic trên wasm32-unknown-unknown.
       - run: wasm-pack test --node crates/vietpii-wasm
