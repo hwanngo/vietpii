@@ -198,7 +198,7 @@ module đó. CI kiểm hai bản khớp nhau.
 
 `Engine::builder().decode_percent_encoding(true)` — giải `%20` và `%E1%BA%A7`
 trước khi quét — hiện **chỉ có ở lõi Rust và CLI** (`--decode-percent`). Tầng C
-ABI chưa mang nó qua, nên Python, WASM/JS, Go và Java **không có**.
+ABI chưa mang nó qua, nên Python, WASM/JS, Go, Ruby và Java **không có**.
 
 Đó là nợ, không phải thiết kế: tùy chọn này cần một trường mới trong struct
 options của tầng C ABI, và thêm trường vào struct đó là thay đổi phá vỡ ABI với
