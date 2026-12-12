@@ -1,0 +1,743 @@
+//! Nhận diện các thực thể là dãy chữ số.
+//!
+//! Thay vì chạy một rừng biểu thức chính quy chồng lấn nhau, bộ này tách văn bản
+//! thành các dãy chữ số **một lần** rồi phân loại theo độ dài, cấu trúc và ngữ
+//! cảnh. Cách này rẻ hơn, và quan trọng hơn là nó không bao giờ sinh ra hai kết
+//! quả lệch nhau vài byte cho cùng một dãy số.
+//!
+//! Chính sách điểm: điểm nền thấp, cộng thêm khi cấu trúc hợp lệ và khi có từ
+//! khóa ngữ cảnh. Những thực thể không có cách kiểm tra nào (số tài khoản, CMND
+//! 9 số) **bắt buộc** phải có từ khóa, vì nếu không thì mọi dãy số trong hóa đơn
+//! đều thành PII.
+
+use regex::Regex;
+use std::sync::LazyLock;
+
+use super::{DigitRun, Doc, Recognizer};
+use crate::entity::Entity;
+use crate::finding::Finding;
+use crate::validate::{PhoneClass, inspect_national_id, inspect_phone, luhn_ok};
+
+/// Cửa sổ tìm từ khóa bên trái một dãy số (byte, trên văn bản gốc).
+const LEFT_WINDOW: usize = 56;
+/// Cửa sổ bên phải, hẹp hơn: tiếng Việt gần như luôn đặt nhãn trước giá trị.
+const RIGHT_WINDOW: usize = 24;
+
+const NAME: &str = "numeric";
+
+pub(crate) struct NumericRecognizer;
+
+impl Recognizer for NumericRecognizer {
+    fn name(&self) -> &'static str {
+        NAME
+    }
+
+    fn entities(&self) -> &'static [Entity] {
+        &[
+            Entity::NationalId,
+            Entity::PersonalTaxId,
+            Entity::CompanyTaxId,
+            Entity::OldIdCard,
+            Entity::Phone,
+            Entity::BankCard,
+            Entity::BankAccount,
+            Entity::SocialInsurance,
+            Entity::DriverLicense,
+            Entity::DateOfBirth,
+            Entity::DeviceId,
+        ]
+    }
+
+    fn recognize(&self, doc: &Doc<'_>, out: &mut Vec<Finding>) {
+        for run in doc.runs {
+            if run.touches_letter() {
+                // Dãy số nằm trong một mã chữ-số (B1234567, ABC123): để
+                // recognizer theo mẫu lo, đừng đoán ở đây.
+                continue;
+            }
+            phone(doc, run, out);
+            national_id_and_personal_tax(doc, run, out);
+            company_tax(doc, run, out);
+            old_id_card(doc, run, out);
+            bank_card(doc, run, out);
+            bank_account(doc, run, out);
+            social_insurance(doc, run, out);
+            driver_license(doc, run, out);
+            date_of_birth(doc, run, out);
+            device_id(doc, run, out);
+        }
+    }
+}
+
+/// Điểm cộng từ từ khóa ngữ cảnh, kèm ghi chú để giải trình.
+fn boost(doc: &Doc<'_>, entity: Entity, run: &DigitRun<'_>) -> (f32, Option<String>) {
+    let (b, which) = doc
+        .ctx
+        .boost(entity, run.start..run.end, LEFT_WINDOW, RIGHT_WINDOW);
+    (b, which.map(|k| format!("từ khóa ngữ cảnh `{k}`")))
+}
+
+/// Dấu hiệu nói rõ mã số thuế này là của **cá nhân**.
+///
+/// Cần vì bản thân từ "MST" không cho biết của ai, mà hai bên có hệ quả khác
+/// nhau: MST doanh nghiệp không phải dữ liệu cá nhân và mặc định không che.
+const PERSONAL_TAX_CUES: &[&str] = &[
+    "ca nhan",
+    "tncn",
+    "nguoi nop thue",
+    "nguoi phu thuoc",
+    "ban than",
+    "cua toi",
+    "cua em",
+    "cua anh",
+    "cua chi",
+    "cua ba",
+    "cua ong",
+    "nguoi lao dong",
+];
+
+/// Ngữ cảnh đoạn văn rộng hơn cửa sổ từ khóa: "công ty" hay "cá nhân" được nêu
+/// một lần ở đầu đoạn rồi áp cho cả khối thông tin bên dưới.
+const PARAGRAPH_WINDOW: usize = 160;
+
+/// Văn bản bên trái dãy số, đã bỏ dấu, dùng để soi ngữ cảnh đoạn.
+fn left_context<'a>(doc: &'a Doc<'_>, run: &DigitRun<'_>, width: usize) -> &'a str {
+    doc.folded(run.start.saturating_sub(width)..run.start)
+}
+
+/// Ngay sau dãy số là đơn vị tiền tệ -> đây là số tiền, không phải PII.
+fn followed_by_currency(doc: &Doc<'_>, run: &DigitRun<'_>) -> bool {
+    const UNITS: &[&str] = &[
+        "dong", "vnd", "vnđ", "trieu", "ty", "nghin", "usd", "eur", "jpy", "k/", "d/",
+    ];
+    let folded = doc.folded(run.end..run.end + 24).trim_start();
+    UNITS.iter().any(|u| folded.starts_with(u))
+        || folded.starts_with('d') && folded[1..].starts_with(|c: char| !c.is_alphanumeric())
+}
+
+fn emit(out: &mut Vec<Finding>, f: Finding) {
+    out.push(f);
+}
+
+// ---------------------------------------------------------------------------
+// Số điện thoại
+// ---------------------------------------------------------------------------
+
+/// Những thực thể cũng là dãy 10 chữ số và cũng chỉ phân biệt được bằng nhãn.
+const PHONE_RIVALS: &[Entity] = &[
+    Entity::PersonalTaxId,
+    Entity::CompanyTaxId,
+    Entity::BankAccount,
+    // Mã số BHXH cũng là 10 số, y hệt số di động: chỉ từ khóa phân biệt được.
+    Entity::SocialInsurance,
+];
+
+fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    let had_plus = run.left == Some('+');
+    let Some(info) = inspect_phone(&run.digits, had_plus) else {
+        return;
+    };
+
+    // Số tiền viết nhóm nghìn không bao giờ là số điện thoại.
+    if run.looks_like_grouped_amount() && info.class != PhoneClass::MobileKnown {
+        return;
+    }
+
+    // Lấy cả dấu `+` vào span để văn bản đã che không còn `+` lơ lửng.
+    let start = if had_plus { run.start - 1 } else { run.start };
+
+    let (b, note) = boost(doc, Entity::Phone, run);
+
+    // Một MST doanh nghiệp 10 số và một số di động 10 số **không khác gì nhau**
+    // ở phần chữ số: 0342027564 vừa là đầu số Viettel hợp lệ vừa là MST hợp lệ.
+    // Chỉ cái nhãn trong văn bản phân biệt được. Nên khi có nhãn của thực thể
+    // khác ở gần hơn mọi nhãn điện thoại, giả thiết "điện thoại" phải bị trừ
+    // đúng bằng sức mạnh của nhãn kia.
+    let mut rival = 0.0f32;
+    let mut rival_kw = None;
+    for e in PHONE_RIVALS {
+        let (rb, rk) = doc
+            .ctx
+            .boost(*e, run.start..run.end, LEFT_WINDOW, RIGHT_WINDOW);
+        if rb > rival {
+            rival = rb;
+            rival_kw = rk;
+        }
+    }
+    let penalty = if rival > b { rival } else { 0.0 };
+
+    let mut f = Finding::new(
+        Entity::Phone,
+        start..run.end,
+        info.class.base_score() + b - penalty,
+        &doc.text[start..run.end],
+        NAME,
+    )
+    .with_normalized(info.e164.clone())
+    .note(match info.class {
+        PhoneClass::MobileKnown => "đầu số di động có trong quy hoạch kho số",
+        PhoneClass::MobileUnknownPrefix => "đúng dạng di động nhưng đầu số chưa có trong bảng",
+        PhoneClass::MobileLegacy11 => "dạng 11 số kiểu cũ (01xx), chỉ còn trong dữ liệu lịch sử",
+        PhoneClass::LandlineKnown => "mã vùng điện thoại cố định có trong bảng",
+        PhoneClass::LandlineUnknownPrefix => "dạng cố định nhưng mã vùng chưa có trong bảng",
+    });
+    if let Some(op) = info.operator {
+        // Nói "đầu số được cấp cho", không nói "nhà mạng hiện tại": từ
+        // 16/11/2018 Việt Nam cho chuyển mạng giữ số (TT 35/2017/TT-BTTTT),
+        // nên đầu số KHÔNG còn cho biết thuê bao đang ở mạng nào. Khối đầu số
+        // vẫn được cấp cho nhà mạng đó, nên dùng để nhận dạng vẫn đúng; chỉ
+        // kết luận "ai đang phục vụ số này" là sai. Mã vùng cố định thì không
+        // chuyển được giữa các tỉnh nên vẫn chỉ đúng tỉnh.
+        f = f.note(format!(
+            "đầu số được cấp cho: {op} (có thể đã chuyển mạng giữ số)"
+        ));
+    }
+    if let Some(n) = note {
+        f = f.note(n);
+    }
+    if penalty > 0.0 {
+        f = f.note(format!(
+            "trừ {penalty:.2}: có nhãn `{}` ở gần hơn mọi nhãn điện thoại",
+            rival_kw.unwrap_or("?")
+        ));
+    }
+    emit(out, f);
+}
+
+// ---------------------------------------------------------------------------
+// Số định danh cá nhân và mã số thuế cá nhân
+// ---------------------------------------------------------------------------
+
+fn national_id_and_personal_tax(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    if run.digits.len() == 10 {
+        // MST cá nhân kiểu cũ 10 số. Từ 01/7/2025 MST cá nhân là số định danh
+        // 12 số (TT 86/2024/TT-BTC), nên một MST 10 số trong dữ liệu hôm nay
+        // gần như luôn là của doanh nghiệp. Chỉ gán nhãn cá nhân khi văn bản
+        // nói rõ, còn lại để `company_tax` xử lý.
+        let (b, note) = boost(doc, Entity::PersonalTaxId, run);
+        if b > 0.0 {
+            let ctx = left_context(doc, run, PARAGRAPH_WINDOW);
+            if let Some(cue) = PERSONAL_TAX_CUES.iter().find(|c| ctx.contains(**c)) {
+                let mut f = Finding::new(
+                    Entity::PersonalTaxId,
+                    run.start..run.end,
+                    0.30 + b,
+                    run.raw,
+                    NAME,
+                )
+                .note("MST cá nhân 10 số (định dạng trước 01/7/2025)")
+                .note(format!("ngữ cảnh nói rõ là của cá nhân: `{cue}`"));
+                if let Some(n) = note {
+                    f = f.note(n);
+                }
+                emit(out, f);
+            }
+        }
+        return;
+    }
+
+    if run.digits.len() != 12 || run.looks_like_grouped_amount() {
+        return;
+    }
+    let Some(info) = inspect_national_id(&run.digits) else {
+        return;
+    };
+
+    // Cấu trúc hợp lệ là **cổng**, không phải điểm cộng lẻ. Một dãy 12 số sai
+    // cấu trúc chỉ được báo khi ngữ cảnh nói rõ đó là số định danh; nếu không,
+    // mọi mã vận đơn 12 số đều thành PII. Số định danh không có checksum, nên
+    // đây là tất cả những gì kiểm tra được.
+    let score = if info.is_structurally_valid() {
+        0.55
+    } else {
+        0.25
+    };
+    let mut notes = Vec::new();
+    match info.province {
+        Some(p) => {
+            notes.push(format!("mã tỉnh {} = {p}", info.area_code));
+        }
+        None => notes.push(format!(
+            "mã tỉnh {} không có trong Phụ lục I TT 17/2024 (có thể là mã quốc gia)",
+            info.area_code
+        )),
+    }
+    if let Some(c) = info.century {
+        notes.push(format!(
+            "thế kỷ {c}, {}",
+            match info.sex {
+                Some(crate::validate::Sex::Male) => "nam",
+                Some(crate::validate::Sex::Female) => "nữ",
+                None => "không rõ giới tính",
+            }
+        ));
+    }
+    if info.year_plausible {
+        if let Some(y) = info.birth_year {
+            notes.push(format!("năm sinh {y}"));
+        }
+    } else if let Some(y) = info.birth_year {
+        notes.push(format!("năm sinh {y} ở tương lai"));
+    }
+
+    let (b_id, note_id) = boost(doc, Entity::NationalId, run);
+    let (b_tax, note_tax) = boost(doc, Entity::PersonalTaxId, run);
+
+    let mut f = Finding::new(
+        Entity::NationalId,
+        run.start..run.end,
+        score + b_id,
+        run.raw,
+        NAME,
+    );
+    for n in &notes {
+        f = f.note(n.clone());
+    }
+    if let Some(n) = note_id {
+        f = f.note(n);
+    }
+    emit(out, f);
+
+    // Từ 01/7/2025, MST cá nhân chính là số định danh cá nhân (TT 86/2024/TT-BTC).
+    // Nếu ngữ cảnh nói "MST" thì nhãn đúng hơn là MST cá nhân.
+    if b_tax > 0.0 {
+        let mut t = Finding::new(
+            Entity::PersonalTaxId,
+            run.start..run.end,
+            score + b_tax,
+            run.raw,
+            NAME,
+        )
+        .note("từ 01/7/2025 MST cá nhân trùng số định danh cá nhân (TT 86/2024/TT-BTC)");
+        for n in &notes {
+            t = t.note(n.clone());
+        }
+        if let Some(n) = note_tax {
+            t = t.note(n);
+        }
+        emit(out, t);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Mã số thuế doanh nghiệp
+// ---------------------------------------------------------------------------
+
+fn company_tax(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    let n = run.digits.len();
+    if n != 10 && n != 13 {
+        return;
+    }
+    // 13 số là MST đơn vị trực thuộc: 10 số + 3 số, thường viết `0101243150-001`.
+    if n == 13 && run.groups != vec![10, 3] {
+        return;
+    }
+    let (b, note) = boost(doc, Entity::CompanyTaxId, run);
+    if b == 0.0 {
+        return;
+    }
+    let mut f = Finding::new(
+        Entity::CompanyTaxId,
+        run.start..run.end,
+        0.30 + b,
+        run.raw,
+        NAME,
+    )
+    .note(if n == 13 {
+        "MST đơn vị trực thuộc (10+3 số)"
+    } else {
+        "MST doanh nghiệp 10 số"
+    })
+    .note("không phải dữ liệu cá nhân; mặc định không che")
+    .note("quy tắc kiểm tra theo TT 86/2024/TT-BTC chưa được cài: xem docs/verification.md");
+    if let Some(x) = note {
+        f = f.note(x);
+    }
+    emit(out, f);
+}
+
+// ---------------------------------------------------------------------------
+// CMND 9 số
+// ---------------------------------------------------------------------------
+
+fn old_id_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    if run.digits.len() != 9 {
+        return;
+    }
+    // Không có checksum và dễ nhầm với mọi thứ, nên bắt buộc có từ khóa đứng trước.
+    if !doc
+        .ctx
+        .has_before(Entity::OldIdCard, run.start..run.end, LEFT_WINDOW)
+    {
+        return;
+    }
+    let (b, note) = boost(doc, Entity::OldIdCard, run);
+    let mut f = Finding::new(
+        Entity::OldIdCard,
+        run.start..run.end,
+        0.30 + b,
+        run.raw,
+        NAME,
+    )
+    .note("CMND 9 số: không có cách kiểm tra, chỉ bắt khi có từ khóa đứng trước");
+    if let Some(x) = note {
+        f = f.note(x);
+    }
+    emit(out, f);
+}
+
+// ---------------------------------------------------------------------------
+// Thẻ ngân hàng
+// ---------------------------------------------------------------------------
+
+fn bank_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    let n = run.digits.len();
+    if !(16..=19).contains(&n) || run.looks_like_grouped_amount() {
+        return;
+    }
+    let ok = luhn_ok(&run.digits);
+    let (b, note) = boost(doc, Entity::BankCard, run);
+    let mut f = Finding::new(
+        Entity::BankCard,
+        run.start..run.end,
+        if ok { 0.60 } else { 0.18 } + b,
+        run.raw,
+        NAME,
+    )
+    .note(if ok {
+        "qua được thuật toán Luhn"
+    } else {
+        "KHÔNG qua được Luhn"
+    });
+    if run.digits.starts_with("9704") {
+        f = f.add_score(0.08).note("BIN 9704: thẻ nội địa Napas");
+    }
+    if let Some(x) = note {
+        f = f.note(x);
+    }
+    emit(out, f);
+}
+
+// ---------------------------------------------------------------------------
+// Số tài khoản ngân hàng
+// ---------------------------------------------------------------------------
+
+fn bank_account(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    let n = run.digits.len();
+    if !(8..=16).contains(&n) {
+        return;
+    }
+    if run.looks_like_grouped_amount() || followed_by_currency(doc, run) {
+        return;
+    }
+    // Một dãy 16 số qua được Luhn là số thẻ, không phải số tài khoản. Nếu không
+    // chặn ở đây, từ khóa "số tài khoản" ở câu trước sẽ kéo số thẻ ở câu sau
+    // sang nhãn sai, vì cửa sổ từ khóa rộng hơn một câu.
+    if n >= 16 && luhn_ok(&run.digits) {
+        return;
+    }
+    // Không có chuẩn chung giữa các ngân hàng: hoàn toàn dựa vào ngữ cảnh.
+    let (b, note) = boost(doc, Entity::BankAccount, run);
+    if b == 0.0 {
+        return;
+    }
+    let mut f = Finding::new(
+        Entity::BankAccount,
+        run.start..run.end,
+        0.30 + b,
+        run.raw,
+        NAME,
+    )
+    .note("số tài khoản: không có chuẩn độ dài hay checksum, phụ thuộc ngữ cảnh");
+    if let Some(x) = note {
+        f = f.note(x);
+    }
+    emit(out, f);
+}
+
+/// Mã số bảo hiểm xã hội: 10 chữ số, **không có chữ số kiểm tra**.
+///
+/// Nguồn: Quyết định 1351/QĐ-BHXH. ⚠️ chưa đối chiếu bản gốc — xem
+/// `docs/verification.md`.
+///
+/// Mười chữ số trần trụi trùng hình dạng với số di động và mã số thuế doanh
+/// nghiệp, và không có cấu trúc nội tại nào kiểm được, nên recognizer này
+/// **bắt buộc phải có từ khóa** mới báo. Không có cổng ấy thì mọi số điện thoại
+/// trong văn bản sẽ thành mã BHXH.
+fn social_insurance(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    if !crate::validate::looks_like_social_id(&run.digits) {
+        return;
+    }
+    if run.looks_like_grouped_amount() || followed_by_currency(doc, run) {
+        return;
+    }
+    let (b, note) = boost(doc, Entity::SocialInsurance, run);
+    if b == 0.0 {
+        return;
+    }
+    let mut f = Finding::new(
+        Entity::SocialInsurance,
+        run.start..run.end,
+        0.35 + b,
+        run.raw,
+        NAME,
+    )
+    .note("mã số BHXH: 10 số, không có chữ số kiểm tra, phụ thuộc hoàn toàn ngữ cảnh");
+    if let Some(x) = note {
+        f = f.note(x);
+    }
+    emit(out, f);
+}
+
+/// Số giấy phép lái xe: 12 chữ số, **bắt buộc có từ khóa**.
+///
+/// Nguồn: TT 35/2024/TT-BGTVT. ⚠️ chưa đối chiếu bản gốc — xem
+/// `docs/verification.md`.
+///
+/// GPLX dài đúng bằng số định danh cá nhân và mã số thuế cá nhân, và cấu trúc
+/// của nó **nằm trọn trong** cấu trúc một CCCD hợp lệ: không có phép kiểm nào
+/// tách được hai thứ. Vì vậy chỉ từ khóa mới quyết định, và khi vắng từ khóa thì
+/// nhãn CCCD là phán đoán đúng hơn.
+fn driver_license(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    let Some(info) = crate::validate::inspect_driver_license(&run.digits) else {
+        return;
+    };
+    let (b, note) = boost(doc, Entity::DriverLicense, run);
+    if b == 0.0 {
+        return;
+    }
+    let mut score = 0.35 + b;
+    let mut f = Finding::new(
+        Entity::DriverLicense,
+        run.start..run.end,
+        score,
+        run.raw,
+        NAME,
+    )
+    .note("12 chữ số — độ dài theo TT 35/2024/TT-BGTVT");
+    // Thông tư chỉ quy định độ dài. Cách chia các phần bên trong đến từ nguồn
+    // thứ cấp, nên mọi tín hiệu dưới đây chỉ cộng điểm, không cái nào loại.
+    if let Some(y) = info.exam_year {
+        score += 0.03;
+        f = f.note(format!(
+            "hai chữ số thứ 4-5 hợp với năm sát hạch {y} (quy ước, không có trong thông tư)"
+        ));
+    }
+    if let Some(p) = info.province {
+        score += 0.05;
+        let now = crate::data::PROVINCE_2D_RENAMED_2025
+            .get(info.province_code.as_str())
+            .map(|n| format!(", nay thuộc {n} sau sắp xếp 01/7/2025"))
+            .unwrap_or_default();
+        f = f.note(format!(
+            "hai chữ số đầu khớp mã tỉnh {} = {p} (hệ mã 2 chữ số){now}",
+            info.province_code
+        ));
+    }
+    if info.century_sex_ok {
+        score += 0.03;
+    }
+    if let Some(x) = note {
+        f = f.note(x);
+    }
+    f.score = score.clamp(0.0, 1.0);
+    emit(out, f);
+}
+
+/// Định danh thiết bị dạng số: IMEI 15 chữ số qua Luhn.
+///
+/// Địa chỉ MAC do recognizer theo mẫu lo, vì nó có chữ cái.
+///
+/// IMEI tự đứng được nhờ chữ số kiểm tra, nên **không cần từ khóa** — nhưng vẫn
+/// được cộng điểm khi có.
+fn device_id(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    if !crate::validate::is_imei(&run.digits) {
+        return;
+    }
+    if run.looks_like_grouped_amount() || followed_by_currency(doc, run) {
+        return;
+    }
+    let (b, note) = boost(doc, Entity::DeviceId, run);
+    let mut f = Finding::new(
+        Entity::DeviceId,
+        run.start..run.end,
+        (0.60 + b).clamp(0.0, 1.0),
+        run.raw,
+        NAME,
+    )
+    .note("IMEI: 15 chữ số, qua được thuật toán Luhn");
+    if let Some(x) = note {
+        f = f.note(x);
+    }
+    emit(out, f);
+}
+
+/// `15/3/1985`, `15-03-1985`, `15.3.1985`.
+/// Hai dấu ngăn phải giống nhau, nhưng `regex` **cố ý không có
+/// backreference** — đó là cái giá của bảo đảm thời gian tuyến tính (không
+/// ReDoS) mà kế hoạch đã chọn. Nên bắt cả hai rồi so bằng code.
+static DMY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(\d{1,2})([/.\-])(\d{1,2})([/.\-])(\d{4})").unwrap());
+
+/// `1985-03-15` (ISO).
+static YMD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(\d{4})-(\d{1,2})-(\d{1,2})").unwrap());
+
+/// Dài nhất một ngày tháng chiếm: `15/03/1985` = 10 byte, chừa dư vài byte.
+const DATE_WINDOW: usize = 12;
+
+/// Ngày sinh. **Bắt buộc có từ khóa.**
+///
+/// Nguồn: Luật 91/2025/QH15 và NĐ 356/2025/NĐ-CP xếp ngày sinh vào dữ liệu cá
+/// nhân cơ bản. ⚠️ danh mục chưa đối chiếu bản gốc.
+///
+/// Một ngày tháng tự nó không phải PII — ngày lập hóa đơn, hạn hợp đồng, ngày
+/// giao hàng đều là ngày tháng. Presidio nhận mọi ngày tháng và vì thế báo thừa
+/// **288 lần** trên 400 mẫu trong bảng so sánh của dự án này, kéo precision
+/// xuống 0,136. Cổng từ khóa ở đây là thứ tách "ngày sinh" khỏi "ngày".
+fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    // Đang ở giữa một ngày tháng (`03` và `1985` trong `15/03/1985`): bỏ qua,
+    // dãy đầu tiên đã lo cả cụm.
+    if matches!(run.left, Some('/') | Some('-') | Some('.')) {
+        return;
+    }
+    let rest = &doc.text[run.start..];
+    let win = &rest[..super::scan::floor_boundary(rest, DATE_WINDOW.min(rest.len()))];
+
+    let parsed = DMY
+        .captures(win)
+        .and_then(|c| {
+            if c.get(2).unwrap().as_str() != c.get(4).unwrap().as_str() {
+                return None; // `15/03-1985` không phải một ngày
+            }
+            let g = |i: usize| c.get(i).unwrap().as_str().parse::<u32>().ok();
+            Some((
+                crate::validate::check_dob(g(1)?, g(3)?, g(5)?)?,
+                c.get(0).unwrap().end(),
+            ))
+        })
+        .or_else(|| {
+            YMD.captures(win).and_then(|c| {
+                let g = |i: usize| c.get(i).unwrap().as_str().parse::<u32>().ok();
+                Some((
+                    crate::validate::check_dob(g(3)?, g(2)?, g(1)?)?,
+                    c.get(0).unwrap().end(),
+                ))
+            })
+        });
+
+    let (span_end, note) = match parsed {
+        Some((d, len)) => (
+            run.start + len,
+            format!("ngày sinh {:02}/{:02}/{}", d.day, d.month, d.year),
+        ),
+        // Năm sinh đứng một mình: "sinh năm 1985".
+        None if run.digits.len() == 4 && run.raw.len() == 4 => {
+            match run
+                .digits
+                .parse::<u32>()
+                .ok()
+                .and_then(crate::validate::check_birth_year)
+            {
+                Some(y) => (run.end, format!("năm sinh {y}")),
+                None => return,
+            }
+        }
+        None => return,
+    };
+
+    // Cửa sổ ngữ cảnh co lại trong **dòng hiện tại**. Mặc định nó đo theo byte
+    // và vượt qua `\n` như không có gì: trong một biểu mẫu toàn dòng ngắn,
+    //
+    //     Anh Nam sinh năm 1992
+    //     Hóa đơn lập ngày 10/12/2026
+    //
+    // thì `sinh năm` ở dòng trên nằm trong cửa sổ của ngày ở dòng dưới, và ngày
+    // lập hóa đơn bị gắn nhãn ngày sinh. Từ khóa ở dòng khác là bằng chứng yếu
+    // hơn nhiều, nên ở đây không tính.
+    let line_left = match doc.text[..run.start].rfind('\n') {
+        None => run.start,
+        Some(nl) => {
+            // Ngoại lệ: dòng trước là một **dòng nhãn**, kết thúc bằng dấu hai
+            // chấm. Biểu mẫu và bảng hay xếp như vậy:
+            //
+            //     Ngày sinh:
+            //     15/03/1985
+            //
+            // Dấu hai chấm cuối dòng chính là thứ tách nó khỏi `sinh năm 1992`,
+            // nơi từ khóa còn có số của riêng nó ngay sau.
+            let prev = doc.text[..nl].trim_end();
+            if prev.ends_with(':') {
+                let prev_start = prev.rfind('\n').map_or(0, |i| i + 1);
+                run.start - prev_start
+            } else {
+                run.start - nl - 1
+            }
+        }
+    };
+    let line_right = doc.text[span_end..]
+        .find('\n')
+        .unwrap_or(doc.text.len() - span_end);
+    let (b, kw) = doc.ctx.boost(
+        Entity::DateOfBirth,
+        run.start..span_end,
+        LEFT_WINDOW.min(line_left),
+        RIGHT_WINDOW.min(line_right),
+    );
+    // `sinh` đứng **ngay** trước ngày, không kèm `ngày`: `sinh 19/03/1957`.
+    //
+    // Không thể thêm `sinh` trống vào bảng từ khóa ở `context.rs`, vì bảng đó
+    // khớp chuỗi con trong một cửa sổ: `sinh` nằm trong `học sinh`, `sinh viên`,
+    // `nơi sinh`, `phát sinh`, `sinh hoạt`, và mọi ngày tháng ở gần những từ đó
+    // sẽ thành ngày sinh. Điều kiện **kề nhau** là thứ phân biệt được, vì trong
+    // các cụm kia luôn có từ khác chen giữa `sinh` và ngày.
+    let (b, kw, adjacent) = if b == 0.0 && sinh_abuts(doc, run.start) {
+        // Cùng trọng số với các từ khóa `ngay sinh` trong `context.rs`.
+        (0.50, kw, true)
+    } else {
+        (b, kw, false)
+    };
+    if b == 0.0 {
+        return;
+    }
+    let mut f = Finding::new(
+        Entity::DateOfBirth,
+        run.start..span_end,
+        (0.35 + b).clamp(0.0, 1.0),
+        &doc.text[run.start..span_end],
+        NAME,
+    )
+    .note(note)
+    .note("ngày tháng chỉ là PII khi có từ khóa chỉ rõ đó là ngày sinh");
+    if let Some(k) = kw {
+        f = f.note(format!("từ khóa ngữ cảnh `{k}`"));
+    }
+    if adjacent {
+        f = f.note("`sinh` đứng ngay trước ngày");
+    }
+    emit(out, f);
+}
+
+/// Từ ngay trước `start` là `sinh`, và nó không phải phần sau của một cụm khác.
+///
+/// Chỉ nhận khi `sinh` **kề** ngày: giữa chúng chỉ được có khoảng trắng và dấu
+/// ngăn nhẹ. `học sinh`, `nơi sinh`, `phát sinh`, `sinh viên`, `sinh hoạt` bị
+/// loại bằng cách xét từ đứng trước `sinh`.
+fn sinh_abuts(doc: &Doc<'_>, start: usize) -> bool {
+    let left = doc.text[..start].trim_end_matches([' ', '\t', ',', ':', '-']);
+    let mut words = left
+        .rsplit([' ', '\t', ',', ':', '(', '\n'])
+        .filter(|w| !w.is_empty());
+    let Some(last) = words.next() else {
+        return false;
+    };
+    if last.to_lowercase() != "sinh" {
+        return false;
+    }
+    // `nơi sinh` chỉ địa điểm, `học sinh`/`sinh viên` chỉ người, `phát sinh` chỉ
+    // chi phí: ngày đứng sau chúng không phải ngày sinh.
+    !matches!(
+        words.next().map(str::to_lowercase).as_deref(),
+        Some("hoc" | "học" | "noi" | "nơi" | "phat" | "phát" | "sinh")
+    )
+}

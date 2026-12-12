@@ -1,0 +1,177 @@
+# Đo chất lượng
+
+## Chạy
+
+```bash
+cargo run --release -p vietpii-eval -- -n 20000 --seed 42
+```
+
+Thêm `--show-mistakes 20` để xem những ca sai cụ thể, `--md` để xuất bảng
+Markdown, `--baseline eval/baseline.json` để so với lần đo trước.
+
+## Kết quả hiện tại
+
+Hai bộ đo, và **phải đọc cả hai**: dữ liệu sinh để chặn hồi quy trên diện rộng,
+bộ viết tay để biết con số thật.
+
+### Dữ liệu sinh — 20 000 mẫu, seed 42
+
+Ngưỡng 0,40, **chỉ dùng luật** (không có mô hình), 17 thực thể trong bộ che sẵn:
+
+| Thực thể | Vàng | P | **R** | F1 | R (khớp phần) |
+|---|---:|---:|---:|---:|---:|
+| NATIONAL_ID | 3 195 | 1,000 | **1,000** | 1,000 | 1,000 |
+| PERSONAL_TAX_ID | 518 | 1,000 | **1,000** | 1,000 | 1,000 |
+| OLD_ID_CARD | 642 | 1,000 | **1,000** | 1,000 | 1,000 |
+| PASSPORT | 1 175 | 1,000 | **1,000** | 1,000 | 1,000 |
+| PHONE | 7 471 | 0,999 | **0,998** | 0,999 | 0,998 |
+| EMAIL | 2 794 | 1,000 | **1,000** | 1,000 | 1,000 |
+| IP_ADDRESS | 2 006 | 1,000 | **1,000** | 1,000 | 1,000 |
+| BANK_CARD | 511 | 1,000 | **1,000** | 1,000 | 1,000 |
+| BANK_ACCOUNT | 1 318 | 1,000 | **1,000** | 1,000 | 1,000 |
+| DRIVER_LICENSE | 323 | 1,000 | **1,000** | 1,000 | 1,000 |
+| DATE_OF_BIRTH | 1 686 | 1,000 | **1,000** | 1,000 | 1,000 |
+| DEVICE_ID | 367 | 1,000 | **1,000** | 1,000 | 1,000 |
+| SOCIAL_INSURANCE | 226 | 1,000 | **1,000** | 1,000 | 1,000 |
+| HEALTH_INSURANCE | 461 | 1,000 | **1,000** | 1,000 | 1,000 |
+| LICENSE_PLATE | 1 370 | 1,000 | **1,000** | 1,000 | 1,000 |
+| PERSON | 14 370 | 0,961 | **0,953** | 0,957 | 0,991 |
+| ADDRESS | 6 765 | 0,933 | **0,928** | 0,931 | 0,994 |
+| **micro** | **45 198** | **0,978** | **0,974** | **0,976** | **0,996** |
+
+macro F1 0,993 · macro recall 0,993
+
+### Bộ viết tay — 467 mẫu, 556 nhãn
+
+`eval/external/` là văn bản viết tay, gồm một file 96 dòng **mẫu âm** (không có
+nhãn nào, chỉ để bắt báo thừa).
+
+```bash
+cargo run --release -p vietpii-eval -- --external eval/external
+```
+
+| Thực thể | Vàng | P | **R** | F1 | F1 (khớp phần) |
+|---|---:|---:|---:|---:|---:|
+| NATIONAL_ID | 39 | 0,969 | **0,795** | 0,873 | 0,873 |
+| PERSONAL_TAX_ID | 11 | 1,000 | **0,455** | 0,625 | 0,625 |
+| OLD_ID_CARD | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
+| PASSPORT | 9 | 1,000 | **0,778** | 0,875 | 0,875 |
+| PHONE | 83 | 0,962 | **0,904** | 0,932 | 0,932 |
+| EMAIL | 32 | 1,000 | **0,938** | 0,968 | 0,968 |
+| IP_ADDRESS | 11 | 0,909 | **0,909** | 0,909 | 0,909 |
+| BANK_CARD | 10 | 0,900 | **0,900** | 0,900 | 0,900 |
+| BANK_ACCOUNT | 21 | 0,938 | **0,714** | 0,811 | 0,811 |
+| DRIVER_LICENSE | 14 | 1,000 | **0,571** | 0,727 | 0,727 |
+| DATE_OF_BIRTH | 29 | 1,000 | **0,724** | 0,840 | 0,840 |
+| DEVICE_ID | 16 | 0,923 | **0,750** | 0,828 | 0,828 |
+| SOCIAL_INSURANCE | 13 | 1,000 | **0,538** | 0,700 | 0,700 |
+| HEALTH_INSURANCE | 10 | 1,000 | **0,800** | 0,889 | 0,889 |
+| LICENSE_PLATE | 24 | 0,917 | **0,917** | 0,917 | 0,917 |
+| PERSON | 181 | 0,944 | **0,934** | 0,939 | 0,972 |
+| ADDRESS | 45 | 0,932 | **0,911** | 0,921 | 0,989 |
+| **micro** | **556** | **0,954** | **0,854** | **0,901** | **0,918** |
+
+macro F1 0,848 · macro recall 0,774
+
+### Hai bảng nói hai chuyện khác nhau
+
+| | dữ liệu sinh | bộ viết tay |
+|---|---|---|
+| PERSON F1 | 0,957 | **0,939** |
+| ADDRESS F1 | 0,931 | **0,921** |
+| micro F1 | 0,976 | **0,901** |
+| macro F1 | 0,993 | **0,848** |
+| precision micro | 0,978 | 0,954 |
+| recall micro | 0,974 | **0,854** |
+
+Dữ liệu sinh nói **tốt hơn thực tế**, vì bộ sinh bốc tên, địa danh và định dạng
+từ **chính những từ điển mà bộ nhận dùng** — nó không thấy được thứ nó không
+biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,854): văn bản thật có
+những dạng bộ sinh không tạo ra — viết hoa toàn bộ, hoa-thường lẫn, mã hóa URL,
+tên dán liền địa chỉ do lỗi ghép cột. Precision thì gần nhau và file mẫu âm đạt
+1,000, tức **không báo thừa**.
+
+**Điều dễ bị bỏ qua: thực thể có cấu trúc cũng tụt, và tụt mạnh hơn PERSON.** Trên
+dữ liệu sinh chúng đạt 1,000 vì bộ sinh viết chúng đúng khuôn. Trên bộ viết tay,
+`PERSONAL_TAX_ID` recall **0,455**, `SOCIAL_INSURANCE` **0,538**, `DRIVER_LICENSE`
+**0,571**, `OLD_ID_CARD` **0,625** — vì văn bản thật viết chúng theo những
+cách mẫu không bắt: dán liền số khác, thiếu từ khóa ngữ cảnh, định dạng lạ.
+Precision của chúng vẫn ~1,000, nên **chúng bỏ sót chứ không báo bừa**. Đừng trích
+con số 0,999–1,000 mà không nói nó là trên dữ liệu sinh.
+
+Khi đọc kết quả, lấy bộ viết tay làm mốc; dữ liệu sinh dùng để chặn hồi quy trên
+diện rộng, vì nó có 45 198 nhãn so với 556.
+
+### So với mục tiêu thiết kế cho 0.1
+
+| Mục tiêu | Đích | Đo được | |
+|---|---|---|---|
+| F1 thực thể có cấu trúc | ≥ 0,95 | 1,000 sinh · **0,625–0,968 viết tay** | ⚠️ đạt trên dữ liệu sinh, chưa đạt trên bộ viết tay |
+| F1 tên người và địa chỉ | ≥ 0,80 | 0,957 / 0,931 sinh · 0,939 / 0,921 viết tay | ✅ (chưa cần mô hình) |
+| Thông lượng, chỉ-luật | ≥ 50 MB/s mỗi nhân | xem `docs/performance.md` | ❌ |
+
+## Cách tính
+
+**Khớp chặt** đòi trùng cả nhãn lẫn khoảng byte. **Khớp phần** chỉ đòi có giao
+nhau. Hai con số được báo riêng, không trộn.
+
+Khoảng cách giữa hai cột nói lên điều gì đó. Trên bộ viết tay, `ADDRESS` có F1
+khớp chặt **0,921** nhưng khớp phần **0,989**, và `PERSON` 0,939 so với 0,972 —
+nghĩa là engine gần như luôn *tìm thấy* thực thể, chỉ đôi khi lấy biên hơi rộng
+hoặc hơi hẹp. Với việc che PII thì sai biên ít nguy hiểm hơn bỏ sót, nên đây là
+kiểu sai chấp nhận được.
+
+Các thực thể có cấu trúc thì hai cột **bằng nhau** (ví dụ `DATE_OF_BIRTH` 0,840 ở
+cả hai): chúng không sai biên, chúng **không tìm thấy**. Đó là hai kiểu sai khác
+nhau và cần hai cách chữa khác nhau.
+
+**Recall là chỉ số chính.** Bỏ sót PII làm lộ dữ liệu; che nhầm chỉ làm mất một
+ít tính hữu dụng của văn bản. Vì vậy cổng hồi quy trong CI (`quality.yml`) chỉ
+chặn khi **recall** tụt quá 0,01 — precision được phép dao động.
+
+## Dữ liệu
+
+Toàn bộ do `vietpii-gen` sinh ra, với seed cố định. **Không có dữ liệu cá nhân
+thật nào**, kể cả dữ liệu đang công khai trên mạng. Bộ sinh tạo ra:
+
+- giá trị **đúng** và **sai** cấu trúc (số định danh có mã tỉnh ngoài dải, năm
+  sinh ở tương lai), để đo cả hai chiều;
+- nhiễu thực tế: mất dấu, viết tắt, dấu chấm/cách xen kẽ, trộn NFC/NFD, lỗi gõ;
+- **mồi nhử**: mã đơn hàng, số tiền, ngày tháng, số hiệu văn bản — những dãy số
+  trông như PII nhưng không phải;
+- 58 mẫu câu trên 10 tình huống: chat, email, hồ sơ y tế, đơn hàng, hợp đồng,
+  CRM, biểu mẫu, log hệ thống, câu nhiều số nhưng không có PII, và số sai cấu
+  trúc.
+
+## Hai điểm mù đã được vá
+
+**Bộ sinh từng bốc tên từ chính từ điển recognizer tra.** Nghĩa là mọi mẫu
+`PERSON` đều khớp từ điển 100 %, và bộ đo **không thể thấy** trường hợp tên nằm
+ngoài từ điển — đúng trường hợp hay gặp nhất trong dữ liệu thật, vì tên người
+Việt là tập mở.
+
+Lỗi này có thật: `"Người nhận: Trần Tài"` chỉ được 0,79 và trượt ngưỡng 0,80,
+trong khi bộ đo lúc đó vẫn báo recall `PERSON` rất cao. Nay 12,5 % tên dùng âm tiết **cố
+ý giữ ngoài từ điển** (`HELD_OUT_GIVENS`), và có test chặn việc ai đó thêm chúng
+vào từ điển cho "đầy đủ hơn".
+
+**Phân bố độ dài tên sai 15 lần.** Hai lần tung đồng xu độc lập cho ra 18,8 %
+tên hai thành tố, trong khi số liệu thật là 1,2 %. Nay lấy đúng phân bố thật
+(2 thành tố 1,2 % · 3 thành tố 82,7 % · 4 thành tố 15,9 %).
+
+Sau cả hai thay đổi, dữ liệu test **khó hơn trước**, nên con số thấp hơn một
+chút nhưng đáng tin hơn nhiều.
+
+## Điều phải nói rõ khi trích dẫn những con số này
+
+**Dữ liệu tổng hợp dễ hơn dữ liệu thật.** Bộ sinh tạo ra đúng những biến thể mà
+người viết nó nghĩ tới; văn bản thật còn những biến thể chưa ai nghĩ tới. Điểm
+trên dữ liệu thật **sẽ thấp hơn**. Con số ở đây dùng để theo dõi hồi quy giữa các
+phiên bản, không phải để hứa với người dùng.
+
+Và: **không có điểm số nào ở đây nói rằng hệ thống của bạn tuân thủ pháp luật.**
+vietpii là công cụ kỹ thuật.
+
+## So với Presidio
+
+Xem `bench/comparison.md` (script: `bench/compare_presidio.py`).

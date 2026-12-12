@@ -1,0 +1,25 @@
+# Từ đệm trong tên doanh nghiệp, nằm GIỮA từ khóa tổ chức và tên riêng:
+# "Công ty TNHH Thương mại Sóng Việt". Bỏ chúng đi thì từ khóa "cong ty" lại
+# đứng sát dãy ứng viên và chặn được.
+#
+# Khớp theo hậu tố, nên được sắp dài trước khi nạp ("mot thanh vien" trước "mtv").
+#
+# `va` (và) KHÔNG nằm ở đây: nó chỉ được bỏ sau khi đã bỏ được một từ đệm thật.
+# Để nó đứng một mình thì "Hiệu trưởng và Nguyễn Văn An" rút về "truong", trùng
+# từ khóa địa chỉ, và mất cả hai cái tên — xem `strip_org_fillers`.
+co phan
+tnhh
+mtv
+mot thanh vien
+hop danh
+lien doanh
+thuong mai
+dich vu
+san xuat
+xay dung
+dau tu
+van tai
+du lich
+ky thuat
+cong nghe
+xuat nhap khau

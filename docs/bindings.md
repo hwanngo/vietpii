@@ -8,7 +8,7 @@ offset nào có thể xảy ra, và thư viện có chạy được ở đâu.
 |---|---|---|---|
 | Rust | trực tiếp | `vietpii` | `cargo add vietpii` |
 | Python | **PyO3** | `crates/vietpii-py` | `pip install vietpii` |
-| JavaScript / TypeScript | **WASM** | `crates/vietpii-wasm` | `npm install vietpii` |
+| JavaScript / TypeScript | **WASM** | `crates/vietpii-wasm` | `npm install vietpii-wasm` |
 | Go | **C ABI** + cgo | `crates/vietpii-ffi` → `bindings/go` | Rust toolchain, tự dựng |
 | Java | **C ABI** + Panama | `crates/vietpii-ffi` → `bindings/java` | JDK 22+, thư viện nhúng trong jar |
 | C / C++ | **C ABI** trực tiếp | `crates/vietpii-ffi` | header + thư viện |
@@ -173,6 +173,17 @@ hiện ra trong diff.
 
 `bindings/go/include/vietpii.h` là bản copy, vì `go get` chỉ tải cây thư mục của
 module đó. CI kiểm hai bản khớp nhau.
+
+## Tùy chọn chưa có ở mọi binding
+
+`Engine::builder().decode_percent_encoding(true)` — giải `%20` và `%E1%BA%A7`
+trước khi quét — hiện **chỉ có ở lõi Rust và CLI** (`--decode-percent`). Tầng C
+ABI chưa mang nó qua, nên Python, WASM/JS, Go và Java **không có**.
+
+Đó là nợ, không phải thiết kế: tùy chọn này cần một trường mới trong struct
+options của tầng C ABI, và thêm trường vào struct đó là thay đổi phá vỡ ABI với
+các binary đã dựng (xem `## Layout struct`). Nên nó nên đi cùng một đợt thay đổi
+ABI khác, chứ không tự nó một lần.
 
 ## Phiên bản tối thiểu
 

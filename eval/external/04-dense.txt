@@ -1,0 +1,69 @@
+[[PERSON|Trần Thị Mai Khuyên]] [[NATIONAL_ID|079123456789]] [[PHONE|0912345678]] [[DATE_OF_BIRTH|15/03/1985]]
+[[PERSON|Hồ Văn Thuyền]] [[DATE_OF_BIRTH|02/09/2001]] [[OLD_ID_CARD|023456789]] [[EMAIL|ho.thuyen@example.org]] [[PHONE|0905112233]]
+[[PERSON|Nguyễn Hoàng Nghĩa]], [[ADDRESS|25/7 Tân Thịnh, P.12, Q.Bình Thạnh, TP.HCM]], [[PHONE|0987654321]], [[PERSONAL_TAX_ID|8123456789]]
+Chủ xe [[PERSON|Đoàn Minh Khoát]] [[LICENSE_PLATE|51H-123.45]] [[DRIVER_LICENSE|790123456789]] [[PHONE|0912345678]] đã vào bãi
+[[NATIONAL_ID|079123456789]][[PHONE|0912345678]] bị dán liền nhau khi nối hai cột trong Excel
+[[PHONE|0912345678]]/[[PHONE|0987654321]]/[[EMAIL|mai.khuyen84@example.com]] là ba cách liên lạc của cùng một người
+[[PERSON|Lê Thị Thu Nguyệt]]-[[NATIONAL_ID|048901234567]]-[[SOCIAL_INSURANCE|0122334455]]-chuỗi này bị nối bằng gạch ngang
+[[SOCIAL_INSURANCE|0122334455]] [[HEALTH_INSURANCE|DN4791234567890]] [[PERSONAL_TAX_ID|8123456789]] ba mã số liền nhau, không có từ khóa nào
+[[BANK_ACCOUNT|0071004567890]] [[BANK_CARD|4111111111111111]] cùng xuất hiện trong một ô bảng tính
+[[PASSPORT|C1234567]][[NATIONAL_ID|079123456789]] hai giấy tờ bị gõ sát nhau không dấu cách
+Họ tên	Căn cước	Điện thoại	Địa chỉ
+[[PERSON|Trần Thị Mai Khuyên]]	[[NATIONAL_ID|079123456789]]	[[PHONE|0912345678]]	[[ADDRESS|25/7 Tân Thịnh, P.12, Q.Bình Thạnh]]
+[[PERSON|Phạm Thị Kim Huyến]]	[[NATIONAL_ID|048901234567]]	[[PHONE|0356778991]]	[[ADDRESS|số 9 Vĩnh Thạnh, Dĩ An, Bình Dương]]
+[[PERSON|Bùi Quang Thản]]	[[OLD_ID_CARD|183774521]]	[[PHONE|0345112334]]	[[ADDRESS|tổ 4, ấp Bình Hòa, xã An Phú, Long Thành]]
+| STT | Nhân viên | Ngày sinh | BHXH | GPLX |
+| 1 | [[PERSON|Võ Thị Hồng Nhung]] | [[DATE_OF_BIRTH|15-3-1985]] | [[SOCIAL_INSURANCE|7912345678]] | [[DRIVER_LICENSE|260987654321]] |
+| 2 | [[PERSON|Đinh Nhâm]] | [[DATE_OF_BIRTH|1985-03-15]] | [[SOCIAL_INSURANCE|0122334455]] | [[DRIVER_LICENSE|790123456789]] |
+| 3 | [[PERSON|Ksor Hniu]] | [[DATE_OF_BIRTH|15.03.1985]] | [[SOCIAL_INSURANCE|0309887766]] | |
+| 4 | [[PERSON|Nay Phôn]] | [[DATE_OF_BIRTH|02/09/2001]] | | [[DRIVER_LICENSE|820112233445]] |
+| Mã đơn | Khách | Điện thoại | Tiền |
+| DH-2026-0048812 | [[PERSON|Trần Thị Mai Khuyên]] | [[PHONE|0912345678]] | 1.899.000 |
+| DH-2026-0048813 | [[PERSON|Hồ Văn Thuyền]] | [[PHONE|+84905112233]] | 12.450.000 |
+| DH-2026-0048814 | Công ty TNHH Bình Minh | 028 3812 4477 | 2.340.000.000 |
+{"ho_ten":"[[PERSON|Trần Thị Mai Khuyên]]","cccd":"[[NATIONAL_ID|079123456789]]","sdt":"[[PHONE|0912345678]]"}
+{"id":8812,"email":"[[EMAIL|mai.khuyen84@example.com]]","ip":"[[IP_ADDRESS|203.0.113.45]]","imei":"[[DEVICE_ID|490154203237518]]"}
+{"nguoi_nhan":{"ten":"[[PERSON|Hồ Văn Thuyền]]","dia_chi":"[[ADDRESS|144B Ngõ 32 Đường Số 7, P. Hòa Thạnh, Q. Tân Phú]]"},"phi":32000}
+{"driver":{"name":"[[PERSON|Đoàn Minh Khoát]]","plate":"[[LICENSE_PLATE|51H12345]]","license":"[[DRIVER_LICENSE|790123456789]]"}}
+{"bhyt":"[[HEALTH_INSURANCE|GD4790987654321]]","bhxh":"[[SOCIAL_INSURANCE|0122334455]]","mst":"[[PERSONAL_TAX_ID|8123456789012]]"}
+{"order":"DH-2026-0048812","status":"SHIPPED","updated_at":"2026-11-03T14:32:11+07:00"}
+2026-12-04 03:12:44 INFO login ok user=[[EMAIL|k.nghia+kho07@sm-group.example.vn]] from=[[IP_ADDRESS|192.168.14.77]]
+2026-12-04 03:13:02 WARN kyc mismatch cccd=[[NATIONAL_ID|079123456789]] name=[[PERSON|Trần Thị Mai Khuyên]]
+2026-12-04 03:15:19 ERROR sms failed to=[[PHONE|+84912345678]] gateway_code=E-50231
+2026-12-04 03:16:40 INFO device bind mac=[[DEVICE_ID|3C:5A:B4:11:22:33]] owner=[[PERSON|Phạm Thị Kim Huyến]]
+2026-12-04 03:18:07 DEBUG payload {"acc":"[[BANK_ACCOUNT|19036886612013]]","amt":5000000,"ref":"FT26120400123456"}
+2026-12-04 03:19:55 INFO health check ok latency=42ms node=prod-19
+https://crm.example.vn/khach-hang?sdt=[[PHONE|0912345678]]&cccd=[[NATIONAL_ID|079123456789]]
+https://tra-cuu.example.vn/bhyt/[[HEALTH_INSURANCE|DN4791234567890]]/chi-tiet
+https://ho-so.example.vn/nhan-su/[[EMAIL|ho.thuyen@example.org]]?tab=hop-dong
+https://api.example.vn/v2/kyc?ho_ten=[[PERSON|Tran%20Thi%20Mai%20Khuyen]]&ngay_sinh=[[DATE_OF_BIRTH|1985-03-15]]
+https://vanban.example.vn/quyet-dinh/1145-2018-QD-UBND?page=2
+mailto:[[EMAIL|mai.khuyen84@example.com]]?subject=Don%20hang%20DH-2026-0048812
+Người ký [[PERSON|Nguyễn Hoàng Nghĩa]] ([[NATIONAL_ID|079123456789]], [[PHONE|0987654321]], [[EMAIL|nghia.k@example.vn]]) và người làm chứng [[PERSON|Bùi Quang Thản]] ([[OLD_ID_CARD|183774521]])
+Bên A: [[PERSON|Hồ Văn Thuyền]], sinh [[DATE_OF_BIRTH|02/09/2001]], CCCD [[NATIONAL_ID|048901234567]], TK [[BANK_ACCOUNT|0481000112233]]; Bên B: Công ty TNHH Bình Minh, MST 0312447781
+Xe [[LICENSE_PLATE|30A-12345]] do [[PERSON|Đoàn Minh Khoát]] cầm, xe [[LICENSE_PLATE|29B1-234.56]] do [[PERSON|Lò Văn Phánh]] cầm, cả hai rời kho lúc 07:10
+Danh sách gọi lại: [[PHONE|0912345678]], [[PHONE|0987 654 321]], [[PHONE|0905112233]], [[PHONE|0384 556 778]], [[PHONE|0356778991]]
+Nhóm hồ sơ thiếu giấy tờ: [[PERSON|Thạch Sô Phi]], [[PERSON|Sùng Thị Máy]], [[PERSON|Hoàng Thị Lả]], [[PERSON|Điểu Văn Lôi]]
+Thiết bị trong phòng: [[DEVICE_ID|3c-5a-b4-11-22-33]], [[DEVICE_ID|3c5a.b411.2233]], [[IP_ADDRESS|10.8.0.199]], [[IP_ADDRESS|172.16.0.1]]
+Ba mã mười hai số nằm cạnh nhau: [[NATIONAL_ID|079123456789]] [[DRIVER_LICENSE|260987654321]] và mã kệ 100000000001
+[[PERSON|Trần Thị Mai Khuyên]][[ADDRESS|25/7 Tân Thịnh P.12 Q.Bình Thạnh]][[PHONE|0912345678]] không có dấu phân cách nào
+Tên và địa chỉ bị nối: [[PERSON|Hồ Văn Thuyền]][[ADDRESS|144B Ngõ 32 Đường Số 7]] do lỗi ghép cột
+sdt=[[PHONE|0912345678]];email=[[EMAIL|mai.khuyen84@example.com]];cccd=[[NATIONAL_ID|079123456789]];mst=[[PERSONAL_TAX_ID|8123456789]]
+ten=[[PERSON|Nay Phôn]]|dt=[[PHONE|0905112233]]|dc=[[ADDRESS|thôn 5, xã Ia Pếch, huyện Ia Grai, Gia Lai]]|bhxh=[[SOCIAL_INSURANCE|0309887766]]
+"[[PERSON|Ksor Hniu]]","[[NATIONAL_ID|079123456789]]","[[PHONE|0912345678]]","[[EMAIL|ksor.hniu@example.vn]]"
+[[EMAIL|mai.khuyen84@example.com]] <[[PERSON|Trần Thị Mai Khuyên]]> đã gửi lúc 09:14
+From: [[PERSON|Nguyễn Hoàng Nghĩa]] <[[EMAIL|nghia.k@example.vn]]>; To: [[EMAIL|ho.thuyen@example.org]]; Cc: [[EMAIL|kim.huyen.pham@example.vn]]
+Thẻ [[BANK_CARD|5555555555554444]] gắn với tài khoản [[BANK_ACCOUNT|0071004567890]] của [[PERSON|Võ Thị Hồng Nhung]]
+Giao dịch 5.000.000 đồng từ [[BANK_ACCOUNT|19036886612013]] sang [[BANK_ACCOUNT|1903 8812 4477 01]] lúc 15:40
+IMEI [[DEVICE_ID|356938035643809]] của [[PERSON|Giàng A Khúa]] cùng IMEI [[DEVICE_ID|490154203237518]] của [[PERSON|Thào Mý Dua]] đều đã khóa
+| Mã kho | Mã kệ | Tồn đầu | Tồn cuối |
+| SM-KHO-07 | A12-R04-S03 | 120 | 140 |
+| SM-KHO-08 | B03-R01-S02 | 400 | 380 |
+{"invoice":"0004471","issued":"2026-02-28","total":12450000,"currency":"VND"}
+2026-12-04 04:02:11 INFO cron done rows=148223 size=96MB build=20261105
+https://vanban.example.vn/thong-tu/02-2024-TT-NHNN?huc=1
+sku=SP-883201-XL;lot=100000000001;qty=500;warehouse=SM-KHO-07
+| Mã lỗi | Số lần | Lần cuối |
+| E-50231 | 14 | 2026-12-03 22:10 |
+| E-40018 | 3 | 2026-11-29 08:45 |
+Bảng này chỉ còn lại mã đơn và số tiền sau khi đã che thông tin khách hàng

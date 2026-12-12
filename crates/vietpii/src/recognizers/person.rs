@@ -1,0 +1,917 @@
+//! Nhận diện tên người ở chế độ chỉ-luật.
+//!
+//! Không có model, bộ này dựa vào ba tín hiệu: từ điển họ / tên đệm / tên gọi,
+//! dạng viết hoa, và từ khóa ngữ cảnh ("họ và tên", "anh", "bệnh nhân"). Nó cố
+//! tình **không** bắt tên một token và tên không có token nào trong từ điển:
+//! phần đó là việc của model NER (feature `ner`).
+//!
+//! Hai nguồn báo thừa lớn nhất đã được xử lý riêng:
+//!
+//! - Địa danh trùng tên người ("Hà Nội", "Hồ Chí Minh") bị loại bằng danh mục
+//!   đơn vị hành chính.
+//! - Tên đường ("đường Lê Lợi") bị loại bằng từ khóa cấu trúc địa chỉ đứng trước;
+//!   phần đó do recognizer ADDRESS bắt.
+
+use super::{Doc, Recognizer, Word};
+use crate::data::{
+    ADDRESS_CUES, ADMIN_UNITS, ETHNIC_SURNAMES, HONORIFICS, ORG_FILLERS, ROLE_PREFIXES,
+    is_viet_syllable, name_token_confidence_folded, surname_confidence_folded,
+};
+use crate::entity::Entity;
+use crate::finding::Finding;
+
+const NAME: &str = "person-rules";
+const LEFT_WINDOW: usize = 32;
+const RIGHT_WINDOW: usize = 8;
+const MAX_TOKENS: usize = 5;
+
+// "nui" (núi), "ho" (hồ). Sau khi bỏ dấu chúng trùng với những từ cực kỳ phổ biến
+// ("cho" là giới từ, "song" là liên từ), nên dùng làm dấu hiệu địa chỉ sẽ chặn
+// mất tên người đứng sau. Mất một tên tệ hơn thừa một địa chỉ.
+
+/// Tên đệm chỉ dùng để làm tên đệm, không dùng làm gì khác.
+///
+/// `Thị` và `Văn` đứng **bên trong** một dãy ba thành tố trở lên là dấu hiệu tên
+/// người gần như không lẫn được. Nó quan trọng vì cứu đúng nhóm mà từ điển họ bỏ
+/// rơi: họ của 53 dân tộc thiểu số (Ksor, Kpă, Bế, Cà, Lò, Sùng, Thào, Điểu,
+/// Pinăng, Zơrâm…) không có trong `surnames.txt`, nhưng rất nhiều người trong số
+/// đó vẫn mang tên đệm Việt — "Bế Văn Khánh", "Cà Thị Mỏn", "Sùng Thị Máy".
+///
+/// Phải nằm bên trong, vì `Văn` cũng là từ thường: "Văn phòng", "Văn bản".
+// Hai danh sách dưới đây CỐ Ý ở lại trong code, không ra `data/`: chúng không
+// phải từ vựng để ai đó mở rộng, mà là một phần của chính luật — mỗi mục chỉ có
+// nghĩa cùng với đoạn code đọc nó. Thêm từ vào đây mà không sửa luật thì vô
+// nghĩa hoặc sai. Mọi từ vựng THẬT đã nằm ở `crates/vietpii/data/`.
+const NAME_MIDDLE_MARKERS: &[&str] = &["thi", "van"];
+
+/// Chữ đệm chỉ giới tính của một số dân tộc, đứng **trước** tên gọi.
+///
+/// Người Ê Đê và Gia Rai đặt tên gọi trước, họ (tên dòng họ) sau — ngược với
+/// người Kinh — và đệm `Y` cho nam, `H'` cho nữ. Người Cơ Ho, Mạ dùng `K'` cho
+/// nam và `Ka` cho nữ. Nguồn: Wikipedia tiếng Việt, "Tên người dân tộc thiểu số
+/// tại Việt Nam" (CC BY-SA 4.0) — chỉ lấy **quy ước cấu trúc**, không lấy danh
+/// sách họ — bài đó đang gắn nhãn sơ khai, "cần thêm chú thích nguồn gốc" và
+/// "có thể chứa nghiên cứu chưa được công bố", nên không đủ tin cậy làm dữ liệu.
+///
+/// Quy ước đặt tên là **dữ kiện**, không phải biểu đạt có bản quyền, nên lấy nó
+/// không cần giấy phép nào: chính CC cũng nói giấy phép của họ không áp đặt điều
+/// kiện lên việc dùng những gì không có bản quyền nền. Ghi nguồn ở đây là để
+/// kiểm chứng được, không phải vì nghĩa vụ pháp lý.
+const GENDER_PREFIXES: &[&str] = &["y", "ka"];
+
+/// Thành tố có nháy đơn bên trong, như `H'Hen`, `K'Brồi`, `Bh'riu`.
+fn has_apostrophe(w: &Word<'_>) -> bool {
+    w.raw.contains('\'') || w.raw.contains('\u{2019}')
+}
+
+/// Dấu hiệu tên người không phụ thuộc từ điển họ Kinh.
+///
+/// Ba dấu hiệu, đều là **quy ước cấu trúc** chứ không phải danh sách tên, nên
+/// chúng bao được cả những họ chưa ai đưa vào từ điển nào:
+///
+/// 1. Nháy đơn bên trong một thành tố viết hoa (`H'Hen`, `K'Brồi`, `Bh'riu`).
+///    Trong văn bản tiếng Việt, dạng này gần như chỉ gặp ở tên người.
+/// 2. `Y` / `Ka` mở đầu dãy: chữ đệm chỉ giới tính.
+/// 3. `A` nằm giữa dãy: kiểu đặt tên của người H'Mông (`Vàng A Dìn`).
+fn ethnic_marker(run: &[Word<'_>]) -> Option<&'static str> {
+    // Chốt: hàm tra `run[0]` bên dưới, và từ `trims_as_leading_filler` nó được
+    // gọi với phần dãy còn lại sau khi cắt, nên dãy rỗng là có thể.
+    let first = run.first()?;
+    if run.iter().any(has_apostrophe) {
+        return Some("nháy đơn trong thành tố tên");
+    }
+    if GENDER_PREFIXES.contains(&first.folded) {
+        return Some("chữ đệm chỉ giới tính mở đầu");
+    }
+    if run.len() >= 3 && run[1..run.len() - 1].iter().any(|w| w.folded == "a") {
+        return Some("`A` nằm giữa dãy");
+    }
+    None
+}
+
+pub(crate) struct PersonRecognizer;
+
+impl Recognizer for PersonRecognizer {
+    fn name(&self) -> &'static str {
+        NAME
+    }
+
+    fn entities(&self) -> &'static [Entity] {
+        &[Entity::Person]
+    }
+
+    fn recognize(&self, doc: &Doc<'_>, out: &mut Vec<Finding>) {
+        for run in candidate_runs(doc) {
+            if let Some(f) = score_run(doc, run) {
+                out.push(f);
+            }
+        }
+    }
+}
+
+/// Giữa hai token chỉ có khoảng trắng (cùng một dòng).
+fn only_spaces_between(text: &str, a: &Word<'_>, b: &Word<'_>) -> bool {
+    // Soi chuỗi ĐÃ CHUẨN HÓA, không phải bản gốc: tokenizer vốn chạy trên chuỗi
+    // đó, và với percent-encoding thì khoảng giữa hai token trong bản gốc là
+    // "%20" chứ không phải dấu cách — soi bản gốc thì dãy tên vỡ ngay.
+    // Với văn bản thường hai bản giống nhau: dấu câu và khoảng trắng chuẩn hóa
+    // thành chính nó.
+    let gap = &text[a.nend..b.nstart];
+    !gap.is_empty()
+        && gap
+            .chars()
+            .all(|c| c == ' ' || c == '\u{00a0}' || c == '\t')
+}
+
+/// Hai token liền nhau nối lại có phải một họ nhiều âm tiết không.
+///
+/// Họ của nhiều dân tộc có hai âm tiết — `Rơ Châm`, `Rơ Lan`, `Buôn Krông`,
+/// `Niê Kdăm` — nên tra từng token là không bao giờ khớp.
+fn two_token_surname(w: &[Word<'_>], i: usize) -> bool {
+    // Chốt rẻ trước: phần lớn token không mở đầu họ nhiều âm tiết nào, nên
+    // thoát ở đây và khỏi nối chuỗi.
+    if !crate::data::starts_multiword_surname(w[i].folded) {
+        return false;
+    }
+    w.get(i + 1).is_some_and(|next| {
+        let mut joined = String::with_capacity(w[i].folded.len() + next.folded.len() + 1);
+        joined.push_str(w[i].folded);
+        joined.push(' ');
+        joined.push_str(next.folded);
+        ETHNIC_SURNAMES.contains(&joined)
+    })
+}
+
+/// Dưới mức này thì coi như không có trong từ điển.
+///
+/// `1.0` là khớp cả dấu, `0.5` là văn bản gốc viết không dấu nên không phân biệt
+/// được, `0.0` là văn bản CÓ dấu mà dấu lệch — tức không phải từ đó. Lấy ngưỡng
+/// `0.5` để vẫn nhận văn bản gõ không dấu (nội dung chuyển khoản, SMS), mà
+/// không còn coi `Hòa`/`Thạnh`/`Chư`/`Phòng` là thành tố tên.
+const MIN_DICT_CONFIDENCE: f32 = 0.5;
+
+/// Token có thể là một thành tố tên: trong từ điển họ/đệm/tên của người Kinh,
+/// hoặc là họ của một dân tộc thiểu số. **Có xét dấu.**
+fn is_name_component(w: &[Word<'_>], i: usize) -> bool {
+    name_token_confidence_folded(w[i].folded, w[i].raw) >= MIN_DICT_CONFIDENCE
+        || two_token_surname(w, i)
+}
+
+/// Token mở đầu dãy có phải một họ không, **có xét dấu**.
+fn leads_with_surname(run: &[Word<'_>]) -> bool {
+    surname_confidence_folded(run[0].folded, run[0].raw) >= MIN_DICT_CONFIDENCE
+        || two_token_surname(run, 0)
+}
+
+/// Token ở `i` là **từ dẫn** cần cắt (lời chào, từ xưng hô, nhãn trường) chứ
+/// không phải thành tố mở đầu của tên?
+///
+/// Vắng mặt trong từ điển **không** chứng tỏ là từ dẫn: họ của 53 dân tộc thiểu
+/// số không có trong `surnames.txt`. Nên ba dấu hiệu dưới đây ghim vị trí bắt
+/// đầu của tên, và khi có chúng thì token được giữ lại dù từ điển không biết nó.
+// Bốn chốt dưới đây đều CÒN CẦN, đã đo bằng cách bỏ từng cái rồi chạy lại bộ
+// viết tay (F1 PERSON, mốc 0,936):
+//
+//   bỏ chốt nháy-đơn-tại-token    -> 0,912   (−0,024)
+//   bỏ chốt tên-đệm-ngay-sau      -> 0,835   (−0,101)  ← gánh nhiều nhất
+//   bỏ chốt nháy-đơn-ngay-sau     -> 0,925   (−0,011)
+//   bỏ chốt xưng-hô-cũng-là-họ    -> 0,933   (−0,003)
+//
+// Chúng KHÔNG trùng với việc xét dấu: xét dấu quyết định một token có phải thành
+// tố tên, còn bốn chốt này quyết định dãy BẮT ĐẦU ở đâu. Hai việc khác nhau.
+fn trims_as_leading_filler(w: &[Word<'_>], i: usize, end: usize) -> bool {
+    let tok = &w[i];
+    let honorific = HONORIFICS.contains(tok.folded);
+    if !honorific && is_name_component(w, i) {
+        return false;
+    }
+
+    // Chốt "xưng hô cũng là họ": từ này vừa là xưng hô vừa là một cái họ, và
+    // cắt nó đi thì phần còn lại không còn gì đỡ. `Chau` là họ Khmer (vùng Châu Đốc) mà bỏ dấu thì trùng
+    // `cháu`, từ gọi người nhỏ tuổi; cắt đi còn "Sóc Khon", không thành tên.
+    // Chỉ chốt khi phần còn lại THẬT SỰ trống: "Cháu Nguyễn Văn An" vẫn cắt
+    // đúng, vì phần sau đầy mục từ điển, và "Chị H'Hen Êban" cũng vậy nhờ dấu
+    // hiệu nháy đơn.
+    if honorific
+        && is_name_component(w, i)
+        && !(i + 1..end).any(|k| is_name_component(w, k))
+        && ethnic_marker(&w[i + 1..end]).is_none()
+    {
+        return false;
+    }
+
+    // Chốt "nháy đơn tại token": chính nó là thành tố tên có nháy đơn
+    // (`H'Hen`, `K'Brồi`), nên không phải từ dẫn.
+    if has_apostrophe(tok) {
+        return false;
+    }
+    if let Some(next) = w.get(i + 1) {
+        // Chốt "tên đệm ngay sau": `Thị`/`Văn` đứng liền sau, nên token này là
+        // họ. Thiếu chốt này thì "Sùng Thị Máy" bị cắt thành "Thị Máy" — và đây
+        // là chốt gánh nhiều nhất trong bốn cái.
+        if NAME_MIDDLE_MARKERS.contains(&next.folded) {
+            return false;
+        }
+        // Chốt "nháy đơn ngay sau": thành tố sau có nháy đơn, nên token này là
+        // họ — "Rmah H'Lưn". Trừ từ xưng hô, vì "Chị H'Hen Êban" phải cắt `Chị`.
+        if has_apostrophe(next) && !honorific {
+            return false;
+        }
+    }
+    true
+}
+
+/// Token có chữ thường rồi chữ hoa ngay sau không ("nhUNG").
+///
+/// Người viết không tạo ra dạng này; nó là dấu vết của dữ liệu bị máy làm hỏng
+/// chữ hoa. Dùng làm điều kiện để nới luật dựng dãy, xem `candidate_runs`.
+fn has_internal_caps(w: &Word<'_>) -> bool {
+    let mut prev_lower = false;
+    for c in w.raw.chars() {
+        if c.is_uppercase() && prev_lower {
+            return true;
+        }
+        prev_lower = c.is_lowercase();
+    }
+    false
+}
+
+/// Các dãy token liên tiếp có dạng tên người.
+fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
+    let mut runs = Vec::new();
+    let w = doc.words;
+
+    let mut i = 0;
+    while i < w.len() {
+        if !w[i].name_shaped() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        // Nới dãy qua token sai dạng tên, nhưng CHỈ trong văn bản đã bị làm
+        // hỏng chữ hoa — nhận ra bằng một token có chữ thường rồi chữ hoa ngay
+        // sau ("nhUNG"). Văn bản người viết không có dạng đó; nó là dấu vết của
+        // một cột bị viết hoa máy móc rồi ghép lại, đúng ca "VÕ thị HỒNG nhUNG".
+        //
+        // Đây là bản thứ ba. Hai bản trước nới luật cho MỌI dãy — một bản đòi
+        // dãy có token toàn hoa, một bản đòi khớp đúng dấu — và cả hai đều lỗ
+        // trên dữ liệu sinh (F1 0,891 -> 0,879 và 0,882), vì span nuốt thêm một
+        // từ viết thường ở đuôi trên khoảng 1,3% tên đã tìm đúng. Điều kiện
+        // "chữ hoa bị hỏng" thì không bắn chút nào trên văn bản lành, nên nó
+        // không có giá.
+        // Vòng ngoài nhảy `i = j` qua cả dãy đã khớp, nên đoạn này chạy một
+        // lần cho mỗi dãy ứng viên, không phải mỗi token — không phải bậc hai.
+        // (Tôi từng nghĩ là bậc hai và thay bằng một mảng hậu tố tính trước; số
+        // đo nói nó chậm hơn một chút vì thêm cấp phát, nên giữ bản đơn giản.)
+        let window = {
+            let mut k = i + 1;
+            while k < w.len() && only_spaces_between(doc.norm.text(), &w[k - 1], &w[k]) {
+                k += 1;
+            }
+            k
+        };
+        let mangled_caps = w[i..window].iter().any(|x| has_internal_caps(x));
+        let mut j = i + 1;
+        while j < w.len() && only_spaces_between(doc.norm.text(), &w[j - 1], &w[j]) {
+            if !w[j].name_shaped() && !(mangled_caps && !w[j].has_digit && is_name_component(w, j))
+            {
+                break;
+            }
+            j += 1;
+        }
+        // Cắt từ dẫn ở đầu dãy: "Anh Nguyễn Văn An" -> "Nguyễn Văn An",
+        // "Chào Trương Khanh" -> "Trương Khanh", "Khách Thai Danh Tinh" ->
+        // "Thai Danh Tinh". Cắt cả từ xưng hô và từ không có trong từ điển tên
+        // (lời chào, nhãn trường), vì chúng viết hoa nên lọt vào dãy token.
+        // Chỉ cắt khi phần còn lại vẫn có từ hai thành tố, nên "Trần Anh" và
+        // "Anh An" không bị cắt mất tên.
+        // Tên một thành tố thường bị bỏ (xem doc đầu file), nhưng thành tố có
+        // nháy đơn là ngoại lệ: `K'Brồi` là một cái tên trọn vẹn của người Cơ
+        // Ho, và dạng ấy trong văn bản tiếng Việt gần như chỉ là tên người. Giữ
+        // mức tối thiểu hai thành tố thì "Ông K'Brồi" ra span lệch, kéo cả từ
+        // xưng hô vào tên.
+        let min_keep = if w[start..j].iter().any(has_apostrophe) {
+            1
+        } else {
+            2
+        };
+        let mut from = start;
+        while from + min_keep < j && trims_as_leading_filler(w, from, j) {
+            from += 1;
+        }
+        // Nếu cắt hết mà chẳng còn thành tố tên nào thì dãy này không phải tên.
+        //
+        // Dấu hiệu cấu trúc của tên dân tộc thiểu số cũng mở được cổng này: họ
+        // của 53 dân tộc không có trong `surnames.txt`, nên "H'Hen Êban" không
+        // có một thành tố nào trong từ điển và trước đây bị loại tại đây — tức
+        // là trượt trước khi được tính điểm.
+        if !(from..j).any(|k| is_name_component(w, k)) && ethnic_marker(&w[from..j]).is_none() {
+            i = j;
+            continue;
+        }
+        let len = j - from;
+        if (min_keep..=MAX_TOKENS).contains(&len) {
+            runs.push(&w[from..j]);
+        }
+        i = j;
+    }
+    runs
+}
+
+/// Bỏ các từ đệm doanh nghiệp ở cuối chuỗi, để từ khóa tổ chức lộ ra.
+///
+/// `"va"` được bỏ **chỉ khi** trước đó đã bỏ được một từ đệm thật, vì nó là từ
+/// nối *giữa* các từ đệm ("Thương mại và Dịch vụ"), không phải từ đệm. Cho nó
+/// đứng một mình thì "Hiệu trưởng và Nguyễn Văn An" rút về "truong", trùng từ
+/// khóa địa chỉ, và một cái tên thật bị chặn mất.
+fn strip_org_fillers(mut before: &str) -> &str {
+    let mut stripped_any = false;
+    'outer: loop {
+        for f in ORG_FILLERS.iter().chain(stripped_any.then_some(&"va")) {
+            if let Some(rest) = before.strip_suffix(*f) {
+                // Phải đúng ranh giới từ, nếu không "va" sẽ cắt vào "Nha".
+                if rest
+                    .chars()
+                    .next_back()
+                    .is_none_or(|c| !c.is_alphanumeric())
+                {
+                    before = rest.trim_end_matches(|c: char| !c.is_alphanumeric());
+                    stripped_any = true;
+                    continue 'outer;
+                }
+            }
+        }
+        return before;
+    }
+}
+
+/// Ngay trước dãy có từ chỉ địa chỉ / tổ chức không.
+fn preceded_by_address_cue(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<String> {
+    let start = run[0].start;
+    let before = doc
+        .folded(start.saturating_sub(40)..start)
+        .trim_end_matches(|c: char| !c.is_alphanumeric());
+    let before = strip_org_fillers(before);
+    ADDRESS_CUES
+        .iter()
+        .find(|cue| {
+            if !before.ends_with(**cue) {
+                return false;
+            }
+            let head = &before[..before.len() - cue.len()];
+            if head
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric())
+            {
+                return false;
+            }
+            // Từ khóa nằm trong một chức danh thì không chặn: xem `ROLE_PREFIXES`.
+            let head = head.trim_end_matches(|c: char| !c.is_alphanumeric());
+            !ROLE_PREFIXES.iter().any(|r| {
+                head.ends_with(r)
+                    && head[..head.len() - r.len()]
+                        .chars()
+                        .next_back()
+                        .is_none_or(|c| !c.is_alphanumeric())
+            })
+        })
+        .map(|c| (*c).to_string())
+}
+
+/// Các mức điểm nền, theo loại bằng chứng mạnh nhất tìm được về một dãy token.
+///
+/// Ý nghĩa thật của những con số này là **quan hệ với ngưỡng quyết định**
+/// ([`crate::DEFAULT_THRESHOLD`] = 0,40), không phải giá trị tuyệt đối:
+///
+/// - Trên ngưỡng: bằng chứng tự nó đã đủ gọi là tên người.
+/// - Dưới ngưỡng: chỉ thành tên khi có thêm từ khóa ngữ cảnh ("em tên …") hoặc
+///   một khoản cộng ở [`Evidence::bonus`]. Đây là chỗ cố ý: "Bình Minh",
+///   "An Phú", "Long Thành" là cách đặt tên doanh nghiệp và đơn vị hành chính
+///   y như cách đặt tên người, nên tự chúng không được thành người.
+///
+/// Quan hệ đó được một khối `const _: () = { … }` ngay dưới hai `mod` này kiểm
+/// **lúc biên dịch**, nên đổi một con số sang bên kia ngưỡng thì không build nổi.
+mod base {
+    /// Họ dẫn đầu, và **mọi** thành tố đều có trong từ điển. Mạnh nhất.
+    pub const SURNAME_AND_ALL_IN_DICT: f32 = 0.63;
+    /// Dấu hiệu cấu trúc của tên dân tộc thiểu số (nháy đơn, chữ đệm giới tính).
+    pub const ETHNIC_MARKER: f32 = 0.50;
+    /// `Thị`/`Văn` nằm giữa dãy — dấu hiệu không phụ thuộc từ điển họ.
+    pub const INTERIOR_MARKER: f32 = 0.50;
+    /// Họ dẫn đầu, và từ nửa dãy trở lên có trong từ điển.
+    pub const SURNAME_AND_HALF_IN_DICT: f32 = 0.45;
+    /// Họ dẫn đầu, dãy từ 3 thành tố, nhưng phần còn lại lạ.
+    pub const SURNAME_LONG_RUN: f32 = 0.35;
+    /// Mọi thành tố trong từ điển nhưng **không** có họ dẫn đầu. Dưới ngưỡng.
+    pub const ALL_IN_DICT_NO_SURNAME: f32 = 0.22;
+}
+
+/// Các khoản cộng thêm.
+///
+/// Chúng **có thể** đưa một dãy qua ngưỡng, và đó là cố ý: `SURNAME_LONG_RUN`
+/// (0,35) cộng `REST_ARE_VIET_SYLLABLES` (0,10) thành 0,45, chính là đường cứu
+/// những cái tên mà từ điển chưa có ("Kim Sô Phách", "Thào Mý Dua").
+///
+/// Cái **không** được phép là `ALL_IN_DICT_NO_SURNAME` qua ngưỡng nhờ các khoản
+/// cộng: 0,22 cộng cả ba khoản vẫn là 0,39, sát dưới 0,40. Đó là thứ duy nhất
+/// chặn "Bình Minh" hay "Long Thành" thành tên người khi không có ngữ cảnh, và
+/// khối `const` ngay dưới giữ nó.
+mod bonus {
+    /// Thành tố ngoài từ điển nhưng đúng dạng âm tiết tiếng Việt.
+    ///
+    /// Từ điển tên là **tập mở**, nên vắng mặt không phải bằng chứng phủ định.
+    /// Ca làm lộ ra: "Người nhận: Trần Tài" trượt ngưỡng vì `Tài` không có
+    /// trong `given_names.txt`, mà bộ đo không thấy được — bộ sinh bốc tên từ
+    /// chính từ điển ấy. Xem `docs/evaluation.md`.
+    pub const REST_ARE_VIET_SYLLABLES: f32 = 0.10;
+    /// Thành tố cuối là một tên gọi đã biết.
+    pub const LAST_IS_GIVEN_NAME: f32 = 0.04;
+    /// Viết hoa toàn bộ — dạng hay gặp trong biểu mẫu.
+    pub const ALL_CAPS: f32 = 0.03;
+}
+
+// Các bất biến của bảng điểm, kiểm NGAY LÚC BIÊN DỊCH.
+//
+// Đặt ở đây, cạnh chính các hằng số, chứ không nằm trong `mod tests`: như vậy
+// một bản vi phạm thậm chí không build được, và người sửa con số thấy ràng buộc
+// ngay dưới mắt thay vì phải đi tìm test.
+const _: () = {
+    let t = crate::DEFAULT_THRESHOLD;
+
+    // Bằng chứng tự nó đã đủ gọi là tên người.
+    assert!(base::SURNAME_AND_ALL_IN_DICT >= t);
+    assert!(base::ETHNIC_MARKER >= t);
+    assert!(base::INTERIOR_MARKER >= t);
+    assert!(base::SURNAME_AND_HALF_IN_DICT >= t);
+
+    // Bằng chứng cần thêm thứ khác mới thành tên.
+    assert!(base::SURNAME_LONG_RUN < t);
+    assert!(base::ALL_IN_DICT_NO_SURNAME < t);
+
+    // Dãy KHÔNG có họ dẫn đầu không được tự thành tên người, dù cộng hết khoản:
+    // "Bình Minh", "An Phú", "Long Thành" là cách đặt tên doanh nghiệp và đơn vị
+    // hành chính. Đây là ràng buộc chặt nhất của bảng — 0,39 so với 0,40.
+    assert!(
+        base::ALL_IN_DICT_NO_SURNAME
+            + bonus::REST_ARE_VIET_SYLLABLES
+            + bonus::LAST_IS_GIVEN_NAME
+            + bonus::ALL_CAPS
+            < t
+    );
+
+    // Nhưng đường cứu tên mà từ điển chưa có thì phải vượt được ngưỡng.
+    assert!(base::SURNAME_LONG_RUN + bonus::REST_ARE_VIET_SYLLABLES >= t);
+};
+
+/// Bằng chứng thu được về một dãy token, **trước** khi quy ra điểm.
+///
+/// Tách khỏi việc tính điểm để mỗi bên đọc được một mình: ở đây chỉ có "thấy
+/// gì", còn "thấy thế thì đáng mấy điểm" nằm ở [`Evidence::base`] và
+/// [`Evidence::bonus`]. Trước kia hai việc này nằm chung một chuỗi `if` dài,
+/// nên không nói được vì sao một mức là 0,45 mà không phải 0,44.
+struct Evidence<'a> {
+    len: usize,
+    /// Dãy mở đầu bằng một họ (có xét dấu, kể cả họ hai âm tiết).
+    surname_lead: bool,
+    /// Số thành tố có trong từ điển.
+    in_dict: usize,
+    /// Tỉ lệ thành tố có trong từ điển.
+    dict_frac: f32,
+    /// Vì sao đây là dấu hiệu tên dân tộc thiểu số, nếu có.
+    ethnic: Option<&'static str>,
+    /// Thành tố `Thị`/`Văn` nằm giữa dãy, nếu có.
+    interior_marker: Option<&'a str>,
+    /// Mọi thành tố ngoài từ điển đều đúng dạng âm tiết tiếng Việt.
+    rest_are_viet_syllables: bool,
+    last_is_given: bool,
+    all_caps: bool,
+}
+
+impl<'a> Evidence<'a> {
+    fn gather(run: &'a [Word<'a>]) -> Self {
+        let len = run.len();
+        let in_dict = (0..len).filter(|&i| is_name_component(run, i)).count();
+        let last = &run[len - 1];
+        Self {
+            len,
+            surname_lead: leads_with_surname(run),
+            in_dict,
+            dict_frac: in_dict as f32 / len as f32,
+            ethnic: ethnic_marker(run),
+            interior_marker: (len >= 3)
+                .then(|| {
+                    run[1..len - 1]
+                        .iter()
+                        .find(|w| NAME_MIDDLE_MARKERS.contains(&w.folded))
+                        .map(|w| w.raw)
+                })
+                .flatten(),
+            rest_are_viet_syllables: in_dict < len
+                && (0..len)
+                    .filter(|&i| !is_name_component(run, i))
+                    .all(|i| is_viet_syllable(run[i].folded)),
+            last_is_given: crate::data::GIVEN_NAMES.contains(last.folded)
+                && name_token_confidence_folded(last.folded, last.raw) >= MIN_DICT_CONFIDENCE,
+            all_caps: run.iter().all(|w| w.all_caps),
+        }
+    }
+
+    /// Điểm nền và lý do, theo bằng chứng **mạnh nhất**. `None` = không phải tên.
+    ///
+    /// Thứ tự các nhánh là thứ tự mạnh dần từ dưới lên: nhánh đầu tiên khớp sẽ
+    /// thắng, nên đừng đổi thứ tự mà không xem lại `base`.
+    fn base(&self, run: &[Word<'_>]) -> Option<(f32, String)> {
+        if self.surname_lead && self.dict_frac >= 1.0 {
+            return Some((
+                base::SURNAME_AND_ALL_IN_DICT,
+                "mọi thành tố đều có trong từ điển họ/tên".into(),
+            ));
+        }
+        if let Some(why) = self.ethnic {
+            return Some((
+                base::ETHNIC_MARKER,
+                format!("dấu hiệu tên dân tộc thiểu số: {why}"),
+            ));
+        }
+        if let Some(marker) = self.interior_marker {
+            return Some((
+                base::INTERIOR_MARKER,
+                format!("tên đệm `{marker}` nằm giữa dãy"),
+            ));
+        }
+        if self.surname_lead && self.dict_frac >= 0.5 {
+            return Some((
+                base::SURNAME_AND_HALF_IN_DICT,
+                format!(
+                    "họ `{}` có trong từ điển, {}/{} thành tố khớp",
+                    run[0].raw, self.in_dict, self.len
+                ),
+            ));
+        }
+        if self.surname_lead && self.len >= 3 {
+            return Some((
+                base::SURNAME_LONG_RUN,
+                format!("họ `{}` có trong từ điển", run[0].raw),
+            ));
+        }
+        if self.dict_frac >= 1.0 {
+            return Some((
+                base::ALL_IN_DICT_NO_SURNAME,
+                "mọi thành tố có trong từ điển, nhưng không có họ dẫn đầu".into(),
+            ));
+        }
+        None
+    }
+
+    /// Tổng các khoản cộng, kèm lý do cho những khoản đáng giải trình.
+    fn bonus(&self, notes: &mut Vec<String>) -> f32 {
+        let mut add = 0.0;
+        if self.rest_are_viet_syllables {
+            add += bonus::REST_ARE_VIET_SYLLABLES;
+            notes.push("thành tố ngoài từ điển vẫn đúng dạng âm tiết tiếng Việt".into());
+        }
+        if self.last_is_given {
+            add += bonus::LAST_IS_GIVEN_NAME;
+        }
+        if self.all_caps {
+            add += bonus::ALL_CAPS;
+            notes.push("viết hoa toàn bộ, dạng hay gặp trong biểu mẫu".into());
+        }
+        add
+    }
+}
+
+fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
+    let span = run[0].start..run[run.len() - 1].end;
+    let raw = &doc.text[span.clone()];
+    let folded = &doc.norm.text()[run[0].nstart..run[run.len() - 1].nend];
+
+    // Cổng loại trừ. Đây là những cái "chắc chắn không", nên chặn trước khi tính
+    // bằng chứng — vừa đúng vừa rẻ.
+    //
+    // Địa danh, không phải người.
+    if ADMIN_UNITS.contains(folded) {
+        return None;
+    }
+    // Tên đường / tên tổ chức.
+    if preceded_by_address_cue(doc, run).is_some() {
+        return None;
+    }
+    // Ít nhất một token dài hơn 1 ký tự: "A B" không phải tên.
+    if !run.iter().any(|w| w.folded.chars().count() > 1) {
+        return None;
+    }
+    // Tên một thành tố chỉ được chấp nhận qua ngoại lệ nháy đơn.
+    if run.len() == 1 && !has_apostrophe(&run[0]) {
+        return None;
+    }
+
+    let ev = Evidence::gather(run);
+    let (base, why) = ev.base(run)?;
+
+    let mut notes = vec![why];
+    let score = base + ev.bonus(&mut notes);
+
+    let (boost, which) = doc
+        .ctx
+        .boost(Entity::Person, span.clone(), LEFT_WINDOW, RIGHT_WINDOW);
+    if let Some(k) = which {
+        notes.push(format!("từ khóa ngữ cảnh `{k}`"));
+    }
+
+    let mut f =
+        Finding::new(Entity::Person, span, score + boost, raw, NAME).with_normalized(folded);
+    for n in notes {
+        f = f.note(n);
+    }
+    Some(f)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Engine;
+    use crate::entity::Entity;
+
+    fn persons(text: &str) -> Vec<String> {
+        Engine::rules_only()
+            .analyze(text)
+            .into_iter()
+            .filter(|f| f.entity == Entity::Person)
+            .map(|f| f.text)
+            .collect()
+    }
+
+    #[test]
+    fn a_mixed_case_name_is_found_when_the_run_has_an_all_caps_anchor() {
+        // Dữ liệu biểu mẫu hay bị hoa-thường lẫn do một cột bị viết hoa máy
+        // móc. `thị` và `nhUNG` đều không đúng dạng tên, nên dãy vỡ làm hai.
+        let got = persons("Người nhận VÕ thị HỒNG nhUNG đã lấy hàng.");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0], "VÕ thị HỒNG nhUNG", "{got:?}");
+    }
+
+    #[test]
+    fn lowercase_words_do_not_join_a_merely_capitalized_run() {
+        // Nới luật trên mà không đòi TOÀN HOA thì "Hoa hồng" thành tên người:
+        // `Hoa` viết hoa vì đầu câu, `hồng` là tên gọi có thật.
+        assert!(
+            persons("Hoa hồng đẹp quá.").is_empty(),
+            "{:?}",
+            persons("Hoa hồng đẹp quá.")
+        );
+        assert!(persons("Mẹ mua hoa hồng ngoài chợ.").is_empty());
+        // Và chốt xét dấu vẫn giữ: `giá` không phải `Gia`, `rẻ` không phải `Rê`.
+        assert!(
+            persons("BÁN NHÀ giá rẻ").is_empty(),
+            "{:?}",
+            persons("BÁN NHÀ giá rẻ")
+        );
+    }
+
+    #[test]
+    fn finds_full_names() {
+        assert_eq!(persons("Anh Nguyễn Văn An đã gọi."), vec!["Nguyễn Văn An"]);
+        assert_eq!(persons("Họ và tên: TRẦN THỊ BÍCH"), vec!["TRẦN THỊ BÍCH"]);
+        assert_eq!(persons("Khách hàng Le Thi Thu Ha"), vec!["Le Thi Thu Ha"]);
+    }
+
+    #[test]
+    fn skips_place_names_and_streets() {
+        assert!(persons("Tôi sống ở Hà Nội").is_empty());
+        assert!(persons("số 12 đường Lê Lợi").is_empty());
+        assert!(persons("Công ty Minh Khai").is_empty());
+    }
+
+    #[test]
+    fn common_prepositions_do_not_suppress_names() {
+        // "cho" (giới từ) từng bị nhận là "chợ" và chặn mất tên đứng sau.
+        assert_eq!(
+            persons("gọi lại cho Nguyễn Văn An nhé"),
+            vec!["Nguyễn Văn An"]
+        );
+        assert_eq!(persons("Quà của Trần Thị Mai"), vec!["Trần Thị Mai"]);
+    }
+
+    #[test]
+    fn same_person_twice_is_found_twice() {
+        assert_eq!(
+            persons("Anh Nguyễn Văn An, gọi lại cho Nguyễn Văn An nhé").len(),
+            2
+        );
+    }
+
+    #[test]
+    fn strips_leading_greetings_and_labels() {
+        assert_eq!(persons("Chào Trương Khanh,"), vec!["Trương Khanh"]);
+        assert_eq!(
+            persons("Khách Thai Danh Tinh khiếu nại"),
+            vec!["Thai Danh Tinh"]
+        );
+        assert_eq!(
+            persons("Kính gửi Quý khách Hồ Khắc Khải,"),
+            vec!["Hồ Khắc Khải"]
+        );
+    }
+
+    #[test]
+    fn skips_single_token() {
+        assert!(persons("Chào An.").is_empty());
+    }
+
+    // --- Các ca lấy từ bộ dữ liệu viết tay `eval/external`, nơi PERSON chỉ đạt
+    // precision 0.637. Xem `docs/verification.md` mục 13.
+
+    #[test]
+    fn interior_thi_or_van_marks_a_name_without_a_known_surname() {
+        // `Thị` / `Văn` ở **giữa** là dấu hiệu tên người gần như không lẫn được
+        // trong tiếng Việt. Nó cứu đúng nhóm mà từ điển họ bỏ rơi: họ của 53 dân
+        // tộc thiểu số không có trong `surnames.txt`.
+        assert_eq!(persons("Danh sách: Bế Văn Khánh"), vec!["Bế Văn Khánh"]);
+        assert_eq!(persons("Cà Thị Mỏn đã nộp đơn"), vec!["Cà Thị Mỏn"]);
+        assert_eq!(persons("Lò Văn Phánh ký nhận"), vec!["Lò Văn Phánh"]);
+        assert_eq!(persons("Sùng Thị Máy nhận quà"), vec!["Sùng Thị Máy"]);
+    }
+
+    #[test]
+    fn an_address_cue_inside_a_job_title_does_not_suppress() {
+        // `bản`, `thôn`, `xã` là từ khóa địa chỉ, nhưng "Trưởng bản" là người.
+        assert_eq!(
+            persons("Trưởng bản Tòng Văn Nhứa xác nhận"),
+            vec!["Tòng Văn Nhứa"]
+        );
+        assert_eq!(
+            persons("Chủ tịch xã Nguyễn Văn An đã ký"),
+            vec!["Nguyễn Văn An"]
+        );
+        // Vẫn phải chặn khi đúng là địa chỉ.
+        assert!(persons("tại bản Nà Pán").is_empty());
+        assert!(persons("số 12 đường Lê Lợi").is_empty());
+    }
+
+    #[test]
+    fn ethnic_clan_surnames_are_recognised() {
+        // Họ một âm tiết, từ nguồn đáng tin nhất (Gia Rai, dẫn qua tạp chí của
+        // Bộ Tư pháp). Xem đầu `data/surnames_ethnic.txt`.
+        assert_eq!(persons("Chị Ksor Hniu đã gọi"), vec!["Ksor Hniu"]);
+        assert_eq!(persons("Ông Kpă Dơng ký nhận"), vec!["Kpă Dơng"]);
+        assert_eq!(persons("Anh Nay Phôn xác nhận"), vec!["Nay Phôn"]);
+        assert_eq!(persons("Bà Siu Bơng nộp đơn"), vec!["Siu Bơng"]);
+
+        // Họ hai âm tiết: tra từng token thì không bao giờ khớp.
+        assert_eq!(persons("Ông Rơ Châm Thuyn ký"), vec!["Rơ Châm Thuyn"]);
+        assert_eq!(persons("Chị Rơ Lan Bĕ đã đến"), vec!["Rơ Lan Bĕ"]);
+    }
+
+    #[test]
+    fn an_honorific_that_is_also_a_surname_is_not_trimmed_away() {
+        // `Chau` là họ Khmer vùng Châu Đốc; bỏ dấu thì trùng `cháu`, từ gọi
+        // người nhỏ tuổi. Cắt nó đi thì còn "Sóc Khon", không thành tên.
+        assert_eq!(persons("Anh Chau Sóc Khon đã nộp"), vec!["Chau Sóc Khon"]);
+
+        // Nhưng khi phần còn lại tự đứng được thì vẫn phải cắt.
+        assert_eq!(persons("Cháu Nguyễn Văn An đã nộp"), vec!["Nguyễn Văn An"]);
+        assert_eq!(persons("Chị H'Hen Êban đã đến"), vec!["H'Hen Êban"]);
+    }
+
+    #[test]
+    fn a_business_type_cue_suppresses_a_shop_name() {
+        // `Sơn` là họ Khmer thật (Sơn Ngọc Minh, Sơn Minh Thắng), nên không thể
+        // bỏ khỏi từ điển; chặn đúng chỗ bằng từ khóa loại hình kinh doanh.
+        assert!(persons("Nhà sách Sơn Ca mở thêm quầy").is_empty());
+        assert!(persons("Quán cà phê Mai Khuê nghỉ Tết").is_empty());
+
+        // Nhưng từ khóa đó không được chặn tên người đứng sau một cách tự nhiên.
+        assert_eq!(
+            persons("Nhà sách đã mời ông Nguyễn Văn An"),
+            vec!["Nguyễn Văn An"]
+        );
+        assert_eq!(
+            persons("Trung tâm do bà Trần Thị Mai phụ trách"),
+            vec!["Trần Thị Mai"]
+        );
+    }
+
+    #[test]
+    fn common_nouns_left_out_of_the_ethnic_list_stay_out() {
+        // `Vàng`, `Mùa`, `Lò`, `Mã` có trong nguồn nhưng cố ý không đưa vào, vì
+        // sau khi bỏ dấu chúng trùng từ quá phổ biến. Xem cuối file dữ liệu.
+        assert!(persons("Mùa Xuân năm nay đến sớm").is_empty());
+        assert!(persons("Vàng Bạc Đá Quý Sài Gòn").is_empty());
+    }
+
+    #[test]
+    fn ethnic_name_markers_are_recognised() {
+        // Nháy đơn bên trong một thành tố viết hoa: trong văn bản tiếng Việt
+        // gần như chỉ gặp ở tên người Ê Đê, Cơ Ho, Cơ Tu.
+        assert_eq!(persons("Chị H'Hen Êban đã đến"), vec!["H'Hen Êban"]);
+        assert_eq!(
+            persons("Danh sách: Bh'riu Văn Chơơr"),
+            vec!["Bh'riu Văn Chơơr"]
+        );
+        assert_eq!(persons("Ông K'Brồi ký nhận"), vec!["K'Brồi"]);
+        assert_eq!(persons("Báo cho Rmah H'Lưn"), vec!["Rmah H'Lưn"]);
+
+        // `Y` (nam) và `Ka` (nữ) là chữ đệm chỉ giới tính, đứng trước tên gọi.
+        assert_eq!(persons("Anh Y Thim Bkrông đã nộp"), vec!["Y Thim Bkrông"]);
+        assert_eq!(persons("Chị Ka Hồng xác nhận"), vec!["Ka Hồng"]);
+
+        // `A` giữa dãy: kiểu đặt tên của người H'Mông.
+        assert_eq!(persons("Ông Vàng A Dìn đã ký"), vec!["Vàng A Dìn"]);
+    }
+
+    #[test]
+    fn van_leading_a_phrase_is_not_a_name() {
+        // "Văn" cũng là từ thường ("văn phòng", "văn bản"), nên dấu hiệu chỉ tính
+        // khi nó nằm **bên trong** dãy, không phải ở đầu.
+        assert!(persons("Văn phòng Chính phủ ban hành").is_empty());
+        assert!(persons("Văn bản Số 12 đã gửi").is_empty());
+    }
+
+    #[test]
+    fn two_given_name_syllables_are_not_a_person() {
+        // Tên người Việt gần như luôn mở đầu bằng họ. Hai âm tiết đều là tên gọi
+        // nhưng không có họ dẫn đầu là dạng đặt tên của doanh nghiệp và địa danh.
+        assert!(persons("Kho Bình Minh đã nhập hàng").is_empty());
+        assert!(persons("kho An Phú cùng nhập ba container").is_empty());
+        assert!(persons("Khu công nghiệp Long Thành").is_empty());
+        assert!(persons("Nhà máy Tân Thịnh mở rộng").is_empty());
+    }
+
+    #[test]
+    fn accent_mismatch_is_not_a_dictionary_hit() {
+        // Từ điển có `hoa`/`thanh`, văn bản có `Hòa Thạnh` — dấu lệch, nên KHÔNG
+        // phải thành tố tên. Trước đây cả hai token đều tính là khớp từ điển.
+        assert!(persons("Thường trú: P. Hòa Thạnh, Q. Tân Phú").is_empty());
+        // `Chư` lệch dấu với họ `Chu`; `Phòng` lệch với họ `Phong`.
+        assert!(persons("Chư Sê và Chư Prông là tên huyện").is_empty());
+        assert!(persons("Phòng Nhân sự đã nhận hồ sơ").is_empty());
+        assert!(persons("Mã Số thuế đã được cấp").is_empty());
+    }
+
+    #[test]
+    fn unaccented_text_still_matches() {
+        // Lý do tồn tại của việc bỏ dấu: nội dung chuyển khoản, SMS, hệ thống cũ
+        // thường không có dấu nào. Không được hy sinh nhóm này để chữa dấu lệch.
+        assert_eq!(
+            persons("CK CHO NGUYEN VAN AN, SDT 0912345678"),
+            vec!["NGUYEN VAN AN"]
+        );
+        assert_eq!(persons("Nguoi nhan: Tran Thi Mai"), vec!["Tran Thi Mai"]);
+        // Giới hạn đã biết, không thuộc việc này: tên viết TOÀN chữ thường thì
+        // `name_shaped` loại ngay, nên không có ứng viên nào.
+        assert!(persons("nguoi nhan: tran thi mai").is_empty());
+    }
+
+    #[test]
+    fn ethnic_surnames_keep_their_own_accents() {
+        // `Giàng`, `Lù`, `Hầu` trước đây chỉ "có trong từ điển" nhờ va chạm bỏ
+        // dấu với `Giang`, `Lữ`, `Hậu`. File họ dân tộc ghi đúng dấu, nên khi
+        // xét dấu chúng vẫn phải khớp.
+        assert_eq!(persons("Ông Giàng A Sử đã ký"), vec!["Giàng A Sử"]);
+        assert_eq!(persons("Anh Hầu Văn Pao xác nhận"), vec!["Hầu Văn Pao"]);
+    }
+
+    #[test]
+    fn fold_collisions_are_not_dictionary_hits() {
+        // Từ điển tra theo dạng đã bỏ dấu, nên `Thần` khớp mục `Thân`, `Điện`
+        // khớp `Diên`, `Phòng` khớp `Phong`, `Kế` khớp `Kê`. Dấu thanh tiếng Việt
+        // là âm vị: đó là những từ khác, không phải tên.
+        assert!(persons("tại kho Sóng Thần").is_empty());
+        assert!(persons("ĐIỆN THOẠI: 0912345678").is_empty());
+        assert!(persons("Phòng Nhân sự đã nhận hồ sơ").is_empty());
+        assert!(persons("Phòng Kế toán chuyển khoản").is_empty());
+    }
+
+    #[test]
+    fn organisation_cue_survives_an_interposed_word() {
+        // "Công ty" có trong danh sách từ khóa, nhưng phép kiểm chỉ xét từ ngay
+        // sát trước dãy, nên "Cổ phần" chen vào là vô hiệu hóa được nó.
+        assert!(persons("Công ty Trần Gia Phát đổi tên").is_empty());
+        assert!(persons("Công ty Cổ phần Trần Gia Phát đổi tên").is_empty());
+        assert!(persons("Công ty TNHH Thương mại Bình Minh").is_empty());
+        assert!(persons("Công ty Thương mại và Dịch vụ Sơn Hà").is_empty());
+    }
+
+    #[test]
+    fn the_filler_list_does_not_swallow_real_names() {
+        // `"va"` từng được bỏ khi đứng một mình, nên "trường và X" rút về
+        // "truong" — trùng từ khóa địa chỉ — và chặn mất tên thật.
+        assert_eq!(
+            persons("Hiệu trưởng và Nguyễn Văn An đã họp"),
+            vec!["Nguyễn Văn An"]
+        );
+        assert_eq!(
+            persons("Bệnh viện và Trần Thị Mai cùng ký"),
+            vec!["Trần Thị Mai"]
+        );
+    }
+
+    #[test]
+    fn context_keyword_still_rescues_a_name_without_a_known_surname() {
+        // Mặt khác của bản sửa: khi có từ khóa ngữ cảnh thì vẫn phải bắt được,
+        // kể cả khi họ không có trong từ điển. Nếu không, bản sửa đã đổi lỗi báo
+        // thừa thành lỗi bỏ sót.
+        assert_eq!(persons("Em tên Bình Minh ạ"), vec!["Bình Minh"]);
+    }
+}

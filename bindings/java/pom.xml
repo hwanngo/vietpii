@@ -4,14 +4,14 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>io.github.hwan</groupId>
+  <groupId>io.github.hwanngo</groupId>
   <artifactId>vietpii</artifactId>
   <version>0.1.0</version>
   <packaging>jar</packaging>
 
   <name>vietpii</name>
   <description>Phát hiện và che dữ liệu cá nhân (PII) trong văn bản tiếng Việt. Binding Java trên C ABI của thư viện Rust vietpii.</description>
-  <url>https://github.com/hwan/vietpii</url>
+  <url>https://github.com/hwanngo/vietpii</url>
 
   <licenses>
     <license>
@@ -24,9 +24,20 @@
     </license>
   </licenses>
 
+  <!-- Maven Central bắt buộc có thẻ này. Cố ý KHÔNG ghi email: POM được phát
+       hành công khai vĩnh viễn và Central không cho xóa, nên một địa chỉ email
+       đăng lên đây là đăng vĩnh viễn. Tên và trang GitHub là đủ. -->
+  <developers>
+    <developer>
+      <id>hwanngo</id>
+      <name>Hwan</name>
+      <url>https://github.com/hwanngo</url>
+    </developer>
+  </developers>
+
   <scm>
-    <url>https://github.com/hwan/vietpii</url>
-    <connection>scm:git:https://github.com/hwan/vietpii.git</connection>
+    <url>https://github.com/hwanngo/vietpii</url>
+    <connection>scm:git:https://github.com/hwanngo/vietpii.git</connection>
   </scm>
 
   <properties>
@@ -79,7 +90,7 @@
         <configuration>
           <!-- Ví dụ nằm trong src/test/java để không vào jar phát hành. -->
           <classpathScope>test</classpathScope>
-          <mainClass>io.github.hwan.vietpii.BasicExample</mainClass>
+          <mainClass>io.github.hwanngo.vietpii.BasicExample</mainClass>
           <commandlineArgs>--enable-native-access=ALL-UNNAMED</commandlineArgs>
         </configuration>
       </plugin>

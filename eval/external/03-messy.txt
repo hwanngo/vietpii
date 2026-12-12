@@ -1,0 +1,82 @@
+chi [[PERSON|Tran Thi Mai Khuyen]] goi so [[PHONE|0912345678]] hoi ve don hang bi tre
+anh [[PERSON|Nguyen Hoang Nghia]] o [[ADDRESS|25/7 duong Tan Thinh, phuong 12, quan Binh Thanh, TPHCM]] da nhan hang
+so cccd cua ba [[PERSON|Le Thi Thu Nguyet]] la [[NATIONAL_ID|079123456789]], da doi chieu ban goc
+lien he [[EMAIL|mai.khuyen84@example.com]] hoac [[PHONE|0987654321]] de duoc huong dan
+KHACH HANG: [[PERSON|TRẦN THỊ MAI KHUYÊN]] - SỐ ĐIỆN THOẠI: [[PHONE|0912345678]]
+HỒ SƠ SỐ 118: CĂN CƯỚC [[NATIONAL_ID|079123456789]], NGÀY SINH [[DATE_OF_BIRTH|15/03/1985]]
+GIẤY PHÉP LÁI XE [[DRIVER_LICENSE|790123456789]] HẾT HẠN THÁNG 7 NĂM SAU
+VUI LÒNG CHUYỂN KHOẢN VÀO [[BANK_ACCOUNT|0071004567890]] RỒI NHẮN LẠI CHO [[PERSON|HỒ VĂN THUYỀN]]
+XE BIỂN [[LICENSE_PLATE|51H-123.45]] ĐÃ VÀO CỔNG, TÀI XẾ TÊN [[PERSON|ĐOÀN MINH KHOÁT]]
+eMail CuA aNh ấY là [[EMAIL|Thuyen.Dao@Example.Net]], anh ấy ít kiểm tra hộp thư
+tÊn trong hợp đồng ghi là [[PERSON|VÕ thị HỒNG nhUNG]] nhưng trên căn cước lại khác dấu
+Số tHẻ bHyT: [[HEALTH_INSURANCE|DN4791234567890]] — nhập từ máy quét nên lộn hoa thường
+Anh  [[PERSON|Bùi  Quang  Thản]]  hẹn  gặp  lúc  9  giờ  ở  quán  cũ
+Số điện thoại   [[PHONE|0912345678]]   ghi cách nhau nhiều khoảng trắng trong tệp xuất
+Địa chỉ:    [[ADDRESS|144B Ngõ 32 Đường Số 7, P. Hòa Thạnh, Q. Tân Phú]]	Ghi chú: giao giờ hành chính
+Họ tên:
+[[PERSON|Phạm Thị Kim Huyến]]
+Số căn cước:
+[[NATIONAL_ID|048901234567]]
+Ngày sinh:
+[[DATE_OF_BIRTH|02/09/2001]]
+Điện thoại:
+[[PHONE|0356 778 991]]
+Địa chỉ liên hệ:
+[[ADDRESS|số 9 đường Vĩnh Thạnh, khu phố 3, phường An Bình, Dĩ An, Bình Dương]]
+Email:
+[[EMAIL|kim.huyen.pham@example.vn]]
+Số tài khoản ghi ở dòng dưới
+[[BANK_ACCOUNT|19036886612013]]
+Khi in phiếu, số máy bị xuống dòng thành [[PHONE|0912345-678]] rất khó đối chiếu
+Bản fax làm số căn cước đứt thành [[NATIONAL_ID|0791]]
+[[NATIONAL_ID|23456789]] nên nhân viên phải gọi xác nhận lại
+Trang hai của đơn bắt đầu bằng phần cuối của biển số [[LICENSE_PLATE|123.45]]
+Dòng cuối trang một chỉ còn [[LICENSE_PLATE|51H-]] rồi bị cắt
+Gọi gấp cho [[PERSON|Ksor Hniu]]([[PHONE|0912345678]])nếu không thấy xe tới
+Email:[[EMAIL|nghia.k@example.vn]];điện thoại:[[PHONE|0987654321]];xong rồi nhé
+Căn cước:[[NATIONAL_ID|079123456789]],ngày sinh:[[DATE_OF_BIRTH|15/03/1985]],hết.
+"Chị [[PERSON|Mai Khuyên]]" là cách gọi trong nhóm, số của chị là "[[PHONE|0912345678]]"
+Anh [[PERSON|Thuyền]]!!! số tk [[BANK_ACCOUNT|0481000112233]]??? gửi lại giúp em với
+Khách tên [[PERSON|Lò Văn Phánh]] 😊 số [[PHONE|0345 112 334]] 📞 nhớ gọi trước 10h nha
+🚚 Giao tới [[ADDRESS|Tổ 4, ấp Bình Hòa, xã An Phú, huyện Long Thành]] cho chị [[PERSON|Nhung]] 🙏
+Mã thiết bị 📱 [[DEVICE_ID|490154203237518]] đã khóa từ xa, chủ máy là [[PERSON|Đinh Nhâm]] ✅
+alo aloo chị ơii số em là [[PHONE|0912345678]] chị lưu lạii giúp em nhaa
+dạaa em tên [[PERSON|Trần Thị Mai Khuyên]] em ở [[ADDRESS|quận Bình Thạnh]] nha anhh
+sđtt [[PHONE|0987654321]] gọiii hoài không ai bắtt máyy luônn
+cho em hỏiii cccd củaa em [[NATIONAL_ID|079123456789]] có bị sai thông tin gì khôngg
+gui ho so cho [[PERSON|Ho Van Thuyen]], dia chi mail [[EMAIL|ho.thuyen@example.org]]
+nguoi nhan: [[PERSON|Nay Phon]] - dt [[PHONE|0905112233]] - dc [[ADDRESS|thon 5, xa Ia Pech, huyen Ia Grai, Gia Lai]]
+BIEN BAN: NGUOI LAM CHUNG [[PERSON|VI VAN KHOAN]], CMND [[OLD_ID_CARD|023456789]]
+ho ten khong dau: [[PERSON|Duong Thi Nhan]], ngay sinh [[DATE_OF_BIRTH|1985-03-15]]
+MST ca nhan o dong nay bi ghi sai thanh ma so thue doanh nghiep
+mst ca nhan cua chi ay la [[PERSONAL_TAX_ID|8123456789]], da dang ky thue dien tu
+SO BHXH: [[SOCIAL_INSURANCE|0122334455]]} - go du mot ky tu ngoac nhon o cuoi dong
+dia chi ip may tram: [[IP_ADDRESS|192.168.14.77]] (ghi trong bien ban su co)
+Số điện thoại của khách rất khó đọc trên bản scan, chỉ chắc được bốn số cuối
+Ghi chú viết tay phía dưới không còn đọc được sau khi giấy bị ướt
+BẢNG TỔNG HỢP CHỈ CÒN LẠI CÁC MÃ ĐƠN, PHẦN THÔNG TIN KHÁCH ĐÃ BỊ CẮT
+ban scan trang 3 bi mo hoan toan, khong doc duoc gi
+DON HANG DH-2026-0048812 GIAO TRE 2 NGAY, KHACH KHONG DE LAI GHI CHU
+hoaa donn so 0004471 ghii ngayy 28/02/2026 nhaa anhh
+mã lỗii E-50231 cứ hiệnn lên hoàii, máyy không khởi độngg đượcc
+Ngày giao hàng:
+18/04/2026
+Số hợp đồng:
+77/2025/HĐKT-BM
+chuyen khoan noi dung ghi "thanh toan don DH-2026-0048812" la du roi
+XIN LƯU Ý: MỌI THÔNG TIN CÁ NHÂN TRONG BẢN NÀY ĐÃ ĐƯỢC XÓA TRƯỚC KHI GỬI
+thiet bi [[DEVICE_ID|3C:5A:B4:11:22:33]] ket noi lai luc 2 gio sang, chu may chua xac dinh
+anh oiii em gui lai cccd  [[NATIONAL_ID|001 234 567 890]]  co khoang trang thua hai ben
+TÊN:[[PERSON|SÙNG THỊ MÁY]]/SĐT:[[PHONE|0384 556 778]]/ĐC:[[ADDRESS|bản Sa Pả, xã Tả Phìn, Lào Cai]]
+chị [[PERSON|Hoàng Thị Lả]] 🏠 ở [[ADDRESS|tổ 7, phường Đức Xuân, Bắc Kạn]], số nhà hơi khó tìm
+gọi cho ba [[PERSON|Điểu Văn Lôi]] theo số [[PHONE|+84 905 112 233]], ba nói tiếng phổ thông ít
+EMAIL SAI CHÍNH TẢ: [[EMAIL|mai.khuyen84@exampl.com]] NÊN THƯ BỊ TRẢ VỀ
+ho so nhan su cua [[PERSON|Thach So Phi]] thieu ban photo [[PASSPORT|C1234567]]
+Căn cước  [[NATIONAL_ID|079123456789]]  và GPLX  [[DRIVER_LICENSE|260987654321]]  cùng mười hai số, dễ lẫn
+NGƯỜI BÁO: [[PERSON|GIÀNG A KHÚA]]; BIỂN XE: [[LICENSE_PLATE|24B1-234.56]]; GIỜ: 14:05
+tk ngan hang [[BANK_ACCOUNT|1903 8812 4477 01]] (viet cach nhom, de sai khi copy)
+thẻ test [[BANK_CARD|4111 1111 1111 1111]] bị dán nhầm vào biên bản nghiệm thu
+sô đt cua chu xe [[PHONE|0912.345.678]] , dâu phây cach ra môt khoang trang
+Khach bao da xoa het anh giay to trong may, khong con ban luu nao
+TOÀN BỘ DÒNG NÀY CHỈ CÓ MÃ VẬN ĐƠN SPX884712093577 VÀ GIỜ GIAO 16:40
+ghi chu: khach khong dong y cung cap thong tin, de trong phan nay

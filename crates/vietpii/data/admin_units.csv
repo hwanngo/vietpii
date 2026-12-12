@@ -1,0 +1,179 @@
+# Danh mục đơn vị hành chính dùng cho recognizer ADDRESS.
+# era=pre2025 : 63 tỉnh/thành trước Nghị quyết sắp xếp 2025 (dữ liệu lịch sử vẫn ghi tên này)
+# era=post2025: 34 tỉnh/thành sau sắp xếp
+# era=district: quận/huyện/thành phố trực thuộc tỉnh thường gặp (không đầy đủ)
+# verified: PARTIAL - danh sách tỉnh đã đối chiếu; danh mục quận/huyện/phường chỉ là tập con phổ biến.
+# Thiếu một đơn vị trong bảng chỉ làm giảm điểm, không làm mất kết quả: địa chỉ vẫn được bắt
+# qua từ khóa cấu trúc (số nhà, đường, phường, quận...). Xem docs/verification.md.
+level,era,name
+province,pre2025,Hà Nội
+province,pre2025,Hà Giang
+province,pre2025,Cao Bằng
+province,pre2025,Bắc Kạn
+province,pre2025,Tuyên Quang
+province,pre2025,Lào Cai
+province,pre2025,Điện Biên
+province,pre2025,Lai Châu
+province,pre2025,Sơn La
+province,pre2025,Yên Bái
+province,pre2025,Hòa Bình
+province,pre2025,Thái Nguyên
+province,pre2025,Lạng Sơn
+province,pre2025,Quảng Ninh
+province,pre2025,Bắc Giang
+province,pre2025,Phú Thọ
+province,pre2025,Vĩnh Phúc
+province,pre2025,Bắc Ninh
+province,pre2025,Hải Dương
+province,pre2025,Hải Phòng
+province,pre2025,Hưng Yên
+province,pre2025,Thái Bình
+province,pre2025,Hà Nam
+province,pre2025,Nam Định
+province,pre2025,Ninh Bình
+province,pre2025,Thanh Hóa
+province,pre2025,Nghệ An
+province,pre2025,Hà Tĩnh
+province,pre2025,Quảng Bình
+province,pre2025,Quảng Trị
+province,pre2025,Thừa Thiên Huế
+province,pre2025,Đà Nẵng
+province,pre2025,Quảng Nam
+province,pre2025,Quảng Ngãi
+province,pre2025,Bình Định
+province,pre2025,Phú Yên
+province,pre2025,Khánh Hòa
+province,pre2025,Ninh Thuận
+province,pre2025,Bình Thuận
+province,pre2025,Kon Tum
+province,pre2025,Gia Lai
+province,pre2025,Đắk Lắk
+province,pre2025,Đắk Nông
+province,pre2025,Lâm Đồng
+province,pre2025,Bình Phước
+province,pre2025,Tây Ninh
+province,pre2025,Bình Dương
+province,pre2025,Đồng Nai
+province,pre2025,Bà Rịa - Vũng Tàu
+province,pre2025,Hồ Chí Minh
+province,pre2025,Long An
+province,pre2025,Tiền Giang
+province,pre2025,Bến Tre
+province,pre2025,Trà Vinh
+province,pre2025,Vĩnh Long
+province,pre2025,Đồng Tháp
+province,pre2025,An Giang
+province,pre2025,Kiên Giang
+province,pre2025,Cần Thơ
+province,pre2025,Hậu Giang
+province,pre2025,Sóc Trăng
+province,pre2025,Bạc Liêu
+province,pre2025,Cà Mau
+province,post2025,Hà Nội
+province,post2025,Hải Phòng
+province,post2025,Huế
+province,post2025,Đà Nẵng
+province,post2025,Hồ Chí Minh
+province,post2025,Cần Thơ
+province,post2025,Lai Châu
+province,post2025,Điện Biên
+province,post2025,Sơn La
+province,post2025,Lạng Sơn
+province,post2025,Quảng Ninh
+province,post2025,Thanh Hóa
+province,post2025,Nghệ An
+province,post2025,Hà Tĩnh
+province,post2025,Cao Bằng
+province,post2025,Tuyên Quang
+province,post2025,Lào Cai
+province,post2025,Thái Nguyên
+province,post2025,Phú Thọ
+province,post2025,Bắc Ninh
+province,post2025,Hưng Yên
+province,post2025,Ninh Bình
+province,post2025,Quảng Trị
+province,post2025,Quảng Ngãi
+province,post2025,Gia Lai
+province,post2025,Khánh Hòa
+province,post2025,Lâm Đồng
+province,post2025,Đắk Lắk
+province,post2025,Đồng Nai
+province,post2025,Tây Ninh
+province,post2025,Vĩnh Long
+province,post2025,Đồng Tháp
+province,post2025,An Giang
+province,post2025,Cà Mau
+district,district,Ba Đình
+district,district,Hoàn Kiếm
+district,district,Hai Bà Trưng
+district,district,Đống Đa
+district,district,Tây Hồ
+district,district,Cầu Giấy
+district,district,Thanh Xuân
+district,district,Hoàng Mai
+district,district,Long Biên
+district,district,Nam Từ Liêm
+district,district,Bắc Từ Liêm
+district,district,Hà Đông
+district,district,Thanh Trì
+district,district,Gia Lâm
+district,district,Đông Anh
+district,district,Sóc Sơn
+district,district,Hoài Đức
+district,district,Thường Tín
+district,district,Thủ Đức
+district,district,Bình Thạnh
+district,district,Phú Nhuận
+district,district,Tân Bình
+district,district,Tân Phú
+district,district,Gò Vấp
+district,district,Bình Tân
+district,district,Củ Chi
+district,district,Hóc Môn
+district,district,Nhà Bè
+district,district,Bình Chánh
+district,district,Cần Giờ
+district,district,Hải Châu
+district,district,Thanh Khê
+district,district,Sơn Trà
+district,district,Ngũ Hành Sơn
+district,district,Liên Chiểu
+district,district,Cẩm Lệ
+district,district,Hòa Vang
+district,district,Ninh Kiều
+district,district,Cái Răng
+district,district,Bình Thủy
+district,district,Ô Môn
+district,district,Thốt Nốt
+district,district,Lê Chân
+district,district,Ngô Quyền
+district,district,Hồng Bàng
+district,district,Kiến An
+district,district,Đồ Sơn
+district,district,Hồng Ngự
+district,district,Dĩ An
+district,district,Thuận An
+district,district,Biên Hòa
+district,district,Vũng Tàu
+district,district,Nha Trang
+district,district,Đà Lạt
+district,district,Buôn Ma Thuột
+district,district,Vinh
+district,district,Hạ Long
+district,district,Uông Bí
+district,district,Việt Trì
+district,district,Thái Nguyên
+district,district,Bắc Giang
+district,district,Nam Định
+district,district,Rạch Giá
+district,district,Mỹ Tho
+district,district,Long Xuyên
+district,district,Châu Đốc
+district,district,Quy Nhơn
+district,district,Tuy Hòa
+district,district,Phan Thiết
+district,district,Phan Rang
+district,district,Tam Kỳ
+district,district,Hội An
+district,district,Đông Hà
+district,district,Hà Tiên

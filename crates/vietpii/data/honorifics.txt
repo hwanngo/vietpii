@@ -1,0 +1,35 @@
+# Từ xưng hô và học hàm/học vị đứng trước tên người, dạng đã bỏ dấu.
+#
+# Dùng để CẮT phần dẫn khỏi dãy ứng viên: "Anh Nguyễn Văn An" -> "Nguyễn Văn An".
+# Cũng dùng làm từ khóa ngữ cảnh ở `context.rs` (danh sách riêng, mục đích khác).
+#
+# Cẩn thận khi thêm: mỗi mục ở đây là một từ bị CẮT, nên một từ vừa là xưng hô
+# vừa là họ sẽ làm mất tên. `chau` (cháu) trùng họ Khmer `Chau` là ca đã xảy ra —
+# xem chốt "xưng hô cũng là họ" trong `person.rs`.
+anh
+chi
+ong
+ba
+co
+chu
+bac
+thay
+em
+chau
+ngai
+me
+bo
+ma
+mr
+mrs
+ms
+bs
+ts
+ths
+gs
+pgs
+ks
+cn
+kts
+luat su
+ls

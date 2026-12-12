@@ -1,0 +1,24 @@
+[package]
+name = "vietpii-py"
+description = "Python binding for vietpii: detect and redact Vietnamese personal data (PII)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+name = "_vietpii"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+vietpii = { workspace = true, features = ["serde", "parallel"] }
+pyo3 = { version = "0.30", features = ["abi3-py39"] }
+
+[features]
+# `extension-module` không link vào libpython, nên `cargo test` không chạy được
+# binary test. maturin bật feature này (xem pyproject.toml); `cargo test` thì không.
+default = []
+extension-module = ["pyo3/extension-module"]

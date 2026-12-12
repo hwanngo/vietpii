@@ -1,0 +1,84 @@
+Khách để lại hai số liên lạc là [[PHONE|0912345678]] và [[PHONE|0987 654 321]].
+Số in trên tờ rơi là [[PHONE|0912.345.678]], chỉ gọi được sau 18 giờ.
+Vui lòng bấm [[PHONE|0912-345-678]] nếu tổng đài không bắt máy.
+Hồ sơ gửi đối tác nước ngoài ghi số [[PHONE|+84912345678]] theo chuẩn quốc tế.
+Cổng thanh toán trả về giá trị [[PHONE|+84 912 345 678]] trong trường người nhận.
+Nhân viên thử gọi [[PHONE|84912345678]] ba lần nhưng không có tín hiệu.
+Trong chữ ký email có [[PHONE|(+84) 912 345 678]] kèm một địa chỉ Zalo.
+Số cố định của chi nhánh: [[PHONE|028 3812 4477]], máy nhánh 104.
+Số fax cũ [[PHONE|(028) 3812 4478]] đã ngừng sử dụng từ năm ngoái.
+Bạn nhập liệu gõ liền thành [[PHONE|02838124477]] nên bị trùng bản ghi.
+Mã vùng và số máy bị tách rời thành [[PHONE|091 234 56 78]] khi xuất Excel.
+Số hợp đồng 0912345678 trùng đúng mười chữ số với một số di động nhưng là mã nội bộ.
+Số CCCD ghi trong đơn là [[NATIONAL_ID|079123456789]].
+Bản chụp giấy tờ thể hiện số [[NATIONAL_ID|079 123 456 789]] khá mờ.
+Hệ thống cũ lưu dạng [[NATIONAL_ID|079-123-456-789]] nên cần chuẩn hóa lại.
+Thẻ căn cước mang số [[NATIONAL_ID|001 234 567 890]] do Hà Nội cấp.
+Căn cước của người bảo lãnh: [[NATIONAL_ID|048901234567]], cấp năm 2022.
+Giấy tờ cũ còn ghi số CMND [[OLD_ID_CARD|023456789]].
+Trong sổ hộ khẩu cũ, số CMND được viết là [[OLD_ID_CARD|023 456 789]].
+Chứng minh nhân dân số [[OLD_ID_CARD|183774521]] đã hết hiệu lực từ lâu.
+Mã số thuế cá nhân của người khai là [[PERSONAL_TAX_ID|8123456789]].
+Trên tờ khai, mã số thuế ghi [[PERSONAL_TAX_ID|8123456789-001]] cho đơn vị phụ thuộc.
+Phần mềm kế toán nhận mã số thuế mười ba số [[PERSONAL_TAX_ID|8123456789012]].
+Hộ chiếu phổ thông số [[PASSPORT|C1234567]] còn hạn đến năm 2030.
+Trên vé máy bay in số hộ chiếu [[PASSPORT|B9876543]] và hạng vé phổ thông.
+Hộ chiếu cũ [[PASSPORT|N1593572]] đã được thu hồi khi làm mẫu mới.
+Giấy phép lái xe hạng B2 số [[DRIVER_LICENSE|790123456789]] cấp ngày 04/05/2021.
+GPLX số [[DRIVER_LICENSE|260987654321]] bị mờ phần ảnh nên phải cấp lại.
+Số GPLX viết cách nhóm là [[DRIVER_LICENSE|790 123 456 789]] trong biên bản.
+Ngày sinh: [[DATE_OF_BIRTH|15/03/1985]], nơi sinh ghi theo giấy khai sinh.
+Sinh ngày [[DATE_OF_BIRTH|15-3-1985]] nên năm nay đã đủ tuổi nghỉ hưu sớm.
+Trường ngày sinh trong CSDL lưu là [[DATE_OF_BIRTH|1985-03-15]].
+Đơn viết tay ghi ngày sinh [[DATE_OF_BIRTH|15.03.1985]], chữ số 3 khá khó đọc.
+Năm sinh của học viên là [[DATE_OF_BIRTH|02/09/2001]], hồ sơ đã đối chiếu.
+Địa chỉ viết tắt trên bưu kiện: [[ADDRESS|25/7 Đ. Tân Thịnh, P.12, Q.Bình Thạnh, TP.HCM]].
+Địa chỉ đầy đủ là [[ADDRESS|số 25, hẻm 7, đường Tân Thịnh, phường 12, quận Bình Thạnh, Thành phố Hồ Chí Minh]].
+Giao tới [[ADDRESS|Tổ 4, ấp Bình Hòa, xã An Phú, huyện Long Thành, tỉnh Đồng Nai]] trước 17 giờ.
+Thường trú: [[ADDRESS|144B Ngõ 32 Đường Số 7, P. Hòa Thạnh, Q. Tân Phú, TPHCM]].
+Nơi ở hiện tại [[ADDRESS|lô C-07, Khu đô thị Bình Minh, TP. Thủ Đức]], hợp đồng thuê ba năm.
+Căn hộ [[ADDRESS|A12-04, chung cư Sóng Thần, số 9 đường Vĩnh Thạnh, Dĩ An, Bình Dương]] đang cho thuê.
+Thư mời xin gửi về email [[EMAIL|mai.khuyen84@example.com]] trước thứ Sáu.
+Hệ thống gửi thông báo tới [[EMAIL|MAI.KHUYEN84@EXAMPLE.COM]] vì dữ liệu nhập toàn hoa.
+Email nội bộ [[EMAIL|k.nghia+kho07@sm-group.example.vn]] dùng để lọc thư tự động.
+Địa chỉ thư ghi dạng viết tránh bot: [[EMAIL|thuyen.dao (at) example (dot) net]].
+Tài khoản đăng nhập là [[EMAIL|tran_thi_mai.khuyen@example.co.uk]], mật khẩu do người dùng tự đặt.
+Máy trạm của phòng kho dùng địa chỉ [[IP_ADDRESS|192.168.14.77]].
+Nhật ký ghi lượt truy cập từ [[IP_ADDRESS|203.0.113.45]] lúc 03:12.
+Thiết bị VPN nhận địa chỉ [[IP_ADDRESS|10.8.0.199]] sau khi kết nối lại.
+Bản ghi IPv6 cho phiên này là [[IP_ADDRESS|2001:db8:0:1234::9f2a]].
+Cấu hình mạng đặt cổng mặc định là [[IP_ADDRESS|172.16.0.1]] cho toàn phân đoạn.
+Phiên bản 192.168.1.1 không tồn tại, đó chỉ là cách viết sai của số hiệu bản vá.
+Thẻ thanh toán thử nghiệm số [[BANK_CARD|4111111111111111]] dùng trong môi trường sandbox.
+Nhóm kiểm thử nhập [[BANK_CARD|4111 1111 1111 1111]] để xem giao diện xuống dòng.
+Thẻ [[BANK_CARD|5555555555554444]] dùng cho luồng thanh toán giả lập.
+Khi gạch nối được thêm vào, giá trị thành [[BANK_CARD|5555-5555-5555-4444]].
+Thẻ mười lăm số [[BANK_CARD|378282246310005]] cũng cần được nhận diện.
+Số thẻ [[BANK_CARD|4242 4242 4242 4242]] xuất hiện trong ảnh chụp màn hình lỗi.
+Tài khoản nhận tiền: [[BANK_ACCOUNT|0071004567890]] tại một ngân hàng ở quận 1.
+Số tài khoản viết cách nhóm là [[BANK_ACCOUNT|1903 8812 4477 01]] trên giấy nộp tiền.
+Chuyển khoản vào [[BANK_ACCOUNT|19036886612013]], nội dung ghi mã đơn hàng.
+Sổ tiết kiệm số [[BANK_ACCOUNT|0481000112233]] đã đáo hạn hôm qua.
+Xe tải mang biển [[LICENSE_PLATE|51H-123.45]] vào cổng lúc 07:10.
+Biển số viết liền trong hệ thống là [[LICENSE_PLATE|51H12345]].
+Ô tô con biển [[LICENSE_PLATE|30A-12345]] đậu chắn trước kho.
+Xe máy biển [[LICENSE_PLATE|29B1-234.56]] bị khóa bánh ở bãi.
+Biển bốn số kiểu cũ [[LICENSE_PLATE|47C-1234]] vẫn còn hiệu lực.
+Biển ba số [[LICENSE_PLATE|92B-123]] thuộc nhóm xe cũ chưa đổi.
+Camera đọc được biển [[LICENSE_PLATE|61A 123.45]] nhưng thiếu dấu gạch.
+Xe của đơn vị thi công mang biển [[LICENSE_PLATE|76C-078.99]], đã đăng ký vào công trường.
+Mã số bảo hiểm xã hội của người lao động là [[SOCIAL_INSURANCE|0122334455]].
+Sổ BHXH mang mã [[SOCIAL_INSURANCE|7912345678]], nơi tham gia đầu tiên ở Bình Dương.
+Thẻ bảo hiểm y tế số [[HEALTH_INSURANCE|DN4791234567890]] hết hạn cuối năm.
+Trên thẻ BHYT, mã được in cách nhóm: [[HEALTH_INSURANCE|HC4 79 0123456789]].
+Mã thẻ y tế [[HEALTH_INSURANCE|GD4790987654321]] dùng khi đăng ký khám ban đầu.
+Máy bị mất có IMEI [[DEVICE_ID|490154203237518]], đã khai báo với nhà mạng.
+IMEI thứ hai của máy hai SIM là [[DEVICE_ID|356938035643809]].
+Địa chỉ MAC của bộ phát là [[DEVICE_ID|3C:5A:B4:11:22:33]].
+Bản ghi khác lưu cùng thiết bị dưới dạng [[DEVICE_ID|3c-5a-b4-11-22-33]].
+Phần mềm quản trị hiển thị MAC kiểu Cisco: [[DEVICE_ID|3c5a.b411.2233]].
+Số serial SN-4471-0099-2231 không phải IMEI, dù cũng dài và nhiều chữ số.
+Mã đơn 4111111111111111 trong tệp xuất là lỗi copy sai cột, không phải thẻ thật.
+Dãy 079123456789 ở cột cuối của bảng tồn kho là mã kệ, không phải căn cước.
+Biển hiệu 51H-123.45 trong câu này thuộc ví dụ minh họa của tài liệu hướng dẫn.
+Ngày 15/03/1985 được nhắc tới như mốc ban hành của một tiêu chuẩn cũ.

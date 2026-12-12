@@ -1,0 +1,37 @@
+# Crate fuzz đứng ngoài workspace: nó cần nightly và cờ sanitizer, nên để trong
+# workspace thì `cargo build` ở thư mục gốc cũng sẽ kéo nó theo.
+[workspace]
+
+[package]
+name = "vietpii-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+vietpii = { path = "../crates/vietpii", features = ["serde"] }
+
+[[bin]]
+name = "analyze"
+path = "fuzz_targets/analyze.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "normalize"
+path = "fuzz_targets/normalize.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "redact_roundtrip"
+path = "fuzz_targets/redact_roundtrip.rs"
+test = false
+doc = false
+bench = false

@@ -9,7 +9,7 @@ import (
 	"log"
 	"strings"
 
-	vietpii "github.com/hwan/vietpii/bindings/go"
+	vietpii "github.com/hwanngo/vietpii/bindings/go"
 )
 
 const text = "Chị Lê Thị Hoà, CCCD 001199012345, gọi 0912345678 " +

@@ -1,0 +1,50 @@
+/target
+**/target
+Cargo.lock.bak
+*.profraw
+__pycache__/
+*.py[cod]
+.venv/
+/python/**/dist
+/python/**/*.egg-info
+/web/demo/pkg
+/models/*.onnx
+/out
+/fuzz/artifacts
+/fuzz/corpus
+.DS_Store
+
+# cargo-fuzz
+fuzz/target/
+fuzz/corpus/
+fuzz/artifacts/
+
+# Sản phẩm build của maturin. `maturin build` sinh lại từ nguồn (CI làm đúng
+# thế), và file .so chỉ đúng cho một nền tảng — commit bản macOS arm64 vào thì
+# người dùng Linux/Windows nhận một file vô dụng mà import lại ưu tiên nó.
+/crates/vietpii-py/python/vietpii/*.so
+/crates/vietpii-py/python/vietpii/*.pyd
+/crates/vietpii-py/python/vietpii/*.dylib
+/crates/vietpii-py/dist
+
+# Marker của Spotlight trên macOS, 0 byte, không phải cấu hình dự án.
+.metadata_never_index
+
+# Kết quả eval do CI ghi ra (xem .github/workflows/quality.yml). Chỉ
+# eval/baseline.json được commit, vì nó là mốc để so.
+/eval/current.json
+/eval/current.md
+/eval/current.txt
+
+# Cache của công cụ Python
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Báo cáo eval sinh ra mỗi lần chạy; không file nào tham chiếu nó. Mốc để so là
+# eval/baseline.json, và file đó CÓ được commit.
+/eval/report.md
+
+# Cấu hình cục bộ của Claude Code. Hiện đã bị gitignore toàn cục của máy này
+# chặn, nhưng ghi vào đây để ý định đó còn hiệu lực khi người khác clone.
+.claude/

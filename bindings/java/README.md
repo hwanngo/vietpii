@@ -18,7 +18,7 @@ try (Engine engine = Engine.create()) {
 }
 ```
 
-Ví dụ đầy đủ, chạy được: [`BasicExample`](src/test/java/io/github/hwan/vietpii/BasicExample.java),
+Ví dụ đầy đủ, chạy được: [`BasicExample`](src/test/java/io/github/hwanngo/vietpii/BasicExample.java),
 chạy bằng `./example.sh`.
 
 ## Yêu cầu
@@ -45,7 +45,7 @@ nó trong classpath.
 
 ## Thư viện native được tìm như thế nào
 
-[`NativeLibrary`](src/main/java/io/github/hwan/vietpii/internal/NativeLibrary.java)
+[`NativeLibrary`](src/main/java/io/github/hwanngo/vietpii/internal/NativeLibrary.java)
 thử ba cách, theo thứ tự:
 
 1. `-Dvietpii.library.path=/duong/dan/libvietpii_ffi.dylib` — đường dẫn tới
@@ -79,7 +79,7 @@ Với tiếng Việt hai con số **luôn** khác nhau: "Nguyễn" là 6 đơn v
 8 byte UTF-8. Dùng lẫn chúng thì `substring` cắt sai chỗ, và chuỗi cắt sai vẫn
 trông như một chuỗi hợp lệ — nên lỗi đi rất xa trước khi có ai nhận ra. Việc
 chuyển đổi được làm ở tầng C (một lượt quét cho cả mảng kết quả), không ở Java,
-và [`OffsetTest`](src/test/java/io/github/hwan/vietpii/OffsetTest.java) kiểm nó
+và [`OffsetTest`](src/test/java/io/github/hwanngo/vietpii/OffsetTest.java) kiểm nó
 bằng văn bản tiếng Việt có dấu, emoji ngoài BMP, và cả hai hệ offset cạnh nhau.
 
 Chỉ dùng `utf8Start`/`utf8End` khi bạn thật sự làm việc trên mảng byte — ví dụ
@@ -111,13 +111,13 @@ carrier thread ở giữa. `EngineTest.errorsOnVirtualThreads` kiểm chính đi
 ## Layout struct được kiểm, không được tin
 
 Panama buộc phải khai `MemoryLayout` cho từng struct C **bằng tay**
-([`Layouts`](src/main/java/io/github/hwan/vietpii/internal/Layouts.java)). Một
+([`Layouts`](src/main/java/io/github/hwanngo/vietpii/internal/Layouts.java)). Một
 `paddingLayout` thiếu sẽ làm mọi trường sau nó đọc lệch, và giá trị lệch vẫn
 trông như dữ liệu thật.
 
 Nên tầng C tự báo kích thước và vị trí trường của chính nó qua
 `vietpii_abi_info()`, và
-[`AbiLayoutTest`](src/test/java/io/github/hwan/vietpii/AbiLayoutTest.java) so
+[`AbiLayoutTest`](src/test/java/io/github/hwanngo/vietpii/AbiLayoutTest.java) so
 từng con số với layout viết tay. Test đó cũng là cái sẽ bắt được trường hợp chạy
 trên nền tảng 32-bit, nơi `size_t` không còn là 8 byte.
 

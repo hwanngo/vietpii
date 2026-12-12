@@ -1,0 +1,70 @@
+name: quality
+
+# Chất lượng phát hiện là thứ dễ tụt âm thầm nhất: một thay đổi nhỏ trong cách
+# tính điểm có thể làm mất recall của một thực thể mà mọi test vẫn xanh. Job này
+# chạy bộ đo trên mỗi PR và **chặn merge** nếu recall tụt.
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  eval:
+    name: đo chất lượng
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: chạy bộ đo
+        run: |
+          cargo run --release -p vietpii-eval -- \
+            -n 20000 --seed 42 \
+            --json eval/current.json \
+            --md eval/current.md \
+            --baseline eval/baseline.json \
+            --max-recall-drop 0.01 \
+            --show-mistakes 15 | tee eval/current.txt
+
+      - name: bình luận bảng F1 lên PR
+        if: github.event_name == 'pull_request'
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: vietpii-quality
+          path: eval/current.md
+
+      - name: tóm tắt
+        if: always()
+        run: cat eval/current.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report
+          path: |
+            eval/current.json
+            eval/current.md
+            eval/current.txt
+
+      # Baseline chỉ được cập nhật khi đã merge vào main, không phải từ PR:
+      # nếu không thì một PR làm tụt recall sẽ tự nâng baseline của chính nó.
+      - name: cập nhật baseline trên main
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          cp eval/current.json eval/baseline.json
+          if ! git diff --quiet eval/baseline.json; then
+            git config user.name  "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git commit -am "chore: cập nhật baseline chất lượng"
+            git push
+          fi

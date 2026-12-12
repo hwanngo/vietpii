@@ -1,0 +1,51 @@
+# Nhật ký thay đổi
+
+> **In English:** this file follows [Keep a Changelog](https://keepachangelog.com)
+> and [Semantic Versioning](https://semver.org). Entries are written in
+> Vietnamese.
+
+Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
+[Semantic Versioning](https://semver.org/lang/vi/).
+
+## [Chưa phát hành]
+
+Chưa có gì sau 0.1.0.
+
+## [0.1.0] — chưa phát hành
+
+Bản đầu tiên. Chưa có gì trên registry nào, nên không có gì để so với bản trước.
+
+### Thêm
+
+- Phát hiện **19 loại thực thể** PII tiếng Việt, 17 trong bộ che mặc định.
+  `COMPANY_TAX_ID` và `URL` được nhận nhưng không che, vì không phải PII cá nhân.
+- Năm cách che: `label`, `remove`, `mask`, `hash`, `pseudonymize`. Riêng
+  `pseudonymize` **khôi phục được** qua bảng ánh xạ.
+- Kiểm tra cấu trúc thay vì chỉ khớp mẫu: mã tỉnh và thế kỷ/giới tính của CCCD
+  theo Phụ lục I TT 17/2024, Luhn cho thẻ ngân hàng và IMEI, quy hoạch kho số
+  cho đầu số di động.
+- `vietpii-cli`: `analyze`, `redact`, `restore`, `entities`. Binary tên `vietpii`.
+- `vietpii-llm`: nguồn phụ trợ gọi một LLM **chạy trên máy** (chỉ loopback,
+  không TLS), tắt theo mặc định.
+- Binding: Python (PyO3, nhả GIL), WebAssembly (wasm-pack), Java (Panama), Go
+  (cgo). Tất cả đi qua một tầng C ABI chung, `vietpii-ffi`.
+- Lõi `#![forbid(unsafe_code)]`. `unsafe` chỉ có trong `vietpii-ffi`, và crate đó
+  có job `miri` riêng trong CI.
+
+### Chưa làm, nói rõ từ đầu
+
+- **Recall chưa đầy đủ.** Trên bộ viết tay, `PERSONAL_TAX_ID` 0,455 ·
+  `SOCIAL_INSURANCE` 0,538 · `DRIVER_LICENSE` 0,571 · `OLD_ID_CARD` 0,625. Công
+  cụ **bỏ sót**, nên đừng dùng nó như một đảm bảo tuân thủ.
+- Thông lượng 32 MB/s một nhân, dưới mục tiêu thiết kế 50 MB/s.
+- Đỉnh bộ nhớ khoảng 40 lần kích thước đầu vào: cắt nhỏ tài liệu rất lớn.
+- **Binding Go cần dựng tay** (`bindings/go/build.sh`); `go get` một mình không
+  đủ vì cgo phải link một thư viện native.
+- **Binding Java chưa lên Maven Central.** CI dựng sẵn jar đủ nền tảng và đính
+  vào GitHub Release; muốn dùng thì tải từ đó.
+- `decode_percent_encoding` mới có ở Rust và CLI, chưa lộ qua C ABI, nên các
+  binding chưa có. Thêm trường vào struct options là thay đổi **phá vỡ ABI**, để
+  dành cho một bản sau.
+
+[Chưa phát hành]: https://github.com/hwanngo/vietpii/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/hwanngo/vietpii/releases/tag/v0.1.0

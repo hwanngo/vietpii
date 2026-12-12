@@ -1,0 +1,113 @@
+# Đầu số điện thoại Việt Nam. kind=mobile (3 số, thuê bao 10 số) hoặc landline (mã vùng).
+# Nguồn mobile: tổng hợp sau đợt chuyển 11 số -> 10 số (2018); 095 đã được cấp cho Viettel.
+#
+# CỘT NHÀ MẠNG LÀ "KHỐI ĐẦU SỐ ĐƯỢC CẤP CHO AI", KHÔNG PHẢI "AI ĐANG PHỤC VỤ".
+# Từ 16/11/2018 Việt Nam cho chuyển mạng giữ số (TT 35/2017/TT-BTTTT), nên một
+# số 09xx có thể đang ở bất kỳ mạng nào. Dùng cột này để nhận dạng đầu số hợp lệ
+# thì đúng; dùng để kết luận nhà mạng của một thuê bao cụ thể thì sai.
+#   Tham chiếu: https://www.thegioididong.com/hoi-dap/so-dien-thoai-viet-nam-1604894
+# Nguồn landline: Quyết định 2036/QĐ-BTTTT (quy hoạch mã vùng 2017).
+# verified: PARTIAL - mobile đã đối chiếu 1 nguồn thứ cấp; landline chưa đối chiếu đủ 63/63.
+#   Engine KHÔNG loại số chỉ vì đầu số không có trong bảng: đầu số lạ chỉ bị giảm điểm.
+#   Xem docs/verification.md.
+prefix,kind,carrier
+032,mobile,Viettel
+033,mobile,Viettel
+034,mobile,Viettel
+035,mobile,Viettel
+036,mobile,Viettel
+037,mobile,Viettel
+038,mobile,Viettel
+039,mobile,Viettel
+086,mobile,Viettel
+095,mobile,Viettel
+096,mobile,Viettel
+097,mobile,Viettel
+098,mobile,Viettel
+081,mobile,VinaPhone
+082,mobile,VinaPhone
+083,mobile,VinaPhone
+084,mobile,VinaPhone
+085,mobile,VinaPhone
+088,mobile,VinaPhone
+091,mobile,VinaPhone
+094,mobile,VinaPhone
+070,mobile,MobiFone
+076,mobile,MobiFone
+077,mobile,MobiFone
+078,mobile,MobiFone
+079,mobile,MobiFone
+089,mobile,MobiFone
+090,mobile,MobiFone
+093,mobile,MobiFone
+052,mobile,Vietnamobile
+056,mobile,Vietnamobile
+058,mobile,Vietnamobile
+092,mobile,Vietnamobile
+059,mobile,Gmobile
+099,mobile,Gmobile
+087,mobile,I-Telecom
+055,mobile,Wintel
+024,landline,Hà Nội
+028,landline,Hồ Chí Minh
+0203,landline,Quảng Ninh
+0204,landline,Bắc Giang
+0205,landline,Lạng Sơn
+0206,landline,Cao Bằng
+0207,landline,Tuyên Quang
+0208,landline,Thái Nguyên
+0209,landline,Bắc Kạn
+0210,landline,Phú Thọ
+0211,landline,Vĩnh Phúc
+0212,landline,Sơn La
+0213,landline,Lai Châu
+0214,landline,Lào Cai
+0215,landline,Điện Biên
+0216,landline,Yên Bái
+0218,landline,Hòa Bình
+0219,landline,Hà Giang
+0220,landline,Hải Dương
+0221,landline,Hưng Yên
+0222,landline,Bắc Ninh
+0225,landline,Hải Phòng
+0226,landline,Hà Nam
+0227,landline,Thái Bình
+0228,landline,Nam Định
+0229,landline,Ninh Bình
+0232,landline,Quảng Bình
+0233,landline,Quảng Trị
+0234,landline,Thừa Thiên Huế
+0235,landline,Quảng Nam
+0236,landline,Đà Nẵng
+0237,landline,Thanh Hóa
+0238,landline,Nghệ An
+0239,landline,Hà Tĩnh
+0251,landline,Đồng Nai
+0252,landline,Bình Thuận
+0254,landline,Bà Rịa - Vũng Tàu
+0255,landline,Quảng Ngãi
+0256,landline,Bình Định
+0257,landline,Phú Yên
+0258,landline,Khánh Hòa
+0259,landline,Gia Lai
+0260,landline,Kon Tum
+0261,landline,Đắk Nông
+0262,landline,Đắk Lắk
+0263,landline,Lâm Đồng
+0269,landline,Gia Lai
+0270,landline,Vĩnh Long
+0271,landline,Bình Phước
+0272,landline,Long An
+0273,landline,Tiền Giang
+0274,landline,Bình Dương
+0275,landline,Bến Tre
+0276,landline,Tây Ninh
+0277,landline,Đồng Tháp
+0290,landline,Cà Mau
+0291,landline,Bạc Liêu
+0292,landline,Cần Thơ
+0293,landline,Hậu Giang
+0294,landline,Trà Vinh
+0296,landline,An Giang
+0297,landline,Kiên Giang
+0299,landline,Sóc Trăng

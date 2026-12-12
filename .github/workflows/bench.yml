@@ -1,0 +1,59 @@
+name: bench
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  criterion:
+    name: thông lượng
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      # Máy chạy CI dùng chung nên số tuyệt đối dao động; cái cần theo dõi là
+      # **thay đổi tương đối** so với lần chạy trước trên cùng loại máy.
+      - name: lấy dữ liệu criterion đã lưu
+        uses: actions/cache@v4
+        with:
+          path: target/criterion
+          key: criterion-${{ runner.os }}-${{ github.sha }}
+          restore-keys: criterion-${{ runner.os }}-
+
+      - name: chạy bench
+        run: |
+          cargo bench -p vietpii --bench throughput -- \
+            --warm-up-time 2 --measurement-time 8 \
+            | tee bench-output.txt
+
+      - name: tóm tắt
+        run: |
+          {
+            echo '### Thông lượng'
+            echo
+            echo '```'
+            grep -E '^(analyze|stages|redact|latency)/|time:|thrpt:|change:' bench-output.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Criterion in "Performance has regressed" khi chậm đi quá ngưỡng của nó.
+      # Cảnh báo chứ không chặn: máy CI dùng chung thì dương tính giả là chuyện
+      # thường, và chặn merge vì nhiễu sẽ khiến người ta bỏ qua job này.
+      - name: cảnh báo nếu chậm đi
+        run: |
+          if grep -q "Performance has regressed" bench-output.txt; then
+            echo "::warning::criterion báo chậm đi — xem phần tóm tắt"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-output
+          path: bench-output.txt

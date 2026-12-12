@@ -1,0 +1,34 @@
+[package]
+name = "vietpii-wasm"
+description = "WebAssembly binding for vietpii: detect and redact Vietnamese personal data (PII) in the browser."
+# wasm-pack chép `keywords` vào package.json; workspace không truyền sang được.
+keywords = ["pii", "vietnamese", "privacy", "redaction", "wasm"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Không bật `parallel`: wasm không có thread theo mặc định.
+vietpii = { workspace = true, features = ["serde"] }
+wasm-bindgen = "0.2"
+serde-wasm-bindgen = "0.6"
+# Panic trong wasm mặc định chỉ hiện "RuntimeError: unreachable". Hook này in
+# thông điệp thật ra console, nên gỡ lỗi được. Tốn khoảng 5 KB.
+console_error_panic_hook = "0.1"
+serde.workspace = true
+
+[dev-dependencies]
+wasm-bindgen-test = "0.3"
+js-sys = "0.3"
+
+[package.metadata.wasm-pack.profile.release]
+# `-Oz` cho file nhỏ: đây là thư viện chạy trong trình duyệt, kích thước tải về
+# quan trọng hơn vài phần trăm tốc độ.
+wasm-opt = ["-Oz"]

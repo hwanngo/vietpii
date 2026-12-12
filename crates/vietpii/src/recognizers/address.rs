@@ -1,0 +1,704 @@
+//! Nhận diện địa chỉ ở chế độ chỉ-luật.
+//!
+//! Địa chỉ Việt Nam có cấu trúc rất ổn định: số nhà, tên đường, rồi các cấp đơn
+//! vị hành chính, phân cách bằng dấu phẩy. Bộ này tìm **từ khóa cấu trúc**
+//! ("đường", "phường", "quận", "tỉnh") và **tên đơn vị hành chính**, gom các lần
+//! xuất hiện gần nhau thành một cụm, rồi nới cụm ra hai đầu để phủ hết địa chỉ.
+//!
+//! Danh mục đơn vị hành chính chứa cả tên trước và sau đợt sắp xếp 2025, vì dữ
+//! liệu lịch sử vẫn ghi tên cũ. Thiếu một đơn vị trong danh mục không làm mất
+//! kết quả: từ khóa cấu trúc đủ để bắt được cụm.
+
+use super::Word;
+use super::{Doc, Recognizer};
+use crate::entity::Entity;
+use crate::finding::Finding;
+use aho_corasick::{AhoCorasick, MatchKind};
+use std::ops::Range;
+use std::sync::LazyLock;
+
+const NAME: &str = "address-rules";
+const LEFT_WINDOW: usize = 40;
+const RIGHT_WINDOW: usize = 16;
+/// Khoảng cách tối đa giữa hai tín hiệu để coi là cùng một địa chỉ (byte).
+///
+/// Giữ hẹp có chủ ý: trong địa chỉ thật, các tín hiệu nằm sát nhau
+/// ("đường Lê Lợi, phường Bến Nghé" — cách nhau 9 byte). Nới rộng ra thì một
+/// họ trùng tín hiệu ("Xa Thu Hải" cho tín hiệu "xã") sẽ dính vào địa chỉ ở
+/// cuối dòng và nuốt cả tên người lẫn số CMND nằm giữa.
+const CLUSTER_GAP: usize = 32;
+/// Nới cụm ra mỗi đầu tối đa bao nhiêu byte.
+const MAX_EXTEND: usize = 96;
+
+/// Một từ khóa cấu trúc địa chỉ.
+///
+/// `folded` là dạng đã bỏ dấu, dùng để so khớp (chịu được văn bản gõ không dấu).
+/// `accented` là các cách viết có dấu được chấp nhận, dùng để **xác nhận lại**:
+/// nếu không có bước này thì "Ngô" (họ) khớp "ngõ", "Tô" khớp "tổ", và một cái
+/// tên biến thành một phần địa chỉ.
+struct Cue {
+    folded: &'static str,
+    accented: &'static [&'static str],
+    weight: f32,
+    /// Từ này có chỉ một **cấp** hành chính hay đường phố không.
+    ///
+    /// Chỉ cấp mới được phép "bảo lãnh" cho một tên riêng đứng sau nó
+    /// (`preceded_by_level_cue`): "TP Vinh" là địa danh, "Vinh" một mình là tên
+    /// người. Các từ như `tổ`, `hẻm`, `tòa nhà` thì không bảo lãnh được.
+    is_level: bool,
+}
+
+macro_rules! cue {
+    ($f:literal, [$($a:literal),*], $w:expr) => {
+        Cue { folded: $f, accented: &[$($a),*], weight: $w, is_level: false }
+    };
+    (level $f:literal, [$($a:literal),*], $w:expr) => {
+        Cue { folded: $f, accented: &[$($a),*], weight: $w, is_level: true }
+    };
+}
+
+/// Từ khóa cấu trúc địa chỉ.
+const STRUCTURAL: &[Cue] = &[
+    cue!(level "so nha", ["số nhà"], 0.10),
+    cue!(level "duong", ["đường"], 0.08),
+    cue!(level "pho", ["phố"], 0.06),
+    cue!("quoc lo", ["quốc lộ"], 0.08),
+    cue!(level "ngo", ["ngõ"], 0.06),
+    cue!("ngach", ["ngách"], 0.06),
+    cue!("hem", ["hẻm"], 0.06),
+    cue!("to", ["tổ"], 0.03),
+    cue!(level "khu pho", ["khu phố"], 0.06),
+    cue!(level "thon", ["thôn"], 0.06),
+    cue!(level "lang", ["làng"], 0.06),
+    cue!("xom", ["xóm"], 0.05),
+    cue!(level "ap", ["ấp"], 0.05),
+    cue!("ban", ["bản"], 0.04),
+    cue!("buon", ["buôn"], 0.05),
+    cue!(level "phuong", ["phường"], 0.09),
+    cue!(level "xa", ["xã"], 0.07),
+    cue!(level "quan", ["quận"], 0.09),
+    cue!(level "huyen", ["huyện"], 0.09),
+    cue!(level "thi tran", ["thị trấn"], 0.08),
+    cue!(level "thi xa", ["thị xã"], 0.08),
+    cue!(level "thanh pho", ["thành phố"], 0.08),
+    cue!(level "tp", ["tp"], 0.07),
+    // Viết tắt: dạng gặp nhiều nhất trên đơn hàng và biểu mẫu ("P.12, Q.Bình
+    // Thạnh"). Dấu chấm là phần của pattern, nên chúng không khớp một chữ cái
+    // đứng lẻ — xem luật biên trong `find_signals`. Trọng số thấp hơn dạng đầy
+    // đủ một chút vì một chữ cái mang ít thông tin hơn cả một từ.
+    cue!(level "p.", ["p."], 0.07),
+    cue!(level "q.", ["q."], 0.07),
+    cue!(level "x.", ["x."], 0.05),
+    cue!(level "h.", ["h."], 0.07),
+    cue!(level "tt.", ["tt."], 0.06),
+    cue!(level "kp.", ["kp."], 0.05),
+    cue!(level "d.", ["đ."], 0.06),
+    cue!(level "tinh", ["tỉnh"], 0.08),
+    cue!("chung cu", ["chung cư"], 0.05),
+    cue!(level "khu do thi", ["khu đô thị"], 0.06),
+    cue!("toa nha", ["tòa nhà", "toà nhà"], 0.05),
+    cue!("khu cong nghiep", ["khu công nghiệp"], 0.06),
+    cue!("kcn", ["kcn"], 0.05),
+];
+
+/// Một pattern đã dựng: cách viết có dấu được chấp nhận, trọng số, và có phải
+/// tên đơn vị hành chính hay không.
+struct Def {
+    accented: Vec<String>,
+    weight: f32,
+    is_unit: bool,
+}
+
+struct Signals {
+    ac: AhoCorasick,
+    defs: Vec<Def>,
+}
+
+static SIGNALS: LazyLock<Signals> = LazyLock::new(|| {
+    let mut patterns: Vec<String> = Vec::new();
+    let mut defs: Vec<Def> = Vec::new();
+
+    for c in STRUCTURAL {
+        patterns.push(c.folded.to_string());
+        defs.push(Def {
+            accented: c.accented.iter().map(|a| a.to_string()).collect(),
+            weight: c.weight,
+            is_unit: false,
+        });
+    }
+    for (folded, accented) in crate::data::ADMIN_UNIT_FORMS.iter() {
+        patterns.push(folded.clone());
+        defs.push(Def {
+            accented: accented.clone(),
+            weight: 0.10,
+            is_unit: true,
+        });
+    }
+
+    let ac = AhoCorasick::builder()
+        .match_kind(MatchKind::LeftmostLongest)
+        .build(&patterns)
+        .expect("bảng tín hiệu địa chỉ dựng được");
+    Signals { ac, defs }
+});
+
+#[derive(Debug, Clone, Copy)]
+struct Sig {
+    start: usize,
+    end: usize,
+    weight: f32,
+    is_unit: bool,
+}
+
+fn is_word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80
+}
+
+pub(crate) struct AddressRecognizer;
+
+impl Recognizer for AddressRecognizer {
+    fn name(&self) -> &'static str {
+        NAME
+    }
+
+    fn entities(&self) -> &'static [Entity] {
+        &[Entity::Address]
+    }
+
+    fn recognize(&self, doc: &Doc<'_>, out: &mut Vec<Finding>) {
+        let sigs = find_signals(doc);
+        if sigs.is_empty() {
+            return;
+        }
+        for cluster in cluster(doc, &sigs) {
+            if let Some(f) = build(doc, cluster) {
+                out.push(f);
+            }
+        }
+    }
+}
+
+/// Tìm mọi tín hiệu địa chỉ, vị trí trả về theo văn bản gốc.
+///
+/// So khớp trên bản đã bỏ dấu, rồi xác nhận lại bằng dấu trên văn bản gốc. Tín
+/// hiệu mà dấu cho ra một từ khác bị loại hẳn; tín hiệu từ văn bản gõ không dấu
+/// chỉ được nửa trọng số.
+fn find_signals(doc: &Doc<'_>) -> Vec<Sig> {
+    let hay = doc.norm.text();
+    let bytes = hay.as_bytes();
+    let s = &*SIGNALS;
+    let mut out: Vec<Sig> = Vec::new();
+
+    for m in s.ac.find_iter(hay) {
+        let left_ok = m.start() == 0 || !is_word_byte(bytes[m.start() - 1]);
+        // Một pattern tự kết thúc bằng ký tự không phải chữ — các viết tắt
+        // "p.", "q.", "đ." — đã TỰ cung cấp biên phải: trong "P.12" thì byte
+        // ngay sau là `1`, nên đòi biên ở đó là loại mất chính dạng viết tắt
+        // phổ biến nhất. Dấu chấm là phần của pattern, nên không có chuyện
+        // khớp nhầm một chữ cái đứng lẻ.
+        let self_delimited = !is_word_byte(bytes[m.end() - 1]);
+        let right_ok = self_delimited || m.end() == bytes.len() || !is_word_byte(bytes[m.end()]);
+        if !left_ok || !right_ok {
+            continue;
+        }
+        let span = doc.norm.to_original(m.start()..m.end());
+        let def = &s.defs[m.pattern().as_usize()];
+        let accepted: Vec<&str> = def.accented.iter().map(String::as_str).collect();
+        let conf = crate::normalize::accent_confidence(&doc.text[span.clone()], &accepted);
+        if conf == 0.0 {
+            continue;
+        }
+        // "Xa Thu Hải" cho tín hiệu "xã"; "Vinh" (tên gọi) trùng thành phố Vinh.
+        // Một tín hiệu viết hoa kiểu tên người chỉ được tính khi có từ chỉ cấp
+        // hành chính đứng ngay trước nó ("TP Vinh" là địa danh, "Vinh" là tên).
+        let raw = &doc.text[span.clone()];
+        if looks_like_a_name_token(raw) && !preceded_by_level_cue(doc, span.start) {
+            continue;
+        }
+        out.push(Sig {
+            start: span.start,
+            end: span.end,
+            weight: def.weight * conf,
+            is_unit: def.is_unit,
+        });
+    }
+    out.sort_unstable_by_key(|s| (s.start, s.end));
+    out
+}
+
+/// Gom tín hiệu thành cụm.
+///
+/// Cụm **không bao giờ vắt qua một dòng mới hay một tab**: trong biểu mẫu và
+/// email, mỗi dòng là một trường riêng ("Người nhận: ...", "Địa chỉ: ..."), nên
+/// một cụm vắt dòng sẽ nuốt cả tên người và số điện thoại vào span địa chỉ. Tab
+/// ngăn cột trong dữ liệu dán từ bảng tính và làm đúng việc đó, nhưng nó là
+/// khoảng trắng nên trước đây lọt qua: span ăn luôn chữ đầu của cột sau.
+/// Đoạn văn bản là một token đơn, viết hoa chữ đầu (không phải toàn hoa), và là
+/// một thành tố tên người trong từ điển.
+fn looks_like_a_name_token(raw: &str) -> bool {
+    if raw.contains(' ') {
+        return false;
+    }
+    let mut chars = raw.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    let title_case = first.is_uppercase() && chars.clone().any(char::is_lowercase);
+    // Phải khớp CẢ DẤU mới coi là tên: "Quận" không phải "Quân", "Huế" không
+    // phải "Huệ". Văn bản gõ không dấu cho 0.5 và không bị chặn, vì ở đó không
+    // có cách nào phân biệt và bỏ sót địa chỉ tệ hơn.
+    title_case && crate::data::name_token_confidence(raw) == 1.0
+}
+
+/// Ngay trước `at` có từ chỉ cấp hành chính không.
+/// Các từ chỉ cấp, lấy từ chính `STRUCTURAL`.
+///
+/// Trước đây đây là một danh sách hardcode riêng, song song với `STRUCTURAL`.
+/// Thêm một cue mà quên danh sách này thì nó âm thầm không bảo lãnh được tên
+/// riêng nào — `Q.Vinh` trượt mà không có test nào đỏ. Nay chỉ còn một nguồn.
+static LEVELS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    STRUCTURAL
+        .iter()
+        .filter(|c| c.is_level)
+        .map(|c| c.folded)
+        .collect()
+});
+
+fn preceded_by_level_cue(doc: &Doc<'_>, at: usize) -> bool {
+    let before = doc
+        .folded(at.saturating_sub(20)..at)
+        .trim_end_matches(|c: char| !c.is_alphanumeric());
+    LEVELS.iter().any(|lv| {
+        before.ends_with(lv)
+            && before[..before.len() - lv.len()]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !c.is_alphanumeric())
+    })
+}
+
+fn cluster<'a>(doc: &Doc<'_>, sigs: &'a [Sig]) -> Vec<&'a [Sig]> {
+    let text = doc.text;
+    let mut out = Vec::new();
+    let mut start = 0;
+    for i in 1..=sigs.len() {
+        let split = i == sigs.len()
+            || sigs[i].start.saturating_sub(sigs[i - 1].end) > CLUSTER_GAP
+            || text[sigs[i - 1].end..sigs[i].start].contains(['\n', '\t']);
+        if split {
+            out.push(&sigs[start..i]);
+            start = i;
+        }
+    }
+    out
+}
+
+/// Nới span sang phải, phủ các token còn thuộc địa chỉ.
+fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
+    let limit = (from + MAX_EXTEND).min(doc.text.len());
+    let mut last = from;
+    let mut prev_end = from;
+    // Token đã sắp theo `start`; nhảy thẳng tới chỗ cần, đừng quét lại từ đầu
+    // cho mỗi cụm.
+    let start_at = doc.words.partition_point(|w| w.start < from);
+    for w in &doc.words[start_at..] {
+        if w.start >= limit {
+            break;
+        }
+        let gap = &doc.text[prev_end..w.start];
+        if gap.contains(['\n', '\t'])
+            || gap.contains(';')
+            || gap.chars().filter(|c| *c == ',').count() > 1
+        {
+            break;
+        }
+        if !gap
+            .chars()
+            .all(|c| c.is_whitespace() || matches!(c, ',' | '-' | '/' | '.' | ':'))
+        {
+            break;
+        }
+        // Dấu chấm kết câu (". " rồi chữ hoa) chấm dứt địa chỉ.
+        if gap.contains('.') && gap.contains(' ') && w.capitalized && !w.has_digit {
+            let folded = &w.folded;
+            let known = STRUCTURAL.iter().any(|c| c.folded == *folded)
+                || crate::data::admin_unit_confidence(w.raw) > 0.0;
+            if !known {
+                break;
+            }
+        }
+        let keep = w.capitalized
+            || w.all_caps
+            || w.has_digit
+            || STRUCTURAL.iter().any(|c| c.folded == w.folded)
+            || crate::data::admin_unit_confidence(w.raw) > 0.0;
+        if !keep {
+            break;
+        }
+        last = w.end;
+        prev_end = w.end;
+    }
+    last
+}
+
+/// Từ chỉ số nhà / lô / thửa: không đủ mạnh để làm tín hiệu riêng (chữ "số" ở
+/// đâu cũng có), nhưng khi đã biết đây là địa chỉ thì chúng thuộc về span.
+const LEFT_EXTRAS: &[&str] = &["so", "sn", "lo", "thua", "to", "kiot", "so nha", "canh ho"];
+
+/// Nới span sang trái, phủ số nhà và tên riêng đứng trước.
+fn extend_left(doc: &Doc<'_>, from: usize) -> usize {
+    let limit = from.saturating_sub(MAX_EXTEND);
+    let mut first = from;
+    let mut next_start = from;
+    // Token không chồng lấn nhau nên `end` cũng tăng dần: tìm nhị phân được.
+    let end_at = doc.words.partition_point(|w| w.end <= from);
+    for w in doc.words[..end_at].iter().rev() {
+        if w.end < limit {
+            break;
+        }
+        let gap = &doc.text[w.end..next_start];
+        // Dấu hai chấm là ranh giới nhãn: "Địa chỉ: 12 Lê Lợi" -> không lấy nhãn.
+        if gap.contains('\n') || gap.contains(':') || gap.contains(';') {
+            break;
+        }
+        // Gạch ngang có khoảng trắng hai bên là dấu phân tách trường trong biểu
+        // mẫu một dòng ("Họ tên: X - CMND 123 - thường trú Y"), không phải phần
+        // của địa chỉ. Gạch trong "38/12-A" thì không có khoảng trắng.
+        if gap.contains(" - ") || gap.trim() == "-" && gap.len() > 1 {
+            break;
+        }
+        if !gap
+            .chars()
+            .all(|c| c.is_whitespace() || matches!(c, ',' | '-' | '/' | '.'))
+        {
+            break;
+        }
+        // Số nhà có 1-4 chữ số. Một dãy dài hơn là số giấy tờ hoặc mã đơn, và
+        // nó thuộc về recognizer khác.
+        if w.has_digit && w.folded.chars().count() > 5 {
+            break;
+        }
+        let keep = w.has_digit
+            || w.capitalized
+            || w.all_caps
+            || STRUCTURAL.iter().any(|c| c.folded == w.folded)
+            || LEFT_EXTRAS.contains(&w.folded);
+        if !keep {
+            break;
+        }
+        first = w.start;
+        next_start = w.start;
+    }
+    first
+}
+
+/// Các token nằm trọn trong `span`.
+///
+/// Token không chồng nhau và đã sắp theo vị trí, nên cả hai đầu tìm được bằng
+/// `partition_point`: O(log n) thay vì O(n).
+///
+/// Dùng helper này thay vì `doc.words.iter().filter(...)` là chuyện bắt buộc,
+/// không phải tối ưu cho đẹp. Ba hàm dưới đây mỗi hàm chạy **một lần cho mỗi
+/// cụm**; quét cả `doc.words` trong đó làm chi phí thành **bậc hai theo độ dài
+/// tài liệu**. Bộ đo chất lượng không thấy vì nó đưa vào nhiều mẫu nhỏ — lỗi chỉ
+/// hiện khi một tài liệu lớn đi qua `analyze` một lần, và nó đã hiện: 2 MB tụt
+/// xuống 0,35 MB/s. Xem `docs/performance.md` và test `scaling.rs`.
+fn words_in<'a>(doc: &Doc<'a>, span: &Range<usize>) -> &'a [Word<'a>] {
+    let from = doc.words.partition_point(|w| w.start < span.start);
+    let rest = &doc.words[from..];
+    let n = rest.partition_point(|w| w.end <= span.end);
+    &rest[..n]
+}
+
+/// Trong `span` có một **giá trị** nào không, hay chỉ toàn từ chỉ cấp?
+///
+/// "số nhà" nghĩa đúng là hai chữ "số nhà" — không có số nào; "buôn" một mình
+/// cũng không là địa chỉ. Một từ chỉ cấp chỉ thành địa chỉ khi nó GÁN NHÃN cho
+/// cái gì đó: một con số, hoặc một tên riêng viết hoa.
+///
+/// Trả về **số** token giá trị, vì ngưỡng khác nhau theo số tín hiệu:
+///
+/// - Từ hai tín hiệu trở lên (hai cấp): một giá trị là đủ.
+/// - Một tín hiệu duy nhất: phải có **hai**. "quận 7" chỉ gồm một cấp và con số
+///   của chính cấp đó, quá thô để định danh ai — nhãn vàng không đánh dấu nó.
+///   Còn "25 Nguyễn Huệ, Quận 1" có số nhà và tên đường nằm ngoài cấp, nên vẫn
+///   là địa chỉ thật dù chỉ có một từ chỉ cấp.
+fn value_count(doc: &Doc<'_>, span: Range<usize>, cluster: &[Sig]) -> usize {
+    words_in(doc, &span)
+        .iter()
+        // Bỏ chính các token là tín hiệu: chúng là nhãn, không phải giá trị.
+        .filter(|w| !cluster.iter().any(|s| w.start < s.end && s.start < w.end))
+        .filter(|w| w.has_digit || w.capitalized || w.all_caps)
+        .count()
+}
+
+/// Dãy có bị nối bằng liên từ "và" không.
+///
+/// Địa chỉ thật dùng dấu phẩy để ngăn các cấp; "và" nối hai nơi KHÁC nhau, nên
+/// đoạn đó là văn xuôi kể tên nhiều nơi: "Buôn Kô Tam và buôn Ako Dhông". Trong
+/// toàn bộ nhãn vàng viết tay không có nhãn ADDRESS nào chứa " và ".
+fn joined_by_a_conjunction(doc: &Doc<'_>, span: Range<usize>) -> bool {
+    words_in(doc, &span).iter().any(|w| w.folded == "va")
+}
+
+/// Cắt phần đuôi là một từ khóa cấp không gán nhãn cho gì.
+fn trim_trailing_bare_cue(doc: &Doc<'_>, span: Range<usize>, cluster: &[Sig]) -> usize {
+    let Some(last) = cluster
+        .iter()
+        .rfind(|s| !s.is_unit && s.start >= span.start && s.end <= span.end)
+    else {
+        return span.end;
+    };
+    let labels_something = !words_in(doc, &(last.end..span.end)).is_empty();
+    if labels_something {
+        return span.end;
+    }
+    span.start
+        + doc.text[span.start..last.start]
+            .trim_end_matches(|c: char| c.is_whitespace() || matches!(c, ',' | '.' | ';' | '-'))
+            .len()
+}
+
+fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
+    let hits = cluster.len();
+    let units = cluster.iter().filter(|s| s.is_unit).count();
+    let weight: f32 = cluster.iter().map(|s| s.weight).sum::<f32>().min(0.30);
+
+    let raw_start = cluster[0].start;
+    let raw_end = cluster[hits - 1].end;
+    let (ctx_boost, which) = doc.ctx.boost(
+        Entity::Address,
+        raw_start..raw_end,
+        LEFT_WINDOW,
+        RIGHT_WINDOW,
+    );
+
+    // Một tín hiệu đơn lẻ chỉ đủ khi có nhãn "địa chỉ"/"thường trú" đi kèm.
+    // Cụm toàn tín hiệu yếu (chỉ "tổ", "bản") cũng không đủ.
+    if (hits < 2 || weight < 0.10) && ctx_boost == 0.0 {
+        return None;
+    }
+
+    let start = extend_left(doc, raw_start);
+    let end = extend_right(doc, raw_end);
+    if end <= start {
+        return None;
+    }
+
+    // Từ khóa cấp phải gán nhãn cho một giá trị, và một cấp đơn lẻ thì chưa đủ
+    // để định danh ai — xem `value_count`.
+    let values = value_count(doc, start..end, cluster);
+    let needed = if hits >= 2 { 1 } else { 2 };
+    if values < needed && !(units > 0 && hits >= 2) {
+        return None;
+    }
+    // Một dãy nối bằng "và" là văn xuôi kể tên nhiều nơi, không phải địa chỉ.
+    if joined_by_a_conjunction(doc, start..end) {
+        return None;
+    }
+    // Từ khóa ở CUỐI span không gán nhãn cho gì cả thì không thuộc span: trong
+    // "...Bắc Kạn, số nhà" thì "số nhà" là nhãn của trường SAU, bị cụm hút vào
+    // vì chỉ cách hai byte.
+    let end = trim_trailing_bare_cue(doc, start..end, cluster);
+    if end <= start {
+        return None;
+    }
+
+    let raw = &doc.text[start..end];
+
+    let mut f = Finding::new(
+        Entity::Address,
+        start..end,
+        0.30 + weight + ctx_boost,
+        raw,
+        NAME,
+    )
+    .note(format!(
+        "{hits} tín hiệu cấu trúc địa chỉ, {units} tên đơn vị hành chính"
+    ));
+    if units > 0 {
+        f = f
+            .add_score(0.08)
+            .note("khớp danh mục đơn vị hành chính (gồm cả tên trước và sau sắp xếp 2025)");
+    }
+    if let Some(k) = which {
+        f = f.note(format!("từ khóa ngữ cảnh `{k}`"));
+    }
+    Some(f)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Engine;
+    use crate::entity::Entity;
+
+    fn addresses(text: &str) -> Vec<String> {
+        Engine::rules_only()
+            .analyze(text)
+            .into_iter()
+            .filter(|f| f.entity == Entity::Address)
+            .map(|f| f.text)
+            .collect()
+    }
+
+    #[test]
+    fn abbreviated_levels_are_cues() {
+        // "P.12, Q.Bình Thạnh" là cách viết địa chỉ thường gặp nhất trên đơn
+        // hàng. Trước đây chỉ `TP` có trong danh mục, nên bỏ "TP.HCM" đi là cả
+        // địa chỉ không còn tín hiệu nào và trượt sạch.
+        for t in [
+            "25/7 Tân Thịnh, P.12, Q.Bình Thạnh",
+            "25/7 Tân Thịnh, P. 12, Q. Bình Thạnh",
+            "144B Ngõ 32 Đường Số 7, P. Hòa Thạnh, Q. Tân Phú",
+        ] {
+            let got = addresses(t);
+            assert_eq!(got.len(), 1, "{t:?} -> {got:?}");
+            assert!(
+                got[0].contains("25/7") || got[0].contains("144B"),
+                "{got:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_abbreviated_level_also_licenses_a_unit_name() {
+        // `Q.Vinh`: "Vinh" vừa là tên gọi vừa là thành phố, nên nó chỉ được tính
+        // khi có từ chỉ cấp đứng trước. Viết tắt cũng phải là từ chỉ cấp — nếu
+        // danh sách cấp tách rời danh mục cue thì ca này âm thầm trượt.
+        let got = addresses("Địa chỉ: số 5 đường Lê Lợi, Q.Vinh");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].ends_with("Q.Vinh"), "{got:?}");
+    }
+
+    #[test]
+    fn prose_right_after_an_address_still_gets_pulled_in() {
+        // GIỚI HẠN ĐÃ BIẾT, ghi lại chứ không phải mong muốn.
+        //
+        // Chữ `xã` cuối câu "Lào Cai đã lên xã" là văn xuôi, nhưng nó chỉ cách
+        // tín hiệu `Lào Cai` 12 byte nên nằm trong cùng khoảng gộp cụm và span
+        // ăn cả đuôi. Tôi đã thử chặn bằng cách đòi token giữa hai cấp phải
+        // thuộc địa chỉ, và CẢ HAI cách đều thất bại:
+        //
+        //   · đòi viết hoa  -> chẻ nát địa chỉ gõ không dấu viết thường,
+        //                      F1 dữ liệu sinh 0,930 -> 0,762;
+        //   · đòi có trong từ điển tên / là âm tiết Việt
+        //                   -> `đã` và `lên` đều hợp lệ, luật không bao giờ bắn
+        //                      (số đo giống hệt khi bỏ luật đi).
+        //
+        // Chữa đúng cách cần một danh sách hư từ, tức một file từ vựng mới chỉ
+        // để phục vụ một ca. Chưa đáng, nên để nguyên và ghi ở đây.
+        //
+        // `trim_trailing_bare_cue` cắt được chữ `xã` cuối cùng (nó không gán
+        // nhãn cho gì), nên chỉ còn "đã lên" sót lại.
+        let got = addresses("Quê ở bản Sa Pả, xã Tả Phìn, thị xã Sa Pa, Lào Cai đã lên xã");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].starts_with("bản Sa Pả"), "{got:?}");
+        assert!(got[0].ends_with("Lào Cai đã lên"), "{got:?}");
+    }
+
+    #[test]
+    fn an_unaccented_lowercase_address_stays_whole() {
+        // Chốt lại một lần tôi làm sai: bản đầu của luật trên đòi token giữa hai
+        // cấp phải VIẾT HOA, nên "154/24 duong ha tranh, phuong 10" bị chẻ làm
+        // hai và F1 trên dữ liệu sinh tụt 0,930 -> 0,762. Văn bản gõ không dấu
+        // viết thường là loại văn bản công cụ này tồn tại để xử lý.
+        let got = addresses("dia chi 154/24 duong ha tranh, phuong 10, quan dong da, tp ninh binh");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].starts_with("154/24"), "{got:?}");
+        assert!(got[0].ends_with("ninh binh"), "{got:?}");
+    }
+
+    #[test]
+    fn a_trailing_cue_from_the_next_field_is_trimmed() {
+        let got = addresses("Thường trú tổ 7, phường Đức Xuân, Bắc Kạn, số nhà thì chưa có");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].ends_with("Bắc Kạn"), "{got:?}");
+    }
+
+    #[test]
+    fn a_development_name_is_not_an_address() {
+        // Tôi đã từng thêm cue `khu dân cư` mà không có ca nào đòi, và nó làm
+        // "Khu dân cư Hòa Bình 2" thành địa chỉ — vì `Hòa Bình` là tên tỉnh nên
+        // đủ hai tín hiệu. "Khu dân cư" có mặt trong tên dự án nhiều hơn trong
+        // địa chỉ, nên nó không phải từ khóa địa chỉ.
+        assert!(
+            addresses("Dự án Khu dân cư Hòa Bình 2 vừa được phê duyệt quy hoạch 1/500.").is_empty(),
+            "{:?}",
+            addresses("Dự án Khu dân cư Hòa Bình 2 vừa được phê duyệt quy hoạch 1/500.")
+        );
+    }
+
+    #[test]
+    fn a_cue_without_a_value_is_not_an_address() {
+        // "số nhà" nghĩa đúng là "số nhà" — không có số nào. "buôn" một mình
+        // cũng vậy. Một từ chỉ cấp phải GÁN NHÃN cho cái gì đó mới thành địa chỉ.
+        assert!(
+            addresses("phần địa chỉ giao hàng bị ghi thiếu số nhà.").is_empty(),
+            "{:?}",
+            addresses("phần địa chỉ giao hàng bị ghi thiếu số nhà.")
+        );
+        assert!(addresses("Chị nhận hàng giúp cả buôn, số của chị là 0356 998 112").is_empty());
+        assert!(addresses("Đăk Mil và Đăk Song là ba huyện của cùng một tỉnh").is_empty());
+        assert!(addresses("Em ở xa nên chỉ xuống trung tâm xã được vào cuối tuần").is_empty());
+    }
+
+    #[test]
+    fn a_prose_list_of_places_is_not_an_address() {
+        // Địa chỉ thật dùng dấu phẩy, không dùng "và": trong toàn bộ nhãn vàng
+        // viết tay không có nhãn ADDRESS nào chứa " và ". Một dãy nối bằng "và"
+        // là văn xuôi kể tên nhiều nơi.
+        assert!(addresses("Huyện Krông Pắk và huyện Krông Búk cách nhau bốn mươi phút").is_empty());
+        assert!(addresses("Buôn Kô Tam và buôn Ako Dhông là hai điểm du lịch").is_empty());
+    }
+
+    #[test]
+    fn finds_full_address() {
+        let got = addresses("Địa chỉ: số 12 đường Lê Lợi, phường Bến Nghé, Quận 1, TP Hồ Chí Minh");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].starts_with("số 12"), "{got:?}");
+        assert!(got[0].ends_with("Hồ Chí Minh"), "{got:?}");
+    }
+
+    #[test]
+    fn label_is_not_part_of_the_span() {
+        let got = addresses("Địa chỉ: 25 Nguyễn Huệ, Quận 1");
+        assert!(!got[0].contains("Địa chỉ"), "{got:?}");
+    }
+
+    #[test]
+    fn single_weak_signal_is_ignored() {
+        assert!(addresses("Tôi đi bộ trên phố").is_empty());
+    }
+
+    #[test]
+    fn name_shaped_place_words_need_a_level_cue() {
+        // "Xa" (họ) và "Vinh" (tên gọi) không được tự làm tín hiệu địa chỉ.
+        assert!(
+            addresses("Người gửi: Xa Trong Vinh, 0709177486").is_empty(),
+            "{:?}",
+            addresses("Người gửi: Xa Trong Vinh, 0709177486")
+        );
+        // Có từ chỉ cấp hành chính thì tính.
+        let got = addresses("Địa chỉ: 12 Lê Lợi, TP Vinh, Nghệ An");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].contains("Vinh"), "{got:?}");
+    }
+
+    #[test]
+    fn does_not_swallow_neighbouring_fields() {
+        // "Xa" (họ) cho một tín hiệu "xã" ở đầu dòng; địa chỉ thật ở cuối dòng.
+        let got = addresses(
+            "Họ và tên: Xa Thu Hải - CMND 749058642 - thường trú 38/12 duong diep hieu, xa nham duy, quan my tho, ha nam.",
+        );
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].starts_with("38/12"), "{got:?}");
+        assert!(!got[0].contains("CMND"), "{got:?}");
+    }
+
+    #[test]
+    fn does_not_run_past_sentence_end() {
+        let got = addresses("Nhà ở xã Tân Hội, huyện Đan Phượng. Hôm Qua Trời Mưa.");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(!got[0].contains("Hôm Qua"), "{got:?}");
+    }
+}

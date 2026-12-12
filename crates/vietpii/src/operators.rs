@@ -1,0 +1,322 @@
+//! Các cách che PII và cách khôi phục lại.
+//!
+//! Với LLM, cách hữu ích nhất là **bí danh nhất quán**: cùng một giá trị luôn
+//! thành cùng một nhãn trong một lần che, nên model vẫn phân biệt được
+//! `<PERSON_1>` với `<PERSON_2>`, và câu trả lời của model được khôi phục về
+//! giá trị thật ở phía người dùng.
+//!
+//! ```
+//! use vietpii::{Engine, Operator};
+//!
+//! let engine = Engine::rules_only();
+//! let out = engine.redact(
+//!     "Anh Nguyễn Văn An, SĐT 0912345678, gọi lại cho Nguyễn Văn An nhé",
+//!     &Operator::Pseudonymize { key: None },
+//! );
+//! // Cùng một người -> cùng một bí danh
+//! assert_eq!(out.text.matches("<PERSON_1>").count(), 2);
+//! // Khôi phục câu trả lời của model
+//! let answer = out.restore_in("Đã gọi <PERSON_1> ở số <PHONE_1>.");
+//! assert!(answer.contains("Nguyễn Văn An"));
+//! ```
+
+use crate::entity::Entity;
+use crate::finding::Finding;
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+use std::collections::HashMap;
+
+/// Cách thay thế một giá trị PII.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Operator {
+    /// Thay bằng nhãn loại: `<PHONE>`.
+    Label,
+    /// Xóa hẳn.
+    Remove,
+    /// Che một phần, giữ lại `keep_last` ký tự cuối: `*******1234`.
+    Mask {
+        /// Số ký tự cuối giữ lại.
+        keep_last: usize,
+        /// Ký tự dùng để che.
+        ch: char,
+    },
+    /// Băm có khóa, nhãn dạng `<PHONE:3f9a1c>`.
+    ///
+    /// Cùng một giá trị cho cùng một mã băm ở **mọi văn bản** dùng cùng khóa, nên
+    /// dùng được để đối chiếu giữa các bản ghi đã ẩn danh. Không khôi phục được.
+    Hash {
+        /// Khóa HMAC. Giữ bí mật: ai có khóa có thể thử lại toàn bộ không gian giá trị.
+        key: Vec<u8>,
+        /// Số ký tự hex giữ lại (1..=64).
+        len: usize,
+    },
+    /// Bí danh nhất quán: `<PERSON_1>`, `<PERSON_2>`.
+    ///
+    /// Không có khóa: số thứ tự theo lần xuất hiện đầu tiên, nhất quán trong một
+    /// lần che. Có khóa: hậu tố là mã băm ngắn, nên bí danh nhất quán **giữa các
+    /// văn bản** (`<PERSON_a3f19c2b>`). Cả hai đều khôi phục được qua bảng ánh xạ.
+    Pseudonymize {
+        /// Khóa HMAC, nếu muốn bí danh ổn định giữa các văn bản.
+        key: Option<Vec<u8>>,
+    },
+}
+
+impl Default for Operator {
+    fn default() -> Self {
+        Self::Pseudonymize { key: None }
+    }
+}
+
+impl Operator {
+    /// Giá trị gốc có khôi phục lại được từ nhãn hay không.
+    pub fn is_reversible(&self) -> bool {
+        matches!(self, Self::Label | Self::Pseudonymize { .. })
+    }
+}
+
+/// Một giá trị đã bị thay thế.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Mapping {
+    /// Chuỗi đã chèn vào văn bản.
+    pub placeholder: String,
+    /// Loại thực thể.
+    pub entity: Entity,
+    /// Giá trị gốc.
+    pub original: String,
+    /// Vị trí trong văn bản **gốc**.
+    pub start: usize,
+    /// Vị trí kết thúc trong văn bản gốc.
+    pub end: usize,
+    /// Có khôi phục được từ nhãn này không (`Mask`, `Hash`, `Remove` thì không).
+    pub restorable: bool,
+}
+
+/// Kết quả của [`crate::Engine::redact`].
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Redaction {
+    /// Văn bản đã che.
+    pub text: String,
+    /// Bảng ánh xạ, theo thứ tự xuất hiện trong văn bản gốc.
+    pub mapping: Vec<Mapping>,
+}
+
+impl Redaction {
+    /// Khôi phục mọi nhãn trong `text` về giá trị gốc.
+    ///
+    /// Dùng cho câu trả lời của LLM: model trả về văn bản còn chứa `<PERSON_1>`,
+    /// hàm này đưa giá trị thật trở lại. Nhãn không khôi phục được (`Mask`,
+    /// `Hash`) giữ nguyên.
+    /// # Một giá trị viết nhiều cách thì chỉ còn một cách
+    ///
+    /// Bí danh được cấp theo **giá trị**, không theo cách viết: `0912345678` và
+    /// `+84 912 345 678` là cùng một số nên dùng cùng một nhãn — đó chính là mục
+    /// đích của [`Operator::Pseudonymize`]. Hệ quả là khi khôi phục, mọi chỗ
+    /// mang nhãn đó nhận lại **một** cách viết (cách gặp đầu tiên), nên văn bản
+    /// khôi phục đúng về giá trị nhưng có thể khác bản gốc từng byte:
+    ///
+    /// ```
+    /// # use vietpii::{Engine, Operator};
+    /// let engine = Engine::rules_only();
+    /// let r = engine.redact("Gọi 0912345678 hoặc +84912345678", &Operator::default());
+    /// assert_eq!(r.text, "Gọi <PHONE_1> hoặc <PHONE_1>");
+    /// assert_eq!(r.restore(), "Gọi 0912345678 hoặc 0912345678");
+    /// ```
+    ///
+    /// Nếu cần đúng từng byte thì đừng gộp bí danh: dùng [`Operator::Label`] khi
+    /// mỗi loại chỉ xuất hiện một lần, hoặc giữ văn bản gốc bên cạnh.
+    pub fn restore_in(&self, text: &str) -> String {
+        // Thay nhãn dài trước, để `<PERSON_1>` không ăn mất `<PERSON_11>`.
+        let mut pairs: Vec<(&str, &str)> = self
+            .mapping
+            .iter()
+            .filter(|m| m.restorable)
+            .map(|m| (m.placeholder.as_str(), m.original.as_str()))
+            .collect();
+        pairs.sort_unstable_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.0.cmp(b.0)));
+        pairs.dedup_by(|a, b| a.0 == b.0);
+
+        let mut out = text.to_string();
+        for (ph, orig) in pairs {
+            if out.contains(ph) {
+                out = out.replace(ph, orig);
+            }
+        }
+        out
+    }
+
+    /// Khôi phục chính văn bản đã che.
+    ///
+    /// Trả về đúng văn bản gốc khi mọi operator đều khôi phục được.
+    pub fn restore(&self) -> String {
+        self.restore_in(&self.text)
+    }
+
+    /// Mọi giá trị đều khôi phục được.
+    ///
+    /// Khôi phục được nghĩa là lấy lại đúng **giá trị**; xem [`Self::restore_in`]
+    /// về trường hợp một giá trị viết nhiều cách.
+    pub fn is_fully_reversible(&self) -> bool {
+        self.mapping.iter().all(|m| m.restorable)
+    }
+
+    /// Khôi phục sẽ ra đúng văn bản gốc từng byte.
+    ///
+    /// Đúng khi mọi nhãn chỉ ứng với một cách viết duy nhất. Xem
+    /// [`Self::restore_in`].
+    pub fn is_byte_exact(&self) -> bool {
+        let mut seen: HashMap<&str, &str> = HashMap::new();
+        self.mapping
+            .iter()
+            .filter(|m| m.restorable)
+            .all(|m| *seen.entry(m.placeholder.as_str()).or_insert(&m.original) == m.original)
+    }
+}
+
+/// Sinh nhãn thay thế, giữ trạng thái bí danh trong một lần che.
+pub(crate) struct Replacer<'a> {
+    default_op: &'a Operator,
+    per_entity: &'a HashMap<Entity, Operator>,
+    /// (entity, identity_key) -> nhãn đã cấp.
+    aliases: HashMap<(Entity, String), String>,
+    /// Số bí danh đã cấp cho từng entity.
+    counters: HashMap<Entity, usize>,
+}
+
+impl<'a> Replacer<'a> {
+    pub fn new(default_op: &'a Operator, per_entity: &'a HashMap<Entity, Operator>) -> Self {
+        Self {
+            default_op,
+            per_entity,
+            aliases: HashMap::new(),
+            counters: HashMap::new(),
+        }
+    }
+
+    fn op_for(&self, entity: Entity) -> &Operator {
+        self.per_entity.get(&entity).unwrap_or(self.default_op)
+    }
+
+    pub fn replace(&mut self, f: &Finding) -> (String, bool) {
+        let op = self.op_for(f.entity).clone();
+        match op {
+            Operator::Label => (format!("<{}>", f.entity.label()), true),
+            Operator::Remove => (String::new(), false),
+            Operator::Mask { keep_last, ch } => (mask(&f.text, keep_last, ch), false),
+            Operator::Hash { key, len } => {
+                let tag = hmac_hex(&key, f.entity, &f.identity_key(), len.clamp(1, 64));
+                (format!("<{}:{}>", f.entity.label(), tag), false)
+            }
+            Operator::Pseudonymize { key } => {
+                let id = (f.entity, f.identity_key());
+                if let Some(existing) = self.aliases.get(&id) {
+                    return (existing.clone(), true);
+                }
+                let placeholder = match &key {
+                    Some(k) => {
+                        format!("<{}_{}>", f.entity.label(), hmac_hex(k, f.entity, &id.1, 8))
+                    }
+                    None => {
+                        let n = self.counters.entry(f.entity).or_insert(0);
+                        *n += 1;
+                        format!("<{}_{}>", f.entity.label(), n)
+                    }
+                };
+                self.aliases.insert(id, placeholder.clone());
+                (placeholder, true)
+            }
+        }
+    }
+}
+
+fn mask(text: &str, keep_last: usize, ch: char) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let keep = keep_last.min(chars.len());
+    let hidden = chars.len() - keep;
+    let mut out: String = std::iter::repeat_n(ch, hidden).collect();
+    out.extend(&chars[hidden..]);
+    out
+}
+
+fn hmac_hex(key: &[u8], entity: Entity, value: &str, len: usize) -> String {
+    let mut mac =
+        <Hmac<Sha256> as Mac>::new_from_slice(key).expect("HMAC-SHA256 nhận khóa mọi độ dài");
+    mac.update(entity.label().as_bytes());
+    mac.update(&[0]);
+    mac.update(value.as_bytes());
+    let bytes = mac.finalize().into_bytes();
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    hex[..len.min(hex.len())].to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mask_keeps_tail() {
+        assert_eq!(mask("9704123456789012", 4, '*'), "************9012");
+        assert_eq!(mask("abc", 10, '*'), "abc");
+        assert_eq!(mask("Nguyễn", 2, '#'), "####ễn");
+    }
+
+    #[test]
+    fn hmac_is_stable_and_entity_scoped() {
+        let a = hmac_hex(b"k", Entity::Phone, "+84912345678", 8);
+        let b = hmac_hex(b"k", Entity::Phone, "+84912345678", 8);
+        let c = hmac_hex(b"k", Entity::BankAccount, "+84912345678", 8);
+        let d = hmac_hex(b"other", Entity::Phone, "+84912345678", 8);
+        assert_eq!(a, b);
+        assert_ne!(a, c, "cùng giá trị khác loại phải khác mã");
+        assert_ne!(a, d, "khóa khác phải cho mã khác");
+        assert_eq!(a.len(), 8);
+    }
+
+    #[test]
+    fn restore_handles_double_digit_aliases() {
+        let r = Redaction {
+            text: "<PERSON_1> và <PERSON_11>".into(),
+            mapping: vec![
+                Mapping {
+                    placeholder: "<PERSON_1>".into(),
+                    entity: Entity::Person,
+                    original: "A".into(),
+                    start: 0,
+                    end: 1,
+                    restorable: true,
+                },
+                Mapping {
+                    placeholder: "<PERSON_11>".into(),
+                    entity: Entity::Person,
+                    original: "B".into(),
+                    start: 2,
+                    end: 3,
+                    restorable: true,
+                },
+            ],
+        };
+        assert_eq!(r.restore(), "A và B");
+    }
+
+    #[test]
+    fn reversibility_flags() {
+        assert!(Operator::Label.is_reversible());
+        assert!(Operator::Pseudonymize { key: None }.is_reversible());
+        assert!(
+            !Operator::Mask {
+                keep_last: 4,
+                ch: '*'
+            }
+            .is_reversible()
+        );
+        assert!(
+            !Operator::Hash {
+                key: vec![1],
+                len: 8
+            }
+            .is_reversible()
+        );
+        assert!(!Operator::Remove.is_reversible());
+    }
+}

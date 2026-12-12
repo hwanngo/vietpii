@@ -1,0 +1,297 @@
+name: release
+
+# Chạy khi đẩy tag `v*`. Mỗi registry một job, nhưng **không công bố gì** cho tới
+# khi mọi thứ đã dựng xong: một bản phát hành nửa vời (có trên crates.io, thiếu
+# trên PyPI) không rút lại được.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write   # trusted publishing của PyPI
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: kiểm tra trước khi phát hành
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: tag phải khớp version trong Cargo.toml
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          ver=$(cargo metadata --no-deps --format-version 1 \
+                | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')
+          echo "tag=$tag cargo=$ver"
+          [ "$tag" = "$ver" ] || { echo "::error::tag $tag khác version $ver"; exit 1; }
+      - run: cargo test --workspace --features vietpii/serde,vietpii/parallel
+      - name: chất lượng không được tụt
+        run: |
+          cargo run --release -p vietpii-eval -- \
+            -n 20000 --seed 42 --baseline eval/baseline.json --max-recall-drop 0.01
+
+  wheels:
+    name: wheel ${{ matrix.platform.target }}
+    needs: check
+    runs-on: ${{ matrix.platform.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - { os: ubuntu-latest,  target: x86_64 }
+          - { os: ubuntu-latest,  target: aarch64 }
+          - { os: macos-latest,   target: aarch64 }
+          - { os: macos-13,       target: x86_64 }
+          - { os: windows-latest, target: x64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.platform.target }}
+          # abi3-py39: một wheel dùng được cho mọi Python >= 3.9.
+          args: --release --out dist --manifest-path crates/vietpii-py/Cargo.toml
+          sccache: "true"
+          manylinux: auto
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.platform.os }}-${{ matrix.platform.target }}
+          path: dist
+
+  sdist:
+    name: sdist
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist --manifest-path crates/vietpii-py/Cargo.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-sdist
+          path: dist
+
+  npm-package:
+    name: gói npm
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: jetli/wasm-pack-action@v0.4.0
+      - run: wasm-pack build --release --target web --out-name vietpii crates/vietpii-wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-pkg
+          path: crates/vietpii-wasm/pkg
+
+  publish-crates:
+    name: crates.io
+    needs: [check, wheels, sdist, npm-package]
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # Ba crate có `publish = true`: vietpii, vietpii-cli, vietpii-llm. Chúng
+      # phụ thuộc nhau nên phải lên theo thứ tự; `--workspace` để Cargo tự xếp
+      # và tự đợi index, thay vì ghi tay thứ tự rồi quên crate mới như đã xảy ra.
+      #
+      # Đây là chỗ DUY NHẤT còn dùng token, và chỉ vì crates.io bắt buộc:
+      # "initial publish requires an API token" — trusted publishing chỉ bật được
+      # cho crate ĐÃ có trên chợ. Sau khi 0.1.0 lên, khai Trusted Publishing cho
+      # TỪNG crate trong ba crate trên (owner hwanngo · repo vietpii · workflow
+      # release.yml · environment release), rồi thay hai dòng này bằng:
+      #
+      #   - uses: rust-lang/crates-io-auth-action@v1
+      #     id: auth
+      #   - run: cargo publish --workspace
+      #     env:
+      #       CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+      #
+      # và xóa secret CARGO_REGISTRY_TOKEN khỏi kho.
+      - run: cargo publish --workspace --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"
+
+  publish-pypi:
+    name: PyPI
+    needs: [check, wheels, sdist, npm-package]
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheels-*
+          merge-multiple: true
+          path: dist
+      # Trusted publishing: không có token nào phải lưu trong secrets.
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+
+  publish-npm:
+    name: npm
+    needs: [check, wheels, sdist, npm-package]
+    runs-on: ubuntu-latest
+    environment: release
+    # Trusted publishing qua OIDC: không có token nào trong secrets. npm thu hồi
+    # vĩnh viễn mọi classic token ngày 09/12/2025, và nhắm 01/2027 bỏ hẳn phát
+    # hành bằng token, nên đường token là ngõ cụt chứ không phải lựa chọn.
+    permissions:
+      id-token: write   # bắt buộc cho OIDC
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-pkg
+          path: pkg
+      # v6 + Node 24 là đúng cặp tài liệu npm đưa cho OIDC; `package-manager-cache`
+      # cũng là input từ v5 trở đi, để ở v4 thì nó bị bỏ qua lặng lẽ.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"            # OIDC đòi Node >= 22.14.0
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false  # không cache trong build phát hành
+      # npm kèm theo Node không chắc đạt 11.5.1. Nếu thiếu, CLI **không báo lỗi
+      # rõ ràng**: nó không nhận ra môi trường OIDC rồi rơi về xác thực bằng
+      # token, và vì không có token nên chết với ENEEDAUTH. Nâng cho chắc.
+      - run: npm install -g npm@latest && npm --version
+      - run: npm publish --access public
+        working-directory: pkg
+
+  # Java không lên Maven Central (chưa có khoá ký và tài khoản Sonatype), nên jar
+  # đi kèm GitHub Release. Hai job dưới đây lặp lại `native-libs` và
+  # `java-fat-jar` của `bindings.yml`: artifact KHÔNG đi qua được giữa hai
+  # workflow, nên không chia sẻ lại được.
+  native-libs:
+    name: thư viện native (${{ matrix.platform }})
+    needs: check
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x64,    runner: ubuntu-latest,  target: x86_64-unknown-linux-gnu,  lib: libvietpii_ffi.so }
+          - { platform: linux-arm64,  runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, lib: libvietpii_ffi.so }
+          - { platform: darwin-arm64, runner: macos-latest,   target: aarch64-apple-darwin,      lib: libvietpii_ffi.dylib }
+          - { platform: darwin-x64,   runner: macos-13,       target: x86_64-apple-darwin,       lib: libvietpii_ffi.dylib }
+          - { platform: windows-x64,  runner: windows-latest, target: x86_64-pc-windows-msvc,    lib: vietpii_ffi.dll }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p vietpii-ffi --release --target ${{ matrix.target }}
+      - name: thu thập
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/vietpii/native/${{ matrix.platform }}
+          cp target/${{ matrix.target }}/release/${{ matrix.lib }} \
+             out/vietpii/native/${{ matrix.platform }}/
+          ls -l out/vietpii/native/${{ matrix.platform }}/
+      # Cùng một `cargo build` ở trên đã sinh luôn thư viện tĩnh, vì crate khai
+      # `crate-type = ["cdylib", "staticlib", "rlib"]` — bước này chỉ chép thêm,
+      # không dựng lại, nên gần như không tốn thời gian.
+      #
+      # Nó phải đi artifact RIÊNG: `java-jar` gom theo `pattern: native-*` rồi
+      # nhúng thẳng mọi thứ tải về vào jar. Bỏ `.a` (28 MB mỗi nền tảng) vào đó
+      # là jar phình từ ~10 MB lên ~150 MB, trong khi Java dùng Panama và không
+      # cần bản tĩnh.
+      #
+      # Windows đứng ngoài: trên msvc thư viện tĩnh tên `vietpii_ffi.lib` và là
+      # định dạng của MSVC, mà cgo trên Windows link bằng MinGW — không dùng
+      # được. Muốn có thì phải dựng thêm target `x86_64-pc-windows-gnu`. Job
+      # `go` trong `bindings.yml` cũng chỉ chạy ubuntu + macos, nên bản Windows
+      # cho Go chưa từng được kiểm.
+      - name: thu thập thư viện tĩnh (cgo cần bản này)
+        if: matrix.platform != 'windows-x64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out-static/${{ matrix.platform }}
+          cp target/${{ matrix.target }}/release/libvietpii_ffi.a \
+             out-static/${{ matrix.platform }}/
+          ls -l out-static/${{ matrix.platform }}/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.platform }}
+          path: out/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform != 'windows-x64'
+        with:
+          name: go-staticlib-${{ matrix.platform }}
+          path: out-static/
+          retention-days: 7
+
+  java-jar:
+    name: jar Java có nhúng mọi nền tảng
+    needs: native-libs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '22'
+          cache: maven
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: bindings/java/src/main/resources
+      - name: kiểm đã có đủ nền tảng
+        run: |
+          set -euo pipefail
+          cd bindings/java/src/main/resources/vietpii/native
+          for p in linux-x64 linux-arm64 darwin-arm64 darwin-x64 windows-x64; do
+            test -d "$p" || { echo "::error::thiếu $p"; exit 1; }
+            echo "ok: $p ($(ls "$p"))"
+          done
+      - run: mvn -B package
+        working-directory: bindings/java
+      - name: gom jar
+        run: |
+          set -euo pipefail
+          mkdir -p java-jar
+          cp bindings/java/target/vietpii-*.jar java-jar/
+          ls -l java-jar/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: java-jar
+          path: java-jar/
+          retention-days: 14
+
+  github-release:
+    name: GitHub Release
+    needs: [publish-crates, publish-pypi, publish-npm, java-jar]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: tạo release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            artifacts/wheels-*/* artifacts/npm-pkg/*.wasm \
+            artifacts/java-jar/*.jar

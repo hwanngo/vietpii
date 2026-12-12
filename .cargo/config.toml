@@ -1,0 +1,4 @@
+# PyO3 dựng cdylib làm extension module: trên macOS phải để các ký hiệu của
+# Python được giải quyết lúc nạp, vì không link vào libpython.
+[target.'cfg(target_vendor = "apple")']
+rustflags = ["-C", "link-arg=-undefined", "-C", "link-arg=dynamic_lookup"]

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vietpii — phát hiện dữ liệu cá nhân tiếng Việt</title>
+<style>
+  :root {
+    --bg: #fbfaf8;
+    --panel: #ffffff;
+    --ink: #1c1b19;
+    --muted: #6b6762;
+    --line: #e4e0da;
+    --accent: #8a3324;
+    --mark: #fdf0c8;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14130f; --panel: #1c1b17; --ink: #efece6; --muted: #9a948b;
+      --line: #2f2d27; --accent: #e08b6f; --mark: #3e3620;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 1.25rem; margin-bottom: 1.75rem; }
+  h1 { margin: 0 0 .35rem; font-size: 1.65rem; letter-spacing: -0.01em; }
+  h1 small { font-weight: 400; color: var(--muted); font-size: .8rem; margin-left: .5rem; }
+  .lede { margin: 0; color: var(--muted); max-width: 62ch; }
+  .privacy {
+    margin-top: .9rem; font-size: .83rem; color: var(--muted);
+    border-left: 2px solid var(--accent); padding-left: .7rem;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 1rem 1.1rem;
+  }
+  .panel h2 {
+    margin: 0 0 .7rem; font-size: .74rem; text-transform: uppercase;
+    letter-spacing: .09em; color: var(--muted); font-weight: 600;
+  }
+  textarea {
+    width: 100%; min-height: 230px; resize: vertical; padding: .75rem;
+    font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: var(--bg); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 7px;
+  }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .controls { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .85rem 0; }
+  label { font-size: .85rem; color: var(--muted); display: inline-flex; gap: .35rem; align-items: center; }
+  select, button {
+    font: inherit; font-size: .88rem; padding: .35rem .6rem;
+    border: 1px solid var(--line); border-radius: 6px;
+    background: var(--panel); color: var(--ink);
+  }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  output.result {
+    display: block; white-space: pre-wrap; word-break: break-word;
+    font: 14px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace;
+    min-height: 230px; padding: .75rem;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 7px;
+  }
+  mark {
+    background: var(--mark); color: inherit; border-radius: 3px;
+    padding: 0 .12em; box-shadow: inset 0 -1px 0 var(--accent);
+  }
+  mark .tag {
+    font-size: .68em; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--accent); margin-left: .25em; vertical-align: .08em;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; margin-top: 1.25rem; }
+  th, td { text-align: left; padding: .4rem .55rem; border-bottom: 1px solid var(--line); }
+  th { font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+  td.score { font-variant-numeric: tabular-nums; }
+  td.val { font-family: ui-monospace, Menlo, monospace; }
+  .why { color: var(--muted); font-size: .8rem; }
+  .status { font-size: .85rem; color: var(--muted); margin-top: 1rem; }
+  .status.err { color: var(--accent); }
+  footer {
+    margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line);
+    font-size: .82rem; color: var(--muted);
+  }
+  .samples { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
+  .samples button { font-size: .8rem; padding: .25rem .5rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>vietpii <small id="version"></small></h1>
+    <p class="lede">
+      Phát hiện và che dữ liệu cá nhân trong văn bản tiếng Việt: tên người,
+      địa chỉ, ngày sinh, số định danh, mã số thuế, GPLX, bảo hiểm xã hội và
+      y tế, điện thoại, email, số thẻ, tài khoản, biển số xe, định danh thiết bị
+      — <strong>19 loại</strong>.
+    </p>
+    <p class="privacy">
+      Toàn bộ xử lý chạy trong trình duyệt của bạn, bằng WebAssembly. Văn bản
+      bạn dán vào <strong>không được gửi đi đâu cả</strong> — trang này không có
+      máy chủ nào để gửi tới.
+    </p>
+  </header>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>Văn bản vào</h2>
+      <div class="samples" id="samples"></div>
+      <textarea id="input" spellcheck="false" aria-label="Văn bản cần kiểm tra"></textarea>
+      <div class="controls">
+        <label>Cách che
+          <select id="operator">
+            <option value="pseudonymize">Bí danh &lt;PERSON_1&gt; (khôi phục được)</option>
+            <option value="label">Nhãn &lt;PERSON&gt;</option>
+            <option value="mask">Che một phần ****1234</option>
+            <option value="remove">Xóa hẳn</option>
+          </select>
+        </label>
+        <label>Ngưỡng
+          <select id="threshold">
+            <option value="0.25">0,25 — bắt nhiều</option>
+            <option value="0.40" selected>0,40 — mặc định</option>
+            <option value="0.60">0,60 — chắc chắn</option>
+            <option value="0.80">0,80 — rất chắc</option>
+          </select>
+        </label>
+        <button class="primary" id="run" type="button">Kiểm tra</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Kết quả</h2>
+      <output class="result" id="output" aria-live="polite"></output>
+    </section>
+  </div>
+
+  <section class="panel" style="margin-top:1.25rem">
+    <h2>Chi tiết — <span id="count">0</span> thực thể</h2>
+    <table>
+      <thead>
+        <tr><th>Thực thể</th><th>Giá trị</th><th>Điểm</th><th>Vì sao</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="status" id="status">Đang nạp WebAssembly…</p>
+  </section>
+
+  <footer>
+    vietpii là công cụ kỹ thuật, <strong>không phải tư vấn pháp lý</strong>. Dùng
+    vietpii không tự làm hệ thống của bạn tuân thủ Luật Bảo vệ dữ liệu cá nhân
+    91/2025/QH15. Mọi ví dụ trên trang này là dữ liệu bịa, không phải thông tin
+    của người thật.
+  </footer>
+</div>
+
+<script type="module">
+import init, { Engine, describeEntities, version } from "./pkg/vietpii.js";
+
+const SAMPLES = {
+  "Tin nhắn": "anh oi em la Nguyen Van An, sdt em 0987654321, dia chi so 12 duong Le Loi, quan 1, tp ho chi minh",
+  "Hồ sơ": `PHIẾU KHÁM BỆNH
+Họ và tên: NGUYỄN THỊ BÍCH HỢP
+Số CCCD: 001185123456
+Địa chỉ: số 45 đường Giải Phóng, phường Phương Mai, quận Đống Đa, Hà Nội
+Điện thoại: 0912 345 678
+Số hồ sơ: BV2026/04512 — Chi phí: 2.450.000 đồng`,
+  "Hóa đơn": `Xuất hóa đơn cho Công ty TNHH ABC, MST 0101243150
+Người nhận: Trần Văn Bình, MST cá nhân 001185123456
+Thẻ 4111111111111111, biển số 30A-123.45
+Hóa đơn 883834167084 trị giá 15.000.000 đồng`,
+  "Tài xế": `Hồ sơ tài xế giao hàng
+Họ và tên: Trần Tài
+Ngày sinh: 15/03/1985
+GPLX: 790221234567
+CCCD: 001185123456
+Thiết bị: IMEI 490154203237518, router 00:1A:2B:3C:4D:5E
+Biển số: 51F-567.89 (xe mới) và 43A-123 (xe cũ)
+Hóa đơn lập ngày 10/12/2026, trị giá 5.000.000 đồng`,
+  "Không có PII": `Báo cáo quý sẽ được trình bày trong cuộc họp thứ Năm.
+Theo Quyết định số 2036/2017/QĐ-BTTTT, phiên bản v1.2.3.4.
+Hệ thống hoạt động ổn định, không ghi nhận sự cố nào.`,
+};
+
+const $ = (id) => document.getElementById(id);
+const input = $("input"), output = $("output"), rows = $("rows");
+const status = $("status"), count = $("count");
+let ready = false;
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+/** Tô sáng các span. Dùng charStart/charEnd: JS đánh chỉ số theo UTF-16, lõi
+ *  Rust theo byte, và với tiếng Việt hai con số đó luôn khác nhau. */
+function highlight(text, findings) {
+  let html = "", at = 0;
+  for (const f of findings) {
+    html += escapeHtml(text.slice(at, f.charStart));
+    html += `<mark title="${escapeHtml(f.entity)} · ${f.score.toFixed(2)}">`
+         +  escapeHtml(text.slice(f.charStart, f.charEnd))
+         +  `<span class="tag">${escapeHtml(f.entity)}</span></mark>`;
+    at = f.charEnd;
+  }
+  return html + escapeHtml(text.slice(at));
+}
+
+function run() {
+  if (!ready) return;
+  const text = input.value;
+  try {
+    const engine = new Engine({ threshold: parseFloat($("threshold").value) });
+    const findings = engine.analyze(text);
+    const redaction = engine.redact(text, $("operator").value, undefined, 4);
+
+    output.innerHTML = highlight(text, findings)
+      + "\n\n— đã che —\n\n" + escapeHtml(redaction.text);
+
+    count.textContent = String(findings.length);
+    rows.innerHTML = findings.length === 0
+      ? `<tr><td colspan="4" class="why">Không tìm thấy thực thể nào.</td></tr>`
+      : findings.map((f) => `<tr>
+          <td>${escapeHtml(f.entity)}</td>
+          <td class="val">${escapeHtml(f.text)}</td>
+          <td class="score">${f.score.toFixed(2)}</td>
+          <td class="why">${escapeHtml((f.explanation || []).join(" · "))}</td>
+        </tr>`).join("");
+
+    status.className = "status";
+    status.textContent = redaction.byteExact
+      ? "Khôi phục được đúng từng byte."
+      : "Khôi phục đúng giá trị; một giá trị viết nhiều cách sẽ gộp về một cách.";
+  } catch (e) {
+    status.className = "status err";
+    status.textContent = "Lỗi: " + e;
+  }
+}
+
+$("samples").innerHTML = Object.keys(SAMPLES)
+  .map((k) => `<button type="button" data-k="${escapeHtml(k)}">${escapeHtml(k)}</button>`)
+  .join("");
+$("samples").addEventListener("click", (e) => {
+  const k = e.target.dataset?.k;
+  if (k) { input.value = SAMPLES[k]; run(); }
+});
+
+$("run").addEventListener("click", run);
+input.addEventListener("input", () => { clearTimeout(run._t); run._t = setTimeout(run, 180); });
+$("operator").addEventListener("change", run);
+$("threshold").addEventListener("change", run);
+
+try {
+  await init();
+  ready = true;
+  $("version").textContent = "v" + version();
+  status.textContent = `Sẵn sàng · ${describeEntities().length} loại thực thể · chạy cục bộ`;
+  input.value = SAMPLES["Hồ sơ"];
+  run();
+} catch (e) {
+  status.className = "status err";
+  status.textContent = "Không nạp được WebAssembly: " + e
+    + " — trang này phải được phục vụ qua http:// (mở trực tiếp file:// sẽ không chạy).";
+}
+</script>
+</body>
+</html>

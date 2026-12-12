@@ -1,0 +1,163 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fmt-clippy:
+    name: fmt + clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      # `ner` kéo theo onnxruntime nên không kiểm ở đây; job `ner-build` lo phần đó.
+      - run: cargo clippy --workspace --all-targets --features vietpii/serde,vietpii/parallel
+
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@nextest
+      # Không dùng `--all-features`: nó bật `ner`, mà suy luận thật cần
+      # libonnxruntime nạp động. Job `ner-build` lo phần đó riêng.
+      - run: cargo nextest run --workspace --features vietpii/serde,vietpii/parallel --no-fail-fast
+      - run: cargo test --doc --workspace --features vietpii/serde,vietpii/parallel
+
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Phải khớp `rust-version` trong Cargo.toml. Lệch nhau nghĩa là tuyên bố
+      # MSRV trong manifest là sai, và người dùng sẽ phát hiện ra thay cho CI.
+      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: Swatinem/rust-cache@v2
+      # Cả ba crate có `publish = true` đều khai MSRV này, nên cả ba phải
+      # được kiểm. Chỉ kiểm `vietpii` thì một API mới lọt vào `vietpii-llm`
+      # sẽ không ai thấy, và manifest thành tuyên bố sai.
+      - run: cargo check -p vietpii --features serde,parallel
+      - run: cargo check -p vietpii-llm
+      - run: cargo check -p vietpii-cli
+
+  minimal-build:
+    name: no-default-features
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Lõi phải dựng được khi không bật gì: đó là điều WASM và môi trường hạn
+      # chế dựa vào.
+      - run: cargo build -p vietpii --no-default-features
+
+  deny:
+    name: cargo-deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
+  semver:
+    name: semver-checks
+    runs-on: ubuntu-latest
+    # Chỉ có nghĩa khi đã có bản phát hành trước để so.
+    if: github.event_name == 'pull_request'
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: obi1kenobi/cargo-semver-checks-action@v2
+        with:
+          package: vietpii
+
+  python:
+    name: python wheel + pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: Swatinem/rust-cache@v2
+      - run: pip install maturin pytest presidio-analyzer
+      - run: maturin build --release --out dist
+        working-directory: crates/vietpii-py
+      - run: pip install --find-links crates/vietpii-py/dist vietpii
+      # Chạy từ thư mục gốc để chắc chắn test dùng wheel đã cài, không phải
+      # thư mục nguồn bên cạnh.
+      - run: pytest crates/vietpii-py/tests -q
+
+  ner-train-tests:
+    name: ner-train (hàm thuần)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+      # Chỉ test phần không cần torch: gióng nhãn là chỗ sai âm thầm nhất.
+      - run: pytest test_train.py -q
+        working-directory: python/ner-train
+
+  wasm:
+    name: wasm-pack test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: jetli/wasm-pack-action@v0.4.0
+      # Những test này bắt loại lỗi chỉ xuất hiện trong wasm — ví dụ
+      # `SystemTime::now()` panic trên wasm32-unknown-unknown.
+      - run: wasm-pack test --node crates/vietpii-wasm
+      - run: wasm-pack build --release --target web --out-name vietpii crates/vietpii-wasm
+      - name: kích thước gói
+        run: |
+          set -euo pipefail
+          raw=$(stat -c%s crates/vietpii-wasm/pkg/vietpii_bg.wasm)
+          gz=$(gzip -c crates/vietpii-wasm/pkg/vietpii_bg.wasm | wc -c)
+          echo "wasm: $((raw/1024)) KB, gzip $((gz/1024)) KB" >> "$GITHUB_STEP_SUMMARY"
+          # Đây là thư viện tải về trong trình duyệt: phình lên là lỗi.
+          if [ "$gz" -gt 700000 ]; then
+            echo "::error::gzip $((gz/1024)) KB vượt ngưỡng 700 KB"
+            exit 1
+          fi
+
+  ner-build:
+    name: build feature ner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Chỉ dựng và chạy test không cần mô hình: `ort` nạp động libonnxruntime,
+      # nên suy luận thật cần thêm thư viện C mà CI không tải về.
+      - run: cargo test -p vietpii --features ner --lib ner
+      - run: cargo clippy -p vietpii --features ner --all-targets

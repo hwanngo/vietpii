@@ -1,0 +1,176 @@
+//! Những chỗ một bộ dữ liệu viết **mù** phát hiện ra.
+//!
+//! Mọi số chất lượng trước 12/2026 đều có chung một điểm yếu: bộ sinh dữ liệu và
+//! bộ nhận dạng ở cùng một kho, do cùng một người viết, nên chúng chia nhau một
+//! mô hình tư duy. Bộ dữ liệu ở mục 26 của `docs/verification.md` do một agent
+//! viết mà không được đọc `crates/`, và nó tìm ra ba thiếu sót dưới đây.
+//!
+//! Mỗi test ở đây từng **đỏ**. Giữ chúng lại để không ai vá ngược.
+
+use vietpii::{Engine, Entity};
+
+fn values_of(text: &str, entity: Entity) -> Vec<String> {
+    Engine::rules_only()
+        .analyze(text)
+        .into_iter()
+        .filter(|f| f.entity == entity)
+        .map(|f| f.text)
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// 1. Họ thiếu trong từ điển
+// ---------------------------------------------------------------------------
+
+#[test]
+fn rare_surnames_are_recognized() {
+    for (text, want) in [
+        (
+            "Đề nghị thanh toán chi phí công tác cho Ngụy Tấn Phác theo quy định.",
+            "Ngụy Tấn Phác",
+        ),
+        (
+            "Người được ủy quyền là Mạch Tuấn Hữu, thay mặt chủ hàng làm thủ tục.",
+            "Mạch Tuấn Hữu",
+        ),
+        (
+            "Danh sách tiêm chủng đợt bốn gồm Vi Minh Đạt và hai người khác.",
+            "Vi Minh Đạt",
+        ),
+    ] {
+        assert!(
+            values_of(text, Entity::Person).iter().any(|v| v == want),
+            "không tìm thấy `{want}` trong `{text}`"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. CCCD viết có dấu ngăn
+// ---------------------------------------------------------------------------
+
+#[test]
+fn national_id_with_separators() {
+    // Cách xuất file có thật: nhóm 3 số. Trước đây bị `looks_like_grouped_amount`
+    // phủ quyết vì `[3,3,3,3]` trông như số tiền chia nghìn.
+    for (text, want) in [
+        (
+            "CCCD 001 304 557 912 đã được cập nhật vào dữ liệu dân cư.",
+            "001 304 557 912",
+        ),
+        (
+            "Trường số căn cước trong tệp xuất ra là 036.188.472.905, định dạng chuỗi.",
+            "036.188.472.905",
+        ),
+    ] {
+        assert!(
+            values_of(text, Entity::NationalId)
+                .iter()
+                .any(|v| v == want),
+            "không tìm thấy `{want}` trong `{text}`"
+        );
+    }
+}
+
+#[test]
+fn grouped_amounts_are_still_not_ids() {
+    // Cổng phủ quyết phải còn nguyên tác dụng với số tiền thật: không có số 0
+    // dẫn đầu, nên nó vẫn bị loại.
+    for text in [
+        "Tổng cộng 1.304.557.912 đồng cho cả hợp đồng.",
+        "Doanh thu quý bốn đạt 123 456 789 012 đồng.",
+    ] {
+        assert!(
+            values_of(text, Entity::NationalId).is_empty(),
+            "số tiền bị nhận thành CCCD trong `{text}`"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3. `sinh` đứng ngay trước ngày, không kèm `ngày`
+// ---------------------------------------------------------------------------
+
+#[test]
+fn bare_sinh_before_date_is_a_birth_date() {
+    for (text, want) in [
+        (
+            "Bệnh nhân Lữ Thị Bạch Hạnh, sinh 19/03/1957, nhập viện lúc nửa đêm.",
+            "19/03/1957",
+        ),
+        (
+            "Danh sách gồm Vi Thị Chuyền sinh 25/08/1979 và một người nữa.",
+            "25/08/1979",
+        ),
+    ] {
+        assert!(
+            values_of(text, Entity::DateOfBirth)
+                .iter()
+                .any(|v| v == want),
+            "không tìm thấy ngày sinh `{want}` trong `{text}`"
+        );
+    }
+}
+
+#[test]
+fn sinh_inside_another_word_is_not_a_birth_date() {
+    // `sinh` trống là từ khóa nguy hiểm: nó nằm trong `học sinh`, `sinh viên`,
+    // `nơi sinh`, `phát sinh`, `sinh hoạt`. Không được nhận ngày ở những câu này.
+    for text in [
+        "Học sinh phải nộp đơn trước 10/12/2026 theo thông báo của trường.",
+        "Sinh viên đăng ký môn học từ 05/01/2027 trên cổng thông tin.",
+        "Nơi sinh ghi trong hồ sơ khác với giấy tờ lập ngày 20/07/2028.",
+        "Chi phí phát sinh trong kỳ được chốt vào 31/12/2026.",
+        "Lịch sinh hoạt chi bộ tháng này dời sang 15/08/2027.",
+    ] {
+        assert!(
+            values_of(text, Entity::DateOfBirth).is_empty(),
+            "ngày thường bị nhận thành ngày sinh trong `{text}`"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 4. Tên cơ sở kinh doanh bị đọc thành tên người
+// ---------------------------------------------------------------------------
+
+#[test]
+fn shop_names_are_not_people() {
+    // `tiem` đã có trong `address_cues.txt`, nhưng từ khóa khớp theo **hậu tố**
+    // của đoạn ngay trước ứng viên, nên `Tiệm vàng X` không chạm được `tiem`:
+    // `vàng` chen vào giữa. Cần cụm cụ thể, đúng lối file đó vẫn làm với
+    // `nha sach`, `quan ca phe`.
+    for text in [
+        "Tiệm vàng Kim Hoàn Lệ Trâm nhận đổi trang sức cũ trong tháng Chạp.",
+        "Hiệu vàng Bảo Tín Mỹ Hà mở cửa lại từ đầu tuần.",
+        "Tiệm bánh Minh Châu Anh đổi địa điểm sang phố bên.",
+        "Tiệm thuốc Hồng Phúc An bán đúng giá niêm yết.",
+        "Quán cơm Tám Ngọ Lan đông khách vào buổi trưa.",
+        "Nhà xe Hoàng Thị Mai Anh chạy tuyến liên tỉnh mỗi ngày.",
+    ] {
+        assert!(
+            values_of(text, Entity::Person).is_empty(),
+            "tên cơ sở bị nhận thành tên người trong `{text}`"
+        );
+    }
+}
+
+#[test]
+fn people_near_shops_are_still_found() {
+    // Lớp chặn không được ăn lan sang tên người thật đứng gần đó.
+    for (text, want) in [
+        (
+            "Tiệm vàng Kim Hoàn do Nguyễn Văn Trác làm chủ từ năm ngoái.",
+            "Nguyễn Văn Trác",
+        ),
+        (
+            "Chủ tiệm là Phan Thị Tố Uyển, đã nộp đủ giấy tờ đăng ký.",
+            "Phan Thị Tố Uyển",
+        ),
+    ] {
+        assert!(
+            values_of(text, Entity::Person).iter().any(|v| v == want),
+            "mất tên người `{want}` trong `{text}`"
+        );
+    }
+}

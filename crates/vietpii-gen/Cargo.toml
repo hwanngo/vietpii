@@ -1,0 +1,22 @@
+[package]
+name = "vietpii-gen"
+description = "Synthetic test and training data generator for vietpii. Uses no real personal data."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+vietpii = { workspace = true, features = ["serde"] }
+rand.workspace = true
+rand_chacha.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+
+[[bin]]
+name = "vietpii-gen"
+path = "src/bin/vietpii-gen.rs"

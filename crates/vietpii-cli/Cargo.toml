@@ -1,0 +1,20 @@
+[package]
+name = "vietpii-cli"
+description = "Command-line tool to detect and redact Vietnamese personal data (PII). Reads stdin or a file, writes a table or JSON."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+vietpii = { workspace = true, features = ["serde", "parallel"] }
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+
+[[bin]]
+name = "vietpii"
+path = "src/main.rs"

@@ -1,0 +1,45 @@
+# cargo-deny: chặn giấy phép không tương thích và cảnh báo bảo mật.
+#
+# Lý do quan trọng nhất ở dự án này: thư viện phát hành dưới MIT OR Apache-2.0,
+# nên một phụ thuộc copyleft mạnh (GPL/AGPL) sẽ làm giấy phép đó thành không thể
+# giữ được. Kế hoạch đã nêu rõ: PhoBERT-base-v2 là AGPL v3 nên không dùng.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+# Chỉ những giấy phép dễ dãi, tương thích với MIT OR Apache-2.0.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+    "CC0-1.0",
+    "MPL-2.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Crate trong cùng workspace trỏ nhau bằng `path` thì không có version — đó là
+# cách Cargo vẫn làm, và dev-dependency kiểu này bị gỡ khi `cargo publish`.
+allow-wildcard-paths = true
+# Không bao giờ được xuất hiện trong cây phụ thuộc.
+deny = [
+    { name = "openssl-sys", reason = "dùng rustls hoặc không cần TLS" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	vietpii "github.com/hwan/vietpii/bindings/go"
+	vietpii "github.com/hwanngo/vietpii/bindings/go"
 )
 
 // Văn bản mẫu có dấu. Mọi test offset dùng nó: với chuỗi ASHCII thuần thì một

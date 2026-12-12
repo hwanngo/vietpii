@@ -1,0 +1,17 @@
+# Chức danh. Khi một từ khóa địa chỉ nằm TRONG chức danh thì nó không được
+# chặn: "Trưởng phòng Nguyễn Văn An" có "truong" (trường) nhưng "Trưởng" ở đây
+# là chức danh, không phải "trường học".
+#
+# Khớp theo hậu tố của phần trước từ khóa.
+truong
+pho
+chu tich
+bi thu
+can bo
+cong an
+chi huy
+giam doc
+to truong
+doi truong
+chu
+nguoi

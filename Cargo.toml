@@ -3,6 +3,7 @@ members = [
     "crates/vietpii",
     "crates/vietpii-gen",
     "crates/vietpii-cli",
+    "crates/vietpii-llm",
     "crates/vietpii-eval",
     "crates/vietpii-ffi",
     "crates/vietpii-py",
@@ -15,7 +16,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/hwan/vietpii"
+repository = "https://github.com/hwanngo/vietpii"
 authors = ["vietpii contributors"]
 keywords = ["pii", "vietnamese", "redaction", "privacy", "anonymization"]
 categories = ["text-processing", "internationalization"]

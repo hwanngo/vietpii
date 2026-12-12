@@ -1,0 +1,134 @@
+# Tên dòng họ của các dân tộc thiểu số Việt Nam.
+#
+# Dữ liệu NGÔN NGỮ (tên dòng họ), không phải dữ liệu cá nhân — cùng loại với
+# `surnames.txt`. Không có tên người thật nào trong file này.
+#
+# VÌ SAO CẦN RIÊNG MỘT FILE: họ của 53 dân tộc thiểu số gần như không có trong
+# `surnames.txt`, nên bộ nhận PERSON bỏ sót đúng nhóm này — recall 0,545 so với
+# 0,835 trên văn bản thường (xem `docs/verification.md` mục 13). Tách file để
+# ghi được nguồn và ĐỘ TIN CẬY của từng nhóm, vì chúng rất khác nhau.
+#
+# CHÍNH TẢ CHƯA THỐNG NHẤT. Các nguồn viết khác nhau cho cùng một họ
+# (Rchom / Rcom / Rơ Chăm / Rơ Châm; Rahlan / Rah Lan / Rơ Lan; Pui / Puih /
+# Kpui). Ở đây liệt kê các biến thể gặp được, vì bộ nhận tra theo dạng đã bỏ dấu
+# nên nhiều biến thể tự gộp lại.
+#
+# Họ nhiều âm tiết được giữ nguyên dấu cách; bộ nhận tra cả cặp hai token.
+#
+# ---- Nhóm 1: Gia Rai (Jrai) ----
+# Độ tin cậy: CAO NHẤT trong file này. Nguồn: Thiều Hữu Minh, "Quyền có họ, tên
+# theo pháp luật Việt Nam và một số vấn đề đặt ra", Dân Chủ & Pháp Luật (tạp chí
+# của Bộ Tư pháp), 23/10/2023 — dẫn hai công trình:
+#   [1] Đặng Nghiêm Vạn (chủ biên), "Các dân tộc tỉnh Gia Lai - Công Tum",
+#       Nxb Khoa học xã hội, 1981, tr. 82.
+#   [2] Nguyễn Thị Kim Vân, "Tín ngưỡng và tôn giáo dân tộc Bahnar, Jrai",
+#       Nxb Văn hóa dân tộc, 2013, tr. 87.
+# Cả hai ghi 10 họ. Chính nguồn [1] nói đây là "điều tra chưa đầy đủ".
+Ksor
+Kpă
+Kpa
+Nay
+Nei
+Siu
+Rơ Ô
+Rơ Mah
+Rơma
+Rơmah
+Rơ Châm
+Rơ Chăm
+Rchom
+Rcom
+Rah Lan
+Rahlan
+Rơ Lan
+Hiao
+Puih
+Pui
+Kpui
+#
+# ---- Nhóm 2: Ê Đê ----
+# Độ tin cậy: TRUNG BÌNH. Nguồn: Wikipedia tiếng Việt, "Người Ê Đê" — liệt kê họ
+# theo từng nhóm địa phương (Kpă, Adham, Mdhur, Bih, Krung). Bài có thẻ "cần dẫn
+# nguồn" ở nhiều chỗ. Đối chiếu được một phần với nhóm 1: Ksơr, Kpă, Rơ Ô xuất
+# hiện ở cả hai, nên không phải bịa.
+Niê
+Niê Kdăm
+Buôn Yă
+Byă
+Êban
+Êya
+Kpơr
+Kbuôr
+Hra
+Lemo
+Buôn Đăp
+Bdap
+Hdruĕ
+Êñuôl
+Hđơ̆k
+Buôn Krông
+Bkrông
+Hlŏng
+Kmăn
+Hmŏk
+Knul
+Êčăm
+Rčăm
+Mlô
+Ktla
+Aliô
+Kđoh
+Mdrang
+Adrơng
+Adrơ̆ng
+Ksơr
+#
+# ---- Nhóm 3: H'Mông ----
+# Độ tin cậy: THẤP HƠN. Nguồn: bienphongvietnam.gov.vn (Bộ đội Biên phòng),
+# "Vài nét về văn hóa người H'mông ở Việt Nam". **Trang không tải được trực
+# tiếp** (chứng chỉ TLS hết hạn), danh sách lấy từ đoạn trích của máy tìm kiếm,
+# nên CHƯA ĐỐI CHIẾU ĐƯỢC VỚI BẢN GỐC. Nhiều họ trong nhóm này trùng từ thường
+# tiếng Việt; những họ gây báo thừa khi đo đã bị loại và ghi lại ở cuối file.
+Giàng
+Thào
+Lù
+Vù
+Sùng
+Lùng
+Hầu
+Tẩu
+Tráng
+Thèn
+#
+# ---- Nhóm 4: Khmer Nam Bộ ----
+# Độ tin cậy: THẤP HƠN. Năm họ do triều Nguyễn áp đặt (Thạch, Lâm, Sơn, Kim,
+# Danh) được nhiều nguồn độc lập nhắc trùng nhau, nên coi là có đối chứng, dù
+# từng nguồn đều yếu. Trang của Uỷ ban Dân tộc (cema.gov.vn) **không tải được**
+# (chứng chỉ TLS không khớp tên miền). `Châu` là họ riêng của vùng Châu Đốc,
+# `Neang` là họ dành cho phụ nữ.
+Thạch
+Lâm
+Sơn
+Kim
+Danh
+Kiên
+Neang
+Nêang
+Khan
+Khum
+#
+# ---- CỐ Ý KHÔNG ĐƯA VÀO ----
+# Những họ dưới đây có trong nguồn nhưng bị loại: Vàng, Mùa, Lò, Mã, Ly, U, Hản.
+#
+# ĐÃ ĐO, không phải phỏng đoán. Thêm chúng vào rồi chạy lại thì:
+#   "Mùa Xuân năm nay đến sớm hơn."   -> PERSON "Mùa Xuân"  0,67
+#   "Lò Gạch cũ bỏ hoang."            -> PERSON "Lò Gạch"   0,65
+# và số báo thừa trên 96 dòng mẫu âm tăng 3 -> 4. Bỏ chúng ra thì hai câu trên
+# sạch, mà không mất nhãn nào: điểm trên cả bộ viết tay và dữ liệu sinh y nguyên.
+#
+# `Mã` và `Ly` thì thêm hay không cũng vậy — chúng đã nằm trong `surnames.txt`
+# qua va chạm bỏ dấu với `Ma` và `Lý`, nên "Mã Số" và "Ly Nước" vẫn bị báo thừa
+# dù file này không có chúng. Đó là nợ cũ của từ điển họ người Kinh, không phải
+# của file này.
+#
+# `U` bị loại vì chỉ một ký tự; `Hản` vì chính tả chưa kiểm chứng được.

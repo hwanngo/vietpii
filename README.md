@@ -30,7 +30,8 @@ thư viện PII được dùng rộng rãi nhất — không có bộ nhận di�
 không hiểu số định danh cá nhân, mã số thuế, biển số xe, và nhận tên người Việt
 rất kém.
 
-Trên bộ test tổng hợp 400 mẫu ([`bench/comparison.md`](bench/comparison.md)):
+Trên bộ test tổng hợp 400 mẫu, cả ba cấu hình chịu cùng điều kiện
+([`bench/comparison.md`](bench/comparison.md)):
 
 | | Precision | **Recall** | F1 |
 |---|---:|---:|---:|
@@ -59,7 +60,7 @@ Trên bộ test tổng hợp 400 mẫu ([`bench/comparison.md`](bench/comparison
 | `DRIVER_LICENSE` | GPLX 12 số theo TT 35/2024/TT-BGTVT; **dài đúng bằng CCCD** nên bắt buộc có từ khóa | ✓ |
 | `DATE_OF_BIRTH` | ngày sinh, 4 dạng viết; **bắt buộc có từ khóa** vì ngày tháng tự nó không phải PII | ✓ |
 | `DEVICE_ID` | IMEI 15 số (kiểm Luhn) và địa chỉ MAC | ✓ |
-| `PERSON` | từ điển họ/đệm/tên + ngữ cảnh; NER là tùy chọn | ✓ |
+| `PERSON` | từ điển họ/đệm/tên + ngữ cảnh; mô hình là tùy chọn | ✓ |
 | `ADDRESS` | tín hiệu cấu trúc + danh mục đơn vị hành chính trước và sau sắp xếp 2025 | ✓ |
 
 ## Dùng
@@ -100,7 +101,7 @@ vietpii restore --mapping map.json tra-loi-cua-llm.txt
 ### Python
 
 ```bash
-pip install vietpii          # tên `vietpii` trên PyPI đã có người khác dùng
+pip install vietpii
 ```
 
 ```python
@@ -117,11 +118,18 @@ r.restore_in(llm_answer)              # trả giá trị thật vào câu trả 
 ### Presidio
 
 ```python
-from presidio_analyzer import AnalyzerEngine
-from vietpii.presidio import VietPiiRecognizer
+from presidio_analyzer.nlp_engine import NlpEngineProvider
+from vietpii.presidio import build_analyzer
 
-analyzer = AnalyzerEngine()
-analyzer.registry.add_recognizer(VietPiiRecognizer())
+# Presidio luôn đòi một NlpEngine, kể cả khi vietpii không dùng tới nó. Không có
+# model spaCy nào cho tiếng Việt, nên mượn model tiếng Anh: nó chỉ để Presidio
+# khởi động được, mọi kết quả dưới đây đều do vietpii tìm ra.
+nlp = NlpEngineProvider(nlp_configuration={
+    "nlp_engine_name": "spacy",
+    "models": [{"lang_code": "vi", "model_name": "en_core_web_lg"}],
+}).create_engine()
+
+analyzer = build_analyzer(language="vi", nlp_engine=nlp)
 analyzer.analyze(text="SĐT 0912345678", language="vi")
 ```
 
@@ -159,7 +167,7 @@ for _, f := range found {
 
 ```xml
 <dependency>
-  <groupId>io.github.hwan</groupId>
+  <groupId>io.github.hwanngo</groupId>
   <artifactId>vietpii</artifactId>
   <version>0.1.0</version>
 </dependency>
@@ -183,8 +191,8 @@ cho năm nền tảng phổ biến nhúng sẵn trong jar.
 |---|---|---|
 | `Label` | `<PHONE>` | chỉ khi mỗi loại xuất hiện một lần |
 | `Remove` | *(xóa)* | không |
-| `Mask { keep_last }` | `******5678` | không |
-| `Hash { key }` | `<PHONE:3f9a1c2b>` | không, nhưng ổn định giữa các văn bản |
+| `Mask { keep_last, ch }` | `******5678` | không |
+| `Hash { key, len }` | `<PHONE:3f9a1c2b>` | không, nhưng ổn định giữa các văn bản |
 | `Pseudonymize` | `<PHONE_1>` | **có** |
 
 `Pseudonymize` là lựa chọn cho luồng dùng LLM: gửi văn bản đã che đi, nhận câu
@@ -193,26 +201,50 @@ trị**, nên `0912345678` và `+84 912 345 678` dùng chung một nhãn.
 
 ## Chất lượng
 
-20 000 mẫu tổng hợp, chỉ dùng luật, **không có mô hình**:
+Chỉ dùng luật, **không có mô hình nào**. Hai bộ đo, và con số đáng tin là **bộ
+viết tay**:
 
-micro P **0,973** · R **0,972** · F1 **0,973** — [`docs/evaluation.md`](docs/evaluation.md)
+| | dữ liệu sinh (45 198 nhãn) | **bộ viết tay** (556 nhãn) |
+|---|---:|---:|
+| micro F1 | 0,976 | **0,901** |
+| micro precision | 0,978 | 0,954 |
+| micro recall | 0,974 | **0,854** |
+| `PERSON` F1 | 0,957 | **0,939** |
+| `ADDRESS` F1 | 0,931 | **0,921** |
+| thực thể có cấu trúc | 1,000 | **0,625–0,968** |
 
-Thực thể có cấu trúc đạt 0,999–1,000. `PERSON` 0,950 và `ADDRESS` 0,932, đều
-vượt mục tiêu 0,80 của kế hoạch mà chưa cần NER.
+`PERSON` và `ADDRESS` vượt mục tiêu thiết kế 0,80 trên **cả hai** bộ, chưa
+cần mô hình nào.
+
+**Dữ liệu sinh nói tốt hơn thực tế** và đây là chỗ dễ bị trích dẫn sai: bộ sinh
+bốc tên, địa danh và định dạng từ chính những từ điển mà bộ nhận dùng, nên nó
+không thấy được thứ nó không biết. Khoảng cách nằm gần hết ở **recall**.
+
+Đáng chú ý hơn cả: **thực thể có cấu trúc cũng tụt, và tụt mạnh hơn `PERSON`.**
+Trên dữ liệu sinh chúng đạt 1,000 vì bộ sinh viết chúng đúng khuôn; trên bộ viết
+tay thì `PERSONAL_TAX_ID` recall **0,455** và `SOCIAL_INSURANCE` **0,538**, vì văn
+bản thật viết chúng theo những cách mẫu không bắt. Precision của chúng vẫn
+~1,000, nên **chúng bỏ sót chứ không báo bừa**. Đừng trích con số 0,999–1,000 mà
+không nói nó là trên dữ liệu sinh.
+
+File mẫu âm 96 dòng đạt precision 1,000: **không báo thừa**.
 
 Bộ sinh cố ý tạo **12,5 % tên nằm ngoài từ điển** và lấy phân bố độ dài tên từ
-số liệu thật, nên con số này không còn là tự chấm điểm bằng chính từ điển của
-mình — xem [`docs/evaluation.md`](docs/evaluation.md).
+số liệu thật — xem [`docs/evaluation.md`](docs/evaluation.md).
 
 Ba lớp canh bất biến về span: unit test, property test và fuzz — lần chạy gần
-nhất 5,37 triệu lượt không có panic nào ([`docs/fuzzing.md`](docs/fuzzing.md)).
+nhất 2,38 triệu lượt không có panic nào ([`docs/fuzzing.md`](docs/fuzzing.md)).
 
-**Điểm trên dữ liệu thật sẽ thấp hơn.** Dữ liệu tổng hợp dễ hơn, vì nó chỉ chứa
-những biến thể mà người viết bộ sinh nghĩ ra được.
+Thông lượng: **32 MB/s** một nhân trên văn xuôi mật độ PII thực tế, 14 MB/s trên
+văn bản dày đặc PII. Mục tiêu thiết kế là 50 MB/s — **chưa đạt**.
 
-Thông lượng: **35 MB/s** một nhân trên văn xuôi mật độ PII thực tế. Mục tiêu của
-kế hoạch là 50 MB/s — **chưa đạt**; [`docs/performance.md`](docs/performance.md)
-nói rõ thời gian đi đâu và cần gì để đạt.
+Bộ nhớ: đỉnh khoảng **40 lần kích thước đầu vào** trên văn bản dày PII, tuyến
+tính theo độ dài. Tài liệu vài trăm KB thì không ai để ý; **một tài liệu 100 MB
+trong một lần gọi sẽ ngốn cỡ 4 GB**, nên hãy cắt nhỏ hoặc dùng `analyze_batch`.
+
+[`docs/performance.md`](docs/performance.md) nói rõ thời gian và bộ nhớ đi đâu,
+cần gì để đạt mục tiêu, và một chi phí bậc hai mà bộ đo chất lượng không bắt
+được.
 
 ## Thiết kế
 
@@ -224,7 +256,9 @@ Sáu bước; bước 4 là tùy chọn và bước 1–3, 5–6 chạy được
 2. **Quét một lượt** — Aho–Corasick cho từ khóa ngữ cảnh, cùng lúc tách dãy chữ
    số và token.
 3. **Recognizer theo luật** — số, mẫu, tên người, địa chỉ.
-4. **NER** *(tùy chọn)* — ONNX sau feature `ner`.
+4. **Nguồn mô hình** *(tùy chọn)* — trait công khai `NerEngine`: ONNX sau feature
+   `ner`, hoặc LLM qua crate `vietpii-llm`, hoặc bản cài của bạn. Nó **chỉ thêm**
+   kết quả, không bao giờ xóa kết quả của luật.
 5. **Giải quyết chồng lấn** — bao trùm thì giữ span rộng hơn; chồng lấn một phần
    thì giữ điểm cao hơn.
 6. **Operator** — che theo cách đã chọn.
@@ -251,6 +285,7 @@ crates/vietpii-eval   bộ đo P/R/F1 + cổng chặn hồi quy recall
 crates/vietpii-py     binding Python (PyO3) + recognizer Presidio + LangChain
 crates/vietpii-wasm   binding WebAssembly
 crates/vietpii-ffi    C ABI dùng chung cho Go và Java (chỗ duy nhất có unsafe)
+crates/vietpii-llm    nguồn phụ trợ gọi LLM trên máy hoặc mạng nội bộ
 bindings/go         module Go (cgo)
 bindings/java       artifact Maven (Panama)
 python/ner-train    script fine-tune + xuất ONNX
@@ -269,11 +304,16 @@ thử nghiệm do chính tổ chức thẻ công bố.
 0.1 đang làm. Chế độ chỉ-luật đã xong và có bộ đo. Chưa làm:
 
 - **Chưa có mô hình NER nào được huấn luyện.** Đường suy luận ONNX và script
-  fine-tune đã có ([`docs/ner.md`](docs/ner.md)), mô hình thì chưa.
+  fine-tune đã có ([`docs/ner.md`](docs/ner.md)), mô hình thì chưa. Đường LLM
+  thì đã chạy thật ([`crates/vietpii-llm`](crates/vietpii-llm/README.md)).
+- Recall trên bộ viết tay còn **0,854**, chủ yếu ở các thực thể có cấu trúc viết
+  theo dạng mẫu không bắt ([`docs/evaluation.md`](docs/evaluation.md)).
 - Một số bảng tra cứu chưa đối chiếu văn bản gốc
   ([`docs/verification.md`](docs/verification.md)).
-- Chưa phát hành lên crates.io / PyPI / npm.
-- Thông lượng còn thiếu 1,4 lần so với mục tiêu.
+- Chưa phát hành lên crates.io / PyPI / npm / Maven Central.
+- Thông lượng còn thiếu khoảng 1,5 lần so với mục tiêu.
+- Đỉnh bộ nhớ 40× đầu vào; còn hai hướng hạ nữa chưa thử.
+- `decode_percent_encoding` chỉ có ở lõi Rust và CLI, **chưa lộ ra binding nào**.
 
 ## Ghi công
 

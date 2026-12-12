@@ -1,0 +1,78 @@
+# Từ chỉ loại địa chỉ / tổ chức. Nếu một trong các từ này đứng NGAY TRƯỚC dãy
+# ứng viên thì dãy đó là tên đường, tên phường hay tên cơ sở, không phải tên
+# người: "Đường Nguyễn Trãi", "Nhà sách Sơn Ca".
+#
+# Khớp theo HẬU TỐ của đoạn văn bản phía trước, nên nạp xong được sắp dài trước
+# để từ khóa cụ thể nhất thắng ("khu pho" trước "pho").
+#
+# Cố tình KHÔNG đưa vào: "cho" (chợ), "cau" (cầu), "song" (sông), "nui" (núi),
+# "ho" (hồ). Sau khi bỏ dấu chúng trùng những từ cực kỳ phổ biến ("cho" là giới
+# từ, "song" là liên từ), nên dùng làm dấu hiệu địa chỉ sẽ chặn oan rất nhiều.
+duong
+pho
+ngo
+ngach
+hem
+thon
+xom
+ap
+ban
+buon
+lang
+phuong
+xa
+quan
+huyen
+tinh
+thanh pho
+tp
+thi tran
+thi xa
+khu pho
+kp
+to
+cum
+chung cu
+toa
+khach san
+benh vien
+truong
+cong ty
+cty
+nha hang
+sieu thi
+quoc lo
+kcn
+nha sach
+quan ca phe
+quan an
+cua hang
+tiem
+nha thuoc
+trung tam
+
+# Cụm "loại cơ sở + mặt hàng" phải viết đủ cả cụm. Từ khóa khớp theo HẬU TỐ của
+# đoạn ngay trước ứng viên, nên `tiem` một mình không chạm được "Tiệm vàng Kim
+# Hoàn Lệ Trâm": `vàng` chen vào giữa. Không đưa `vang`, `banh`, `thuoc` vào
+# `org_fillers.txt` để bỏ bớt, vì chúng là từ thường và cũng là thành tố tên
+# người; liệt kê cụm thì hẹp và kiểm được. Xem mục 28 của docs/verification.md.
+#
+# KHÔNG đưa vào: "ho kinh doanh", "doanh nghiep". Doanh nghiệp hay được đặt đúng
+# bằng tên chủ ("Hộ kinh doanh Nguyễn Văn An"), nên chặn ở đó là mất tên người
+# thật chứ không phải tránh báo thừa.
+tiem vang
+hieu vang
+tiem banh
+tiem thuoc
+hieu thuoc
+tiem tap hoa
+tiem cat toc
+tiem sua xe
+quan com
+quan pho
+quan bia
+nha xe
+nha may
+xi nghiep
+chi nhanh
+hop tac xa

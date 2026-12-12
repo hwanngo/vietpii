@@ -1,0 +1,75 @@
+Anh [[PERSON|Y Thim Bkrông]] đứng tên hộ khẩu tại [[ADDRESS|buôn Kô Tam, xã Ea Tu, thành phố Buôn Ma Thuột]].
+Chị [[PERSON|H'Hen Êban]] nộp đơn xin cấp lại căn cước số [[NATIONAL_ID|066123456789]].
+[[PERSON|Y Blông Knul]] gọi từ số [[PHONE|0905 331 227]] để hỏi về tiền hỗ trợ giống cây.
+Danh sách lớp có thêm em [[PERSON|H'Linh Hwing]], sinh [[DATE_OF_BIRTH|12/08/2010]].
+Ông [[PERSON|Y Mút Mlô]] ký biên bản với tư cách người làm chứng, CMND [[OLD_ID_CARD|245118907]].
+Cán bộ xã ghi tên [[PERSON|H'Nguyên Bdap]] vào sổ theo dõi hộ nghèo.
+Hộ của [[PERSON|Y Khoan Ayŭn]] đã nhận đủ hai đợt hỗ trợ trong năm.
+Chủ rẫy tên [[PERSON|Ksor Hniu]], điện thoại [[PHONE|0384 112 556]], hẹn gặp ở trung tâm xã.
+[[PERSON|Rơ Châm Thuyn]] và [[PERSON|Rơ Lan Bĕ]] cùng ký vào đơn đề nghị làm đường.
+Giấy phép lái xe của [[PERSON|Siu Bơng]] mang số [[DRIVER_LICENSE|810123456789]].
+[[PERSON|Nay Phôn]] trú tại [[ADDRESS|thôn 5, xã Ia Pếch, huyện Ia Grai, tỉnh Gia Lai]].
+Chị [[PERSON|Rmah H'Lưn]] đăng ký tài khoản bằng email [[EMAIL|rmah.hlun@example.vn]].
+Anh [[PERSON|Kpă Dơng]] mang thẻ bảo hiểm y tế số [[HEALTH_INSURANCE|DT4660123456789]].
+Hồ sơ của [[PERSON|Nay H'Bia]] thiếu bản sao hộ khẩu, đã nhắc qua số [[PHONE|0912 445 667]].
+[[PERSON|Siu Thị Blơn]] nhận hàng giúp cả buôn, số của chị là [[PHONE|0356 998 112]].
+Người đại diện nhóm là [[PERSON|Đinh Nhâm]], sinh [[DATE_OF_BIRTH|04/07/1979]].
+[[PERSON|Đinh Thị Hrơng]] đã chuyển về [[ADDRESS|làng Kon Tum Kơ Nâm, phường Thống Nhất, Kon Tum]].
+Thợ xây tên [[PERSON|Đinh Văn Hlum]] để lại số [[PHONE|0345 227 889]] trước khi về làng.
+Trưởng nhóm cồng chiêng là ông [[PERSON|Bok Đinh Tươr]], năm nay đã ngoài bảy mươi.
+Anh [[PERSON|Phú Văn Thẳm]] trình hộ chiếu [[PASSPORT|C4471235]] khi làm thủ tục.
+Chị [[PERSON|Đổng Thị Nhung]] ở [[ADDRESS|thôn Hữu Đức, xã Phước Hữu, huyện Ninh Phước]] xin vay vốn.
+[[PERSON|Thập Văn Lượng]] đăng ký mã số thuế cá nhân [[PERSONAL_TAX_ID|8312446677]].
+Bà [[PERSON|Kiều Thị Mưn]] bán thổ cẩm ở chợ, liên hệ qua số [[PHONE|0987 112 334]].
+Thợ gốm [[PERSON|Dụng Văn Hăng]] nhận đơn đặt 200 sản phẩm cho hội chợ.
+Người khai tên [[PERSON|Thạch Sô Phi]], căn cước [[NATIONAL_ID|091123456789]].
+[[PERSON|Sơn Thị Sà Rinh]] trú tại [[ADDRESS|ấp Trà Sết, xã Vĩnh Hải, huyện Vĩnh Châu, Sóc Trăng]].
+Anh [[PERSON|Chau Sóc Khon]] đã nộp sổ bảo hiểm xã hội số [[SOCIAL_INSURANCE|9412335566]].
+Hồ sơ của [[PERSON|Danh Thị Sà Thi]] được chuyển sang bộ phận một cửa.
+[[PERSON|Kim Sô Phách]] gọi hai lần từ số [[PHONE|0909 445 223]] nhưng chưa gặp được cán bộ.
+Ông [[PERSON|Lâm Hoàng Sà Mách]] xin trích lục giấy khai sinh cho cháu.
+[[PERSON|Giàng A Khúa]] ở [[ADDRESS|bản Sa Pả, xã Tả Phìn, thị xã Sa Pa, Lào Cai]] đã lên xã nhận giấy.
+Chị [[PERSON|Sùng Thị Máy]] sinh ngày [[DATE_OF_BIRTH|20/11/1994]], chưa có số điện thoại riêng.
+Anh [[PERSON|Vàng A Dìn]] mượn số của trưởng bản là [[PHONE|0384 556 778]] để liên lạc.
+Em [[PERSON|Thào Mý Dua]] học lớp 9, IMEI máy mượn của trường là [[DEVICE_ID|353247102991237]].
+[[PERSON|Hầu A Chư]] và [[PERSON|Lý Thị Xoan]] cùng đứng tên một thửa đất.
+Người nhận trợ cấp là bà [[PERSON|Mùa Thị Pàng]], căn cước [[NATIONAL_ID|010123456789]].
+Ông [[PERSON|Nông Văn Khuyến]] đại diện tổ hợp tác, số tài khoản [[BANK_ACCOUNT|8604000112233]].
+Chị [[PERSON|Hoàng Thị Lả]] ở [[ADDRESS|tổ 7, phường Đức Xuân, thành phố Bắc Kạn]] vừa đổi căn cước.
+[[PERSON|Bế Văn Khánh]] đăng ký xe biển [[LICENSE_PLATE|97B1-234.56]] vào tháng trước.
+Hồ sơ ghi tên [[PERSON|Ma Thị Nhèm]], ngày sinh [[DATE_OF_BIRTH|1988-06-03]].
+Anh [[PERSON|Vi Văn Khoắn]] gửi đơn qua email [[EMAIL|vi.khoan@example.org]].
+[[PERSON|Lò Văn Phánh]] lái xe biển [[LICENSE_PLATE|27C-078.11]] chở nông sản xuống chợ huyện.
+Chị [[PERSON|Lường Thị Nhọt]] trú ở [[ADDRESS|bản Ten, xã Thanh Nưa, huyện Điện Biên]].
+Ông [[PERSON|Quàng Văn Pành]] nhận lương qua tài khoản [[BANK_ACCOUNT|0501000998877]].
+[[PERSON|Cà Thị Mỏn]] đã ký nhận tiền đền bù, có người làm chứng ký kèm.
+Trưởng bản [[PERSON|Tòng Văn Nhứa]] xác nhận hộ này sống tại địa phương từ lâu.
+Anh [[PERSON|K'Brồi]] làm việc ở nông trường, số liên lạc [[PHONE|0905 667 889]].
+Chị [[PERSON|Ka Hồng]] nhận thẻ bảo hiểm y tế số [[HEALTH_INSURANCE|DT4680998877665]].
+[[PERSON|K'Thiêm]] và [[PERSON|Ka Nhẹo]] cùng ở [[ADDRESS|thôn 3, xã Đinh Trang Hòa, huyện Di Linh, Lâm Đồng]].
+Hộ của [[PERSON|Điểu Văn Lôi]] đăng ký nuôi 12 con bò theo chương trình hỗ trợ.
+Bà [[PERSON|Điểu Thị Nhum]] khai sinh năm [[DATE_OF_BIRTH|10/02/1961]] theo giấy tờ cũ.
+[[PERSON|Chamaléa Thị Nhung]] ở [[ADDRESS|thôn Ma Hoa, xã Phước Đại, huyện Bác Ái, Ninh Thuận]].
+Anh [[PERSON|Pinăng Văn Tấn]] gọi tới số [[PHONE|0384 221 009]] để hỏi lịch khám.
+Chị [[PERSON|Katơr Thị Nhớ]] chưa có mã số thuế cá nhân nên phải đăng ký mới.
+Người báo tin là [[PERSON|A Lăng Thị Bưng]], trú tại [[ADDRESS|thôn Pơ Ning, xã Lăng, huyện Tây Giang, Quảng Nam]].
+[[PERSON|Bh'riu Văn Chơơr]] đứng tên hợp đồng điện sinh hoạt từ năm ngoái.
+Anh [[PERSON|Zơrâm Thị Blêu]] và anh [[PERSON|Pơloong Văn Đưm]] cùng làm bảo vệ rừng.
+[[PERSON|Hồ Văn Thuyền]] là người Bru - Vân Kiều, căn cước số [[NATIONAL_ID|045123456789]].
+Chị [[PERSON|Trần Thị Mai Khuyên]] phiên dịch giúp cho hộ của [[PERSON|Y Thim Bkrông]] khi làm giấy tờ.
+Cô giáo [[PERSON|Hoàng Thị Mỷ]] dạy lớp ghép ở điểm trường cách bản 6 km.
+Trong buổi họp, [[PERSON|Ksor Hnin]] đề nghị ghi đúng dấu nháy trong tên của mình.
+Tên trên căn cước là [[PERSON|H'Juel Knul]] nhưng sổ hộ khẩu lại ghi thiếu dấu nháy đơn.
+Hệ thống nhập liệu tự bỏ dấu nháy nên [[PERSON|H'Mai Bkrông]] bị tách thành hai bản ghi.
+Huyện Krông Pắk và huyện Krông Búk nằm cách nhau khoảng bốn mươi phút xe.
+Chư Sê, Chư Prông và Chư Păh đều là tên huyện, không phải tên người.
+Đăk Mil, Đăk Song và Đăk R'lấp là ba huyện của cùng một tỉnh.
+Mường Lay, Mường Nhé và Mường Chà là địa danh được nhắc trong báo cáo quy hoạch.
+Chợ Sa Pả họp vào sáng Chủ nhật, chủ yếu bán nông sản và thổ cẩm.
+Các dân tộc Ê Đê, Gia Rai, Ba Na, Chăm và Khmer đều có cách đặt tên riêng.
+Nhóm ngôn ngữ Môn - Khmer gồm nhiều tiếng khác nhau, phần này chỉ nêu tổng quan.
+Lễ hội cồng chiêng năm nay dự kiến tổ chức vào 15/03/2027 tại nhà rông.
+Buôn Kô Tam và buôn Ako Dhông là hai điểm du lịch cộng đồng của thành phố.
+Công ty TNHH Ksor Phát đăng ký ngành nghề vận tải hàng hóa đường bộ.
+Thủy điện Ia Ly và thủy điện Sê San 4 cùng nằm trên một hệ thống sông.
+Tiếng Ê Đê dùng dấu nháy đơn trong nhiều từ, không liên quan tới tên riêng của ai.

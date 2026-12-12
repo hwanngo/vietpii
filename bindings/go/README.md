@@ -48,7 +48,7 @@ thư viện lúc chạy (`install_name_tool` trên macOS, `-rpath` trên Linux).
 
 Bản gốc là [`crates/vietpii-ffi/include/vietpii.h`](../../crates/vietpii-ffi/include/vietpii.h),
 sinh bằng `cbindgen`. Bản trong `bindings/go/include/` là **bản copy**, và nó
-phải có ở đây vì `go get github.com/hwan/vietpii/bindings/go` chỉ tải về cây
+phải có ở đây vì `go get github.com/hwanngo/vietpii/bindings/go` chỉ tải về cây
 thư mục của module này — không có header thì cgo không biên dịch được.
 
 `build.sh` đồng bộ hai bản, và CI kiểm lại rằng chúng khớp nhau. Đừng sửa tay

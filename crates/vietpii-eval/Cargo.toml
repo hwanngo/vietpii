@@ -1,0 +1,26 @@
+[package]
+name = "vietpii-eval"
+description = "Evaluation harness for vietpii: per-entity precision, recall and F1, plus throughput."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+vietpii = { workspace = true, features = ["serde", "parallel"] }
+vietpii-gen.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+
+[[bin]]
+name = "vietpii-eval"
+path = "src/bin/vietpii-eval.rs"
+
+[features]
+default = []
+# Đo cả chế độ có mô hình, bằng chính đường đo của chế độ chỉ-luật.
+ner = ["vietpii/ner"]

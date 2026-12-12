@@ -1,0 +1,422 @@
+//! Tách văn bản thành dãy chữ số và token chữ, một lượt duy nhất.
+
+/// Một dãy chữ số liên tục, có thể có dấu phân cách bên trong.
+///
+/// `0912.345.678` là một dãy: `raw` giữ nguyên văn, `digits` chỉ còn chữ số.
+#[derive(Debug, Clone)]
+pub(crate) struct DigitRun<'a> {
+    /// Byte bắt đầu trong văn bản gốc.
+    pub start: usize,
+    /// Byte kết thúc (exclusive) trong văn bản gốc.
+    pub end: usize,
+    /// Nguyên văn, kể cả dấu phân cách.
+    pub raw: &'a str,
+    /// Chỉ các chữ số.
+    pub digits: String,
+    /// Ký tự ngay trước dãy, nếu có.
+    pub left: Option<char>,
+    /// Ký tự ngay sau dãy, nếu có.
+    pub right: Option<char>,
+    /// Nhóm chữ số (độ dài từng nhóm), ví dụ `0912.345.678` -> `[4, 3, 3]`.
+    pub groups: Vec<usize>,
+}
+
+/// Lùi `idx` về biên ký tự UTF-8 gần nhất không vượt quá nó.
+///
+/// Mọi phép cắt theo khoảng cách byte phải đi qua đây: `&text[a..b]` với `b` rơi
+/// vào giữa một ký tự nhiều byte (`ễ` dài 3 byte) làm panic.
+pub(crate) fn floor_boundary(text: &str, idx: usize) -> usize {
+    let mut i = idx.min(text.len());
+    while i > 0 && !text.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
+}
+
+/// Dấu được phép nằm giữa hai nhóm chữ số.
+fn is_separator(c: char) -> bool {
+    matches!(c, ' ' | '.' | '-' | '\u{00a0}')
+}
+
+/// Số chữ số nhiều nhất mà một thực thể có thể có (số thẻ ngân hàng, 19 số).
+///
+/// Dùng làm giới hạn khi gộp các nhóm chữ số qua dấu phân cách. Không có giới
+/// hạn này thì `"0912345678 0987654321"` — hai số điện thoại cạnh nhau — gộp
+/// thành một dãy 20 chữ số và **cả hai đều bị bỏ sót**.
+const MAX_ENTITY_DIGITS: usize = 19;
+
+impl DigitRun<'_> {
+    /// Dãy có dạng số tiền viết theo nhóm nghìn (`1.200.000`, `15 000 000`).
+    ///
+    /// Dùng để khỏi báo số tiền thành số tài khoản. Điều kiện: có phân cách,
+    /// nhóm đầu 1–3 chữ số, mọi nhóm sau đúng 3 chữ số, và có ít nhất 2 nhóm.
+    pub fn looks_like_grouped_amount(&self) -> bool {
+        // Số 0 dẫn đầu loại bỏ khả năng là số tiền: không ai viết
+        // `001.304.557.912` đồng. Nhưng **mã tỉnh của CCCD luôn bắt đầu bằng 0**
+        // (001 đến 096 theo Phụ lục I TT 17/2024), nên một CCCD viết theo nhóm 3
+        // số — `001 304 557 912`, cách xuất file có thật — rơi đúng vào mẫu
+        // `[3,3,3,3]` và trước đây bị cổng này phủ quyết. Xem mục 26 của
+        // `docs/verification.md`.
+        !self.digits.starts_with('0')
+            && self.groups.len() >= 2
+            && (1..=3).contains(&self.groups[0])
+            && self.groups[1..].iter().all(|g| *g == 3)
+    }
+
+    /// Ký tự liền kề là chữ cái (dãy số nằm trong một mã như `B1234567`).
+    pub fn touches_letter(&self) -> bool {
+        let is_letter = |c: Option<char>| c.is_some_and(|c| c.is_alphabetic());
+        is_letter(self.left) || is_letter(self.right)
+    }
+}
+
+/// Tách mọi dãy chữ số trong `text`.
+pub(crate) fn digit_runs(text: &str) -> Vec<DigitRun<'_>> {
+    let b = text.as_bytes();
+    // Cận trên của số dãy, đếm bằng một lượt quét byte ASCII. `Vec::new()` ở đây
+    // nhân đôi từ 1 lên 65 536 trên ngữ liệu 1,5 MB, cộng lại gần 10 MB cấp phát
+    // cho 4,5 MB dữ liệu. Dãy có thể **gộp** qua dấu ngăn ở vòng dưới, nên số
+    // dãy thô luôn >= số dãy thật.
+    let upper = {
+        let mut n = 0usize;
+        let mut prev = false;
+        for &x in b {
+            let d = x.is_ascii_digit();
+            if d && !prev {
+                n += 1;
+            }
+            prev = d;
+        }
+        n
+    };
+    let mut out = Vec::with_capacity(upper);
+    let mut i = 0usize;
+
+    while i < b.len() {
+        if !b[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        let mut digits = String::new();
+        let mut groups = Vec::new();
+        let mut group = 0usize;
+        let mut end = i;
+
+        while i < b.len() {
+            if b[i].is_ascii_digit() {
+                digits.push(b[i] as char);
+                group += 1;
+                i += 1;
+                end = i;
+                continue;
+            }
+            // Dấu phân cách chỉ được tính khi ngay sau nó là chữ số.
+            let c = text[i..].chars().next().unwrap();
+            let next = i + c.len_utf8();
+            if is_separator(c) && next < b.len() && b[next].is_ascii_digit() {
+                // Chỉ gộp khi nhóm tiếp theo còn vừa trong giới hạn; nếu không,
+                // kết thúc dãy ở đây và để nhóm sau thành một dãy riêng.
+                let next_group = b[next..].iter().take_while(|x| x.is_ascii_digit()).count();
+                if digits.len() + next_group > MAX_ENTITY_DIGITS {
+                    break;
+                }
+                groups.push(group);
+                group = 0;
+                i = next;
+                continue;
+            }
+            break;
+        }
+        groups.push(group);
+
+        let left = text[..start].chars().next_back();
+        let right = text[end..].chars().next();
+        out.push(DigitRun {
+            start,
+            end,
+            raw: &text[start..end],
+            digits,
+            left,
+            right,
+            groups,
+        });
+    }
+    out
+}
+
+/// Một token chữ hoặc chữ-số.
+///
+/// `folded` **mượn** chuỗi đã chuẩn hóa của cả văn bản thay vì cấp phát một
+/// `String` cho từng token: một file 2 MB có khoảng 400 nghìn token, và chừng ấy
+/// lần cấp phát chiếm phần lớn thời gian chạy.
+#[derive(Debug, Clone)]
+pub(crate) struct Word<'a> {
+    /// Byte bắt đầu trong văn bản gốc.
+    pub start: usize,
+    /// Byte kết thúc trong văn bản gốc.
+    pub end: usize,
+    /// Byte bắt đầu trong chuỗi đã chuẩn hóa.
+    pub nstart: usize,
+    /// Byte kết thúc trong chuỗi đã chuẩn hóa.
+    pub nend: usize,
+    /// Nguyên văn.
+    pub raw: &'a str,
+    /// Dạng đã bỏ dấu, chữ thường.
+    pub folded: &'a str,
+    /// Chữ đầu viết hoa.
+    pub capitalized: bool,
+    /// Toàn bộ viết hoa và dài hơn 1 ký tự.
+    pub all_caps: bool,
+    /// Có chứa chữ số.
+    pub has_digit: bool,
+}
+
+impl Word<'_> {
+    /// Token có thể là một thành tố tên người: viết hoa, hoặc toàn hoa, không có số.
+    pub fn name_shaped(&self) -> bool {
+        !self.has_digit && !self.folded.is_empty() && (self.capitalized || self.all_caps)
+    }
+}
+
+/// Tách token chữ/số. Bỏ qua mọi ký tự không phải chữ hoặc số.
+///
+/// Tách trên **chuỗi đã chuẩn hóa** rồi ánh xạ về gốc, nên `folded` chỉ là một
+/// slice chứ không phải chuỗi mới.
+pub(crate) fn words<'a>(text: &'a str, norm: &'a crate::normalize::Normalized) -> Vec<Word<'a>> {
+    let hay = norm.text();
+    // Đếm trước số token, thay vì đoán theo độ dài.
+    //
+    // Ước lượng cũ là `hay.len() / 6`. Nó **hụt**: văn xuôi tiếng Việt thực tế
+    // đo được 5,78 byte mỗi token, nên trên 1,5 MB nó đặt trước 257 437 chỗ cho
+    // 267 369 token. Hụt 3,9% không có nghĩa là phí 3,9% — `Vec` **nhân đôi**:
+    // dung lượng nhảy lên 434 842, tức 31 MB cho 19 MB dữ liệu, và trong lúc
+    // chuyển thì đệm cũ 16,5 MB còn sống cùng đệm mới. Một dòng đoán sai làm
+    // đỉnh bộ nhớ đội lên gần 30 MB.
+    //
+    // Con số dưới đây là **cận trên**, không phải ước lượng: quy tắc nối nháy
+    // đơn bên dưới (`H'Hen`) chỉ gộp các dãy lại, không bao giờ tách thêm, nên
+    // số dãy chữ-số thô luôn >= số token. Đặt trước cận trên thì không bao giờ
+    // phải cấp phát lại, và văn bản không có chữ nào thì đặt trước 0 chỗ — điều
+    // mà cách chia theo độ dài không làm được. Xem `docs/performance.md`.
+    let upper = {
+        let mut n = 0usize;
+        let mut prev = false;
+        for c in hay.chars() {
+            let a = c.is_alphanumeric();
+            if a && !prev {
+                n += 1;
+            }
+            prev = a;
+        }
+        n
+    };
+    let mut out = Vec::with_capacity(upper);
+    let mut iter = hay.char_indices().peekable();
+
+    while let Some((i, c)) = iter.next() {
+        if !c.is_alphanumeric() {
+            continue;
+        }
+        let nstart = i;
+        let mut nend = i + c.len_utf8();
+        while let Some(&(j, c2)) = iter.peek() {
+            if c2.is_alphanumeric() {
+                nend = j + c2.len_utf8();
+                iter.next();
+            } else if c2 == '\'' || c2 == '\u{2019}' {
+                // Nháy đơn nằm **giữa hai chữ** là một phần của từ, không phải
+                // dấu ngăn: tên của người Ê Đê, Cơ Ho, Cơ Tu dùng nó bên trong
+                // một thành tố — `H'Hen`, `K'Brồi`, `Bh'riu`. Tách ở đây thì dãy
+                // token đứt ngay giữa tên, và cả cái tên biến mất khỏi kết quả.
+                //
+                // Chỉ nối khi còn chữ ở sau, nên nháy đóng ngoặc (`'xin chào'`)
+                // vẫn là dấu ngăn như trước.
+                iter.next();
+                match iter.peek() {
+                    Some(&(k, c3)) if c3.is_alphabetic() => {
+                        nend = k + c3.len_utf8();
+                        iter.next();
+                    }
+                    _ => break,
+                }
+            } else {
+                break;
+            }
+        }
+        let folded = &hay[nstart..nend];
+        let span = norm.to_original(nstart..nend);
+        let raw = &text[span.clone()];
+        let mut letters = raw.chars().filter(|c| c.is_alphabetic());
+        let first_upper = raw.chars().next().is_some_and(char::is_uppercase);
+        let all_caps = {
+            let mut n = 0usize;
+            let mut all = true;
+            for l in letters.by_ref() {
+                n += 1;
+                if !l.is_uppercase() {
+                    all = false;
+                }
+            }
+            n > 1 && all
+        };
+        out.push(Word {
+            start: span.start,
+            end: span.end,
+            nstart,
+            nend,
+            raw,
+            folded,
+            capitalized: first_upper,
+            all_caps,
+            has_digit: folded.bytes().any(|b| b.is_ascii_digit()),
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+mod apostrophe_tests {
+    use crate::normalize::Normalized;
+
+    fn toks(text: &str) -> Vec<String> {
+        let n = Normalized::new(text);
+        super::words(text, &n)
+            .iter()
+            .map(|w| w.raw.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn an_apostrophe_between_letters_stays_inside_the_word() {
+        // Tên Ê Đê, Cơ Ho, Cơ Tu dùng nháy đơn **bên trong** một thành tố:
+        // `H'Hen` là một thành tố, không phải `H` cộng `Hen`.
+        assert_eq!(toks("H'Hen Êban"), vec!["H'Hen", "Êban"]);
+        assert_eq!(toks("K'Brồi"), vec!["K'Brồi"]);
+        assert_eq!(toks("Bh'riu Văn Chơơr"), vec!["Bh'riu", "Văn", "Chơơr"]);
+    }
+
+    #[test]
+    fn an_apostrophe_not_between_letters_still_separates() {
+        // Nháy mở/đóng ngoặc kép không được dính vào từ.
+        assert_eq!(
+            toks("nói 'xin chào' nhé"),
+            vec!["nói", "xin", "chào", "nhé"]
+        );
+        assert_eq!(toks("Minh' "), vec!["Minh"]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_simple_runs() {
+        let r = digit_runs("abc 123 def 4567");
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0].digits, "123");
+        assert_eq!(r[1].digits, "4567");
+        assert_eq!(r[1].raw, "4567");
+    }
+
+    #[test]
+    fn joins_across_single_separators() {
+        for text in ["0912.345.678", "0912 345 678", "0912-345-678"] {
+            let r = digit_runs(text);
+            assert_eq!(r.len(), 1, "{text}");
+            assert_eq!(r[0].digits, "0912345678", "{text}");
+            assert_eq!(r[0].groups, vec![4, 3, 3], "{text}");
+        }
+    }
+
+    #[test]
+    fn does_not_join_beyond_the_longest_entity() {
+        // Hai số điện thoại cạnh nhau phải là hai dãy, không phải một dãy 20 số.
+        let r = digit_runs("0912345678 0987654321");
+        assert_eq!(r.len(), 2, "{r:?}");
+        assert_eq!(r[0].digits, "0912345678");
+        assert_eq!(r[1].digits, "0987654321");
+
+        // Số thẻ 16 số viết theo nhóm 4 vẫn gộp bình thường.
+        let card = digit_runs("9704 1234 5678 9012");
+        assert_eq!(card.len(), 1, "{card:?}");
+        assert_eq!(card[0].digits, "9704123456789012");
+
+        // Thẻ rồi tới năm hết hạn: tách đúng chỗ.
+        let both = digit_runs("9704 1234 5678 9012 2028");
+        assert_eq!(both.len(), 2, "{both:?}");
+        assert_eq!(both[0].digits, "9704123456789012");
+        assert_eq!(both[1].digits, "2028");
+    }
+
+    #[test]
+    fn does_not_join_across_slash_or_double_space() {
+        let r = digit_runs("01/01/1990");
+        assert_eq!(
+            r.iter().map(|x| x.digits.as_str()).collect::<Vec<_>>(),
+            ["01", "01", "1990"]
+        );
+        let r2 = digit_runs("12  34");
+        assert_eq!(r2.len(), 2);
+    }
+
+    #[test]
+    fn detects_grouped_amounts() {
+        assert!(digit_runs("1.200.000")[0].looks_like_grouped_amount());
+        assert!(digit_runs("15 000 000")[0].looks_like_grouped_amount());
+        assert!(!digit_runs("0912.345.678")[0].looks_like_grouped_amount());
+        assert!(!digit_runs("001199012345")[0].looks_like_grouped_amount());
+        // Số 0 dẫn đầu: CCCD viết theo nhóm, không phải số tiền.
+        assert!(!digit_runs("001 304 557 912")[0].looks_like_grouped_amount());
+        assert!(!digit_runs("036.188.472.905")[0].looks_like_grouped_amount());
+        // Không có số 0 dẫn đầu thì vẫn là số tiền như cũ.
+        assert!(digit_runs("123 456 789 012")[0].looks_like_grouped_amount());
+    }
+
+    #[test]
+    fn records_adjacent_chars() {
+        let r = digit_runs("B1234567x");
+        assert_eq!(r[0].left, Some('B'));
+        assert_eq!(r[0].right, Some('x'));
+        assert!(r[0].touches_letter());
+        let r2 = digit_runs(" 123 ");
+        assert!(!r2[0].touches_letter());
+    }
+
+    #[test]
+    fn spans_are_char_aligned_with_unicode() {
+        let text = "Số điện thoại 0912345678 của Nguyễn";
+        let r = digit_runs(text);
+        assert_eq!(r.len(), 1);
+        assert_eq!(&text[r[0].start..r[0].end], "0912345678");
+    }
+
+    #[test]
+    fn tokenizes_words_with_diacritics() {
+        let text = "Anh NGUYỄN Văn a1";
+        let n = crate::normalize::Normalized::new(text);
+        let w = words(text, &n);
+        let got: Vec<_> = w
+            .iter()
+            .map(|x| (x.raw, x.folded, x.capitalized, x.all_caps, x.has_digit))
+            .collect();
+        assert_eq!(got[0], ("Anh", "anh", true, false, false));
+        assert_eq!(got[1], ("NGUYỄN", "nguyen", true, true, false));
+        assert_eq!(got[2], ("Văn", "van", true, false, false));
+        assert_eq!(got[3], ("a1", "a1", false, false, true));
+        assert!(w[1].name_shaped());
+        assert!(!w[3].name_shaped());
+    }
+
+    #[test]
+    fn word_spans_slice_cleanly() {
+        let text = "Trần Thị Bích Hợp, ĐC: 12 Lê Lợi";
+        let n = crate::normalize::Normalized::new(text);
+        for w in words(text, &n) {
+            assert_eq!(&text[w.start..w.end], w.raw);
+            assert_eq!(&n.text()[w.nstart..w.nend], w.folded);
+            assert_eq!(crate::normalize::fold(w.raw), w.folded);
+        }
+    }
+}
