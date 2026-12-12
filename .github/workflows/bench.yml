@@ -20,14 +20,14 @@ jobs:
     name: thông lượng
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
       # Máy chạy CI dùng chung nên số tuyệt đối dao động; cái cần theo dõi là
       # **thay đổi tương đối** so với lần chạy trước trên cùng loại máy.
       - name: lấy dữ liệu criterion đã lưu
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: target/criterion
           key: criterion-${{ runner.os }}-${{ github.sha }}
@@ -58,7 +58,7 @@ jobs:
             echo "::warning::criterion báo chậm đi — xem phần tóm tắt"
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: bench-output

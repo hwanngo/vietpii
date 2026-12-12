@@ -28,7 +28,7 @@ jobs:
       matrix:
         target: [analyze, normalize, redact_roundtrip]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # cargo-fuzz cần nightly (sanitizer).
       - uses: dtolnay/rust-toolchain@nightly
       - uses: Swatinem/rust-cache@v2
@@ -37,7 +37,7 @@ jobs:
       # Giữ corpus giữa các lần chạy: fuzz bắt đầu lại từ số không mỗi lần sẽ chỉ
       # dò mãi phần nông nhất của không gian đầu vào.
       - name: lấy corpus
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: fuzz/corpus/${{ matrix.target }}
           key: fuzz-${{ matrix.target }}-${{ github.run_id }}
@@ -51,7 +51,7 @@ jobs:
 
       - name: lưu đầu vào làm sập
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-artifacts-${{ matrix.target }}
           path: fuzz/artifacts/${{ matrix.target }}

@@ -23,7 +23,7 @@ jobs:
     name: đo chất lượng
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
@@ -40,7 +40,7 @@ jobs:
 
       - name: bình luận bảng F1 lên PR
         if: github.event_name == 'pull_request'
-        uses: marocchino/sticky-pull-request-comment@v2
+        uses: marocchino/sticky-pull-request-comment@v4
         with:
           header: vietpii-quality
           path: eval/current.md
@@ -49,7 +49,7 @@ jobs:
         if: always()
         run: cat eval/current.md >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: eval-report
