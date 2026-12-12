@@ -27,9 +27,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # Ghim phiên bản: header là artifact được commit, nên phép so chỉ có nghĩa
+      # khi hai bên dùng cùng một bộ sinh. Để `cbindgen` trôi theo bản mới nhất
+      # thì một ngày nào đó nó đổi cách xuất doc comment và CI đỏ mà không ai
+      # đụng vào code — đúng loại đỏ làm người ta mất lòng tin vào CI.
       - uses: taiki-e/install-action@v2
         with:
-          tool: cbindgen
+          tool: cbindgen@0.29.4
       # Header là API công khai: Go đọc nó qua cgo, và người dùng C đọc nó
       # trực tiếp. Nếu chỉ sinh lúc build thì một thay đổi ABI sẽ lặng lẽ đi
       # qua review — nên nó được commit, và job này giữ cho bản commit đúng.

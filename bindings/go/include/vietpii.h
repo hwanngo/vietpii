@@ -457,6 +457,9 @@ VietpiiStatus vietpii_engine_new(const VietpiiEngineOptions *options, VietpiiEng
 
 /**
  * Số thực thể engine này đang bật.
+ * # Safety
+ *
+ * `h` phải là NULL hoặc một handle do vietpii trả về và chưa giải phóng.
  */
 size_t vietpii_engine_entity_len(const VietpiiEngine *h);
 
@@ -465,6 +468,9 @@ size_t vietpii_engine_entity_len(const VietpiiEngine *h);
  *
  * Chuỗi là tĩnh: hiệu lực suốt đời tiến trình, kể cả sau khi engine bị hủy.
  * `ptr == NULL` nếu chỉ số ngoài phạm vi.
+ * # Safety
+ *
+ * `h` phải là NULL hoặc một handle do vietpii trả về và chưa giải phóng.
  */
 VietpiiStr vietpii_engine_entity_at(const VietpiiEngine *h, size_t index);
 
@@ -542,6 +548,9 @@ VietpiiStr vietpii_status_name(VietpiiStatus status);
 
 /**
  * Số kết quả. `NULL` trả về 0.
+ * # Safety
+ *
+ * `h` phải là NULL hoặc một handle do vietpii trả về và chưa giải phóng.
  */
 size_t vietpii_findings_len(const VietpiiFindings *h);
 
@@ -550,6 +559,9 @@ size_t vietpii_findings_len(const VietpiiFindings *h);
  *
  * Mảng và mọi chuỗi bên trong có hiệu lực cho tới khi gọi
  * `vietpii_findings_free()`. Trả về NULL nếu `h` là NULL hoặc không có kết quả.
+ * # Safety
+ *
+ * `h` phải là NULL hoặc một handle do vietpii trả về và chưa giải phóng.
  */
 const VietpiiFinding *vietpii_findings_data(const VietpiiFindings *h);
 
@@ -557,6 +569,9 @@ const VietpiiFinding *vietpii_findings_data(const VietpiiFindings *h);
  * Dòng giải thích thứ `note` của kết quả thứ `index`.
  *
  * Trả về `ptr == NULL` nếu chỉ số ngoài phạm vi.
+ * # Safety
+ *
+ * `h` phải là NULL hoặc một handle do vietpii trả về và chưa giải phóng.
  */
 VietpiiStr vietpii_findings_note(const VietpiiFindings *h, size_t index, size_t note);
 
@@ -571,26 +586,41 @@ void vietpii_findings_free(VietpiiFindings *h);
 
 /**
  * Văn bản đã che. Hiệu lực tới khi gọi `vietpii_redaction_free()`.
+ * # Safety
+ *
+ * `h` phải là NULL hoặc một handle do vietpii trả về và chưa giải phóng.
  */
 VietpiiStr vietpii_redaction_text(const VietpiiRedaction *h);
 
 /**
  * Số mục trong bảng ánh xạ.
+ * # Safety
+ *
+ * `h` phải là NULL hoặc một handle do vietpii trả về và chưa giải phóng.
  */
 size_t vietpii_redaction_mapping_len(const VietpiiRedaction *h);
 
 /**
  * Con trỏ tới mảng ánh xạ, dài `vietpii_redaction_mapping_len()` phần tử.
+ * # Safety
+ *
+ * `h` phải là NULL hoặc một handle do vietpii trả về và chưa giải phóng.
  */
 const VietpiiMapping *vietpii_redaction_mapping_data(const VietpiiRedaction *h);
 
 /**
  * 1 nếu mọi giá trị đều khôi phục lại được.
+ * # Safety
+ *
+ * `h` phải là NULL hoặc một handle do vietpii trả về và chưa giải phóng.
  */
 uint8_t vietpii_redaction_is_fully_reversible(const VietpiiRedaction *h);
 
 /**
  * 1 nếu khôi phục sẽ ra đúng văn bản gốc từng byte.
+ * # Safety
+ *
+ * `h` phải là NULL hoặc một handle do vietpii trả về và chưa giải phóng.
  */
 uint8_t vietpii_redaction_is_byte_exact(const VietpiiRedaction *h);
 
