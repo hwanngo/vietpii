@@ -24,7 +24,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # Chạy tay (`workflow_dispatch`) thì không có tag nào để so: GITHUB_REF_NAME
+      # sẽ là tên nhánh. Trước đây bước này so thẳng và nên `workflow_dispatch`
+      # tuy có khai vẫn luôn chết ngay tại đây — tức là đúng lúc cần diễn tập
+      # nhất thì không diễn tập được, mà mọi bước publish lại không rút lại được.
       - name: tag phải khớp version trong Cargo.toml
+        if: github.event_name != 'workflow_dispatch'
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME#v}"
@@ -117,6 +122,11 @@ jobs:
   publish-crates:
     name: crates.io
     needs: [check, wheels, sdist, npm-package]
+    # Diễn tập (`workflow_dispatch`) dừng trước mọi việc công bố. Chỉ nới phép
+    # so tag ở `check` là chưa đủ: khi đó lần chạy tay vẫn đi tới cổng duyệt
+    # environment, và ai bấm Approve theo quán tính là phát hành thật từ nhánh,
+    # không tag nào cả. Nên chặn ở đây, không chặn bằng thói quen của người bấm.
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: release
     steps:
@@ -144,6 +154,11 @@ jobs:
   publish-pypi:
     name: PyPI
     needs: [check, wheels, sdist, npm-package]
+    # Diễn tập (`workflow_dispatch`) dừng trước mọi việc công bố. Chỉ nới phép
+    # so tag ở `check` là chưa đủ: khi đó lần chạy tay vẫn đi tới cổng duyệt
+    # environment, và ai bấm Approve theo quán tính là phát hành thật từ nhánh,
+    # không tag nào cả. Nên chặn ở đây, không chặn bằng thói quen của người bấm.
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: release
     steps:
@@ -160,6 +175,11 @@ jobs:
   publish-npm:
     name: npm
     needs: [check, wheels, sdist, npm-package]
+    # Diễn tập (`workflow_dispatch`) dừng trước mọi việc công bố. Chỉ nới phép
+    # so tag ở `check` là chưa đủ: khi đó lần chạy tay vẫn đi tới cổng duyệt
+    # environment, và ai bấm Approve theo quán tính là phát hành thật từ nhánh,
+    # không tag nào cả. Nên chặn ở đây, không chặn bằng thói quen của người bấm.
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: release
     # Trusted publishing qua OIDC: không có token nào trong secrets. npm thu hồi
@@ -310,6 +330,7 @@ jobs:
   github-release:
     name: GitHub Release
     needs: [publish-crates, publish-pypi, publish-npm, java-jar]
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
