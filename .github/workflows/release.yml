@@ -400,8 +400,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          # Bản prerelease phải được đánh dấu là prerelease. Thiếu cờ này thì
+          # `gh release create` tạo ra một bản **chính thức**, và hệ quả không
+          # chỉ là cái nhãn: GitHub coi release mới nhất không-prerelease là
+          # "Latest", nên trang chủ kho sẽ quảng cáo một bản rc như bản ổn định,
+          # và `gh release view --json` của người khác cũng đọc ra như vậy.
+          # v0.1.0-rc.2 đã bị đúng lỗi này và phải sửa tay sau khi phát hành.
+          #
+          # Suy từ tên tag, không từ một input riêng: SemVer nói đuôi sau dấu
+          # `-` đầu tiên là prerelease, và job `check` ở trên đã bắt tag khớp
+          # đúng version trong Cargo.toml rồi, nên tên tag là nguồn đáng tin.
+          pre=""
+          case "$GITHUB_REF_NAME" in
+            *-*) pre="--prerelease"; echo "$GITHUB_REF_NAME là prerelease" ;;
+            *)   echo "$GITHUB_REF_NAME là bản chính thức" ;;
+          esac
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
+            $pre \
             artifacts/wheels-*/* artifacts/npm-pkg/*.wasm \
             artifacts/java-jar/*.jar
