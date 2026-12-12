@@ -231,7 +231,7 @@ loại này, và câu giải thích nay nói cả hai tên thay vì khẳng đ�
 | `phone_prefixes.csv` | QĐ 2036/QĐ-BTTTT; MNP theo TT 35/2017/TT-BTTTT | ⚠️ **một phần** | 37 đầu số di động đã đối chiếu; mã vùng cố định mới xác minh 42/63. Cột nhà mạng = khối được cấp, không phải nhà mạng hiện tại. |
 | `plate_codes.csv` | TT 79/2024/TT-BCA | ❌ **chưa đối chiếu** | Nguồn tra cứu trả HTTP 403. **Định dạng** đã xác minh, kể cả điều khoản chuyển tiếp. |
 | `admin_units.csv` | Nghị quyết 60-NQ/TW, sáp nhập 2025 | ⚠️ **một phần** | 34 tỉnh từ 12/06/2025. Các nguồn thứ cấp **mâu thuẫn nhau** ở vài cặp sáp nhập — cần đối chiếu nghị quyết gốc. Giữ cả danh mục cũ 63 tỉnh vì văn bản lịch sử vẫn dùng. |
-| `surnames/middle/given_names.txt` | — | ➖ không áp dụng | Dữ liệu ngôn ngữ. Một phần từ duyet/vietnamese-namedb (MIT, Copyright (c) 2016 Van-Duyet Le). |
+| `surnames/middle/given_names.txt` | — | ➖ không áp dụng | Dữ liệu ngôn ngữ. Một phần từ duyet/vietnamese-namedb (MIT) — permission notice nằm trong header `given_names.txt`. |
 | BHXH / BHYT | QĐ 1351/QĐ-BHXH | ❌ **chưa đối chiếu** | Cấu trúc 15 ký tự lấy từ nguồn thứ cấp. |
 
 ## Đã xác minh

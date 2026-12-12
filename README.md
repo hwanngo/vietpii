@@ -315,11 +315,11 @@ thử nghiệm do chính tổ chức thẻ công bố.
 - Đỉnh bộ nhớ 40× đầu vào; còn hai hướng hạ nữa chưa thử.
 - `decode_percent_encoding` chỉ có ở lõi Rust và CLI, **chưa lộ ra binding nào**.
 
-## Ghi công
-
-Một phần từ điển tên lấy từ [duyet/vietnamese-namedb](https://github.com/duyet/vietnamese-namedb)
-(MIT, Copyright (c) 2016 Van-Duyet Le).
-
 ## Giấy phép
 
 MIT **hoặc** Apache-2.0, tùy bạn chọn.
+
+Một phần từ điển tên lấy từ [duyet/vietnamese-namedb](https://github.com/duyet/vietnamese-namedb)
+(MIT, Copyright (c) 2016 Van-Duyet Le). Permission notice của nguồn đó nằm trong
+header của `crates/vietpii/data/given_names.txt`, tức ngay trong chính file dữ
+liệu, nên nó đi theo mọi bản phát hành.
