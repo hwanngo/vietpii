@@ -9,11 +9,22 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ## [Chưa phát hành]
 
-Chưa có gì sau 0.1.0.
+Chưa có gì sau 0.1.0-rc.1.
 
-## [0.1.0] — chưa phát hành
+## [0.1.0-rc.1]
 
-Bản đầu tiên. Chưa có gì trên registry nào, nên không có gì để so với bản trước.
+Bản thử đầu tiên. Chưa có gì trên registry nào, nên không có gì để so với bản
+trước.
+
+Vì sao là `rc` chứ không phải `0.1.0`: một số phiên bản đã dùng là mất vĩnh viễn
+ở cả bốn chợ (Maven Central không bao giờ cho gỡ, crates.io chỉ `yank`, PyPI
+không cho dùng lại số, proxy của Go cache vĩnh viễn), mà đường ống phát hành này
+chưa từng chạy thật lần nào. Bản `rc` để đổi lấy quyền sai một lần.
+
+Trên npm nó mang thẻ `next`, không phải `latest`, nên `npm i vietpii-wasm` vẫn
+chưa kéo về bản này.
+
+Nội dung dưới đây là nội dung dự kiến của `0.1.0`.
 
 ### Thêm
 

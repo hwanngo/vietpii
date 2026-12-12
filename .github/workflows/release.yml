@@ -169,7 +169,22 @@ jobs:
       # rõ ràng**: nó không nhận ra môi trường OIDC rồi rơi về xác thực bằng
       # token, và vì không có token nên chết với ENEEDAUTH. Nâng cho chắc.
       - run: npm install -g npm@latest && npm --version
-      - run: npm publish --access public
+      # Một bản prerelease KHÔNG được chiếm thẻ `latest`. `npm publish` gắn
+      # `latest` mặc định bất kể số phiên bản — khác hẳn crates.io, nơi
+      # prerelease tự bị loại khỏi phép giải phụ thuộc. Thiếu bước này thì
+      # `npm i vietpii-wasm` kéo về đúng bản rc.
+      - name: chọn dist-tag theo version
+        id: disttag
+        run: |
+          set -euo pipefail
+          ver=$(node -p "require('./pkg/package.json').version")
+          case "$ver" in
+            *-*) tag=next ;;
+            *)   tag=latest ;;
+          esac
+          echo "version=$ver → dist-tag=$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - run: npm publish --access public --tag "${{ steps.disttag.outputs.tag }}"
         working-directory: pkg
 
   # Java không lên Maven Central (chưa có khoá ký và tài khoản Sonatype), nên jar
