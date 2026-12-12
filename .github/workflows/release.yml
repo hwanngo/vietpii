@@ -193,8 +193,8 @@ jobs:
         with:
           name: npm-pkg
           path: pkg
-      # v6 + Node 24 là đúng cặp tài liệu npm đưa cho OIDC; `package-manager-cache`
-      # cũng là input từ v5 trở đi, để ở v4 thì nó bị bỏ qua lặng lẽ.
+      # Node 24 là bản tài liệu npm đưa cho OIDC; `package-manager-cache` là input
+      # từ setup-node v5 trở đi, để ở v4 thì nó bị bỏ qua lặng lẽ.
       - uses: actions/setup-node@v7
         with:
           node-version: "24"            # OIDC đòi Node >= 22.14.0
