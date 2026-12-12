@@ -62,13 +62,41 @@ Trên bộ test tổng hợp 400 mẫu, cả ba cấu hình chịu cùng điều
 | `PERSON` | từ điển họ/đệm/tên + ngữ cảnh; mô hình là tùy chọn | ✓ |
 | `ADDRESS` | tín hiệu cấu trúc + danh mục đơn vị hành chính trước và sau sắp xếp 2025 | ✓ |
 
+## Cài đặt
+
+| Gói | Chợ | Cài |
+|---|---|---|
+| `vietpii` | [crates.io](https://crates.io/crates/vietpii) · [docs.rs](https://docs.rs/vietpii) | `cargo add vietpii` |
+| `vietpii-cli` | [crates.io](https://crates.io/crates/vietpii-cli) | `cargo install vietpii-cli` |
+| `vietpii-llm` | [crates.io](https://crates.io/crates/vietpii-llm) · [docs.rs](https://docs.rs/vietpii-llm) | `cargo add vietpii-llm` |
+| `vietpii` (Python) | [PyPI](https://pypi.org/project/vietpii/) | `pip install vietpii` |
+| `vietpii-wasm` | [npm](https://www.npmjs.com/package/vietpii-wasm) | `npm install vietpii-wasm` |
+| Go | theo kho | `go get github.com/hwanngo/vietpii/bindings/go` |
+
+Ruby và Java chưa lên chợ nào: gem nằm ở [`bindings/ruby`](bindings/ruby), còn jar
+có sẵn ở [Releases](https://github.com/hwanngo/vietpii/releases).
+
+### Trong lúc còn là bản thử
+
+Phiên bản duy nhất đang công khai là prerelease (`0.1.0-rc.2`). Hầu hết công cụ
+phục vụ prerelease khi chưa có bản ổn định nào, nên các lệnh trên chạy đúng như
+đã ghi — **trừ `cargo install`**, vì nó giải theo `*` và `*` loại prerelease:
+
+```bash
+cargo install vietpii-cli --version 0.1.0-rc.2
+```
+
+Cũng vì vậy, đừng viết tay `vietpii = "0.1"` vào `Cargo.toml`: dải đó không khớp
+một prerelease nào. Dùng `cargo add vietpii` và để cargo tự điền.
+
+Cả hai điều này tự hết khi `0.1.0` ra mắt; lệnh trong bảng không phải sửa.
+
 ## Dùng
 
 ### Rust
 
-```toml
-[dependencies]
-vietpii = "0.1"
+```bash
+cargo add vietpii
 ```
 
 ```rust
@@ -89,7 +117,7 @@ assert_eq!(out.restore(), "Gọi 0912345678 cho anh An");
 ### CLI
 
 ```bash
-cargo install vietpii-cli
+cargo install vietpii-cli --version 0.1.0-rc.2   # xem mục Cài đặt
 
 echo "SĐT 0912345678" | vietpii analyze
 vietpii redact --operator pseudonymize --mapping map.json ho-so.txt

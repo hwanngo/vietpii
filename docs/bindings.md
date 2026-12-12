@@ -11,7 +11,7 @@ offset nào có thể xảy ra, và thư viện có chạy được ở đâu.
 | JavaScript / TypeScript | **WASM** | `crates/vietpii-wasm` | `npm install vietpii-wasm` |
 | Go | **C ABI** + cgo | `crates/vietpii-ffi` → `bindings/go` | Rust toolchain, tự dựng |
 | Java | **C ABI** + Panama | `crates/vietpii-ffi` → `bindings/java` | JDK 22+, thư viện nhúng trong jar |
-| Ruby | **C ABI** + gem `ffi` | `crates/vietpii-ffi` → `bindings/ruby` | `gem install vietpii` |
+| Ruby | **C ABI** + gem `ffi` | `crates/vietpii-ffi` → `bindings/ruby` | chưa lên RubyGems; dựng từ kho |
 | C / C++ | **C ABI** trực tiếp | `crates/vietpii-ffi` | header + thư viện |
 
 ## Vì sao Python đi PyO3
