@@ -100,19 +100,28 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
-      # Ghim, và lý do cụ thể hơn vẻ ngoài: mặc định của action là `latest`, mà
-      # nó giải `latest` bằng một lần gọi API GitHub lúc chạy. Khi lần gọi đó
-      # hỏng, action **không báo lỗi** — nó in "Searching the latest version"
-      # rồi lặng lẽ rơi về bản dự phòng ghi cứng **v0.9.1**, ra đời năm 2020.
-      # Bản đó có trước khi Cargo có thừa kế workspace (1.64, 2022), nên nó chết
-      # ở `license.workspace = true` trong `crates/vietpii-wasm/Cargo.toml`:
-      # "invalid type: map, expected a string for key `package.license`".
+      # Ghim bản wasm-pack, và cài bằng `install-action` chứ không phải
+      # `jetli/wasm-pack-action`.
       #
-      # Đã gặp thật: cùng một commit, lần chạy 13:17 cài v0.15.1 và xanh, lần
-      # 13:26 cài v0.9.1 và đỏ. Ghim thì bỏ hẳn lần tra đó.
-      - uses: jetli/wasm-pack-action@v0.4.0
+      # Chỗ ghim có lý do cụ thể, rút ra từ `jetli` hồi còn dùng nó: mặc định của
+      # action đó là `latest`, giải bằng một lần gọi API GitHub lúc chạy. Khi lần
+      # gọi đó hỏng, nó **không báo lỗi** — chỉ in "Searching the latest version"
+      # rồi lặng lẽ rơi về bản dự phòng ghi cứng **v0.9.1**, ra đời năm 2020. Bản
+      # đó có trước khi Cargo có thừa kế workspace (1.64, 2022), nên chết ở
+      # `license.workspace = true` trong `crates/vietpii-wasm/Cargo.toml`:
+      # "invalid type: map, expected a string for key `package.license`". Đã gặp
+      # thật: cùng một commit, lần chạy 13:17 cài v0.15.1 và xanh, lần 13:26 cài
+      # v0.9.1 và đỏ.
+      #
+      # `install-action` lấy thẳng từ GitHub Releases nên không có chế độ hỏng
+      # ấy, và nó bỏ luôn một phụ thuộc đã chết: `jetli/wasm-pack-action` dừng ở
+      # v0.4.0 (23/11/2022), `action.yml` vẫn khai `using: node16`, và GitHub
+      # cảnh báo runtime quá hạn ở mỗi lần chạy. Nâng phiên bản không chữa được —
+      # v0.4.0 **là** bản mới nhất, kho đã bỏ hoang bốn năm. Kho này vốn đã dùng
+      # install-action cho nextest và cargo-fuzz.
+      - uses: taiki-e/install-action@v2
         with:
-          version: 'v0.15.1'
+          tool: wasm-pack@0.15.1
       - run: wasm-pack build --release --target web --out-name vietpii crates/vietpii-wasm
       - uses: actions/upload-artifact@v7
         with:
