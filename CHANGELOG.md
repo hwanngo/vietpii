@@ -13,10 +13,17 @@ Chưa có gì sau 0.1.0-rc.2.
 
 ## [0.1.0-rc.2]
 
-Giống hệt 0.1.0-rc.1 về mã nguồn. Phải nhảy số vì npm đã ghi nhận
-`vietpii-wasm@0.1.0-rc.1` trong một lần publish hỏng giữa chừng: nội dung không
-bao giờ công khai, registry chỉ còn placeholder `0.0.0-stage`, nhưng npm không
-cho dùng lại số phiên bản đã ghi nhận — kể cả khi nó chưa từng tồn tại thật.
+Giống hệt 0.1.0-rc.1 về mã nguồn; không sửa một dòng nào.
+
+Số này sinh ra từ một chẩn đoán sai trong lúc đưa gói wasm lên npm. Lần publish
+đầu dừng ở cửa 2FA, và ở thời điểm tra cứu thì `npm stage list` trả rỗng còn npm
+báo `409 Cannot stage previously published version` — hai tín hiệu cùng dẫn tới
+kết luận rằng số `0.1.0-rc.1` đã bị tiêu. Thực tế bản đó chỉ đang *chờ duyệt*, và
+nó lên sóng vài phút sau. Khi phát hiện ra thì rc.2 đã nâng xong và đẩy đi, nên
+giữ luôn thay vì lùi lại — rc.2 là phiên bản đi tới mọi chợ.
+
+Hệ quả còn thấy được trên npm: `vietpii-wasm@0.1.0-rc.1` vẫn công khai, bên cạnh
+placeholder `0.0.0-stage` mà staged publishing tạo ra để giữ tên gói.
 
 ## [0.1.0-rc.1]
 

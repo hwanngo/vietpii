@@ -239,9 +239,33 @@ jobs:
       # ở dưới có thể chạy xong trong khi npm còn chưa live. Đó là đánh đổi có
       # chủ ý: npm là registry duy nhất ở đây còn gỡ lại được, nên để nó chờ một
       # cái gật của người là rẻ hơn để nó tự bay ra như crates.io và PyPI.
-      - run: npm stage publish --access public --tag "${{ steps.disttag.outputs.tag }}"
+      # Bỏ qua nếu phiên bản đã nằm trên npm. Không phải để cho tiện: ba job
+      # publish là anh em song song, một cái hỏng KHÔNG chặn hai cái kia, mà
+      # crates.io thì không xoá được còn PyPI không cho đẩy lại cùng phiên bản.
+      # Nên một lần phát hành hỏng giữa chừng để lại trạng thái nửa vời, và lần
+      # chạy lại phải đi tiếp được qua phần đã xong thay vì chết ở đó.
+      #
+      # Dự án này đã rơi đúng vào cảnh ấy trong lần bootstrap npm: `0.1.0-rc.1`
+      # lên sóng bằng tay, nên nếu tag lại đúng số đó thì job này chết vì 409 và
+      # kéo theo `github-release` không bao giờ chạy — dù npm chẳng thiếu gì.
+      - name: npm đã có phiên bản này chưa
+        id: onnpm
+        run: |
+          set -euo pipefail
+          ver=$(node -p "require('./pkg/package.json').version")
+          name=$(node -p "require('./pkg/package.json').name")
+          if npm view "$name@$ver" version >/dev/null 2>&1; then
+            echo "$name@$ver đã có trên npm — bỏ qua"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "$name@$ver chưa có — sẽ stage"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.onnpm.outputs.skip != 'true'
+        run: npm stage publish --access public --tag "${{ steps.disttag.outputs.tag }}"
         working-directory: pkg
-      - run: |
+      - if: steps.onnpm.outputs.skip != 'true'
+        run: |
           echo "### npm đang chờ bạn duyệt" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Gói đã staged nhưng **chưa công khai**. Duyệt tại" >> "$GITHUB_STEP_SUMMARY"
