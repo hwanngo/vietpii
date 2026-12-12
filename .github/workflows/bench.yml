@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   criterion:
-    name: thông lượng
+    name: throughput · thông lượng
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   header:
-    name: header sinh ra khớp bản đã commit
+    name: generated header is current · header khớp bản đã commit
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -80,7 +80,7 @@ jobs:
       - run: cargo clippy -p vietpii-ffi --all-targets -- -D warnings
 
   miri:
-    name: miri (crate unsafe duy nhất)
+    name: miri · crate unsafe duy nhất
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -220,7 +220,7 @@ jobs:
   # Người dùng Go **không** nhận artifact nhúng: cgo link lúc build nên họ vẫn
   # phải tự dựng thư viện tĩnh. Xem docs/bindings.md.
   native-libs:
-    name: thư viện native (${{ matrix.platform }})
+    name: native lib · thư viện native (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -259,7 +259,7 @@ jobs:
           retention-days: 7
 
   java-fat-jar:
-    name: jar có nhúng mọi nền tảng
+    name: fat jar · jar nhúng mọi nền tảng
     needs: [native-libs, java]
     runs-on: ubuntu-latest
     steps:

@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   eval:
-    name: đo chất lượng
+    name: quality gate · đo chất lượng
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

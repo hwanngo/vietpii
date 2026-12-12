@@ -18,7 +18,7 @@ env:
 
 jobs:
   check:
-    name: kiểm tra trước khi phát hành
+    name: pre-release checks · kiểm tra trước khi phát hành
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -44,7 +44,7 @@ jobs:
             -n 20000 --seed 42 --baseline eval/baseline.json --max-recall-drop 0.01
 
   wheels:
-    name: wheel ${{ matrix.platform.target }}
+    name: wheel · ${{ matrix.platform.os }} ${{ matrix.platform.target }}
     needs: check
     runs-on: ${{ matrix.platform.os }}
     strategy:
@@ -92,7 +92,7 @@ jobs:
           path: dist
 
   npm-package:
-    name: gói npm
+    name: npm package · gói npm
     needs: check
     runs-on: ubuntu-latest
     steps:
@@ -286,7 +286,7 @@ jobs:
   # `java-fat-jar` của `bindings.yml`: artifact KHÔNG đi qua được giữa hai
   # workflow, nên không chia sẻ lại được.
   native-libs:
-    name: thư viện native (${{ matrix.platform }})
+    name: native lib · thư viện native (${{ matrix.platform }})
     needs: check
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -349,7 +349,7 @@ jobs:
           retention-days: 7
 
   java-jar:
-    name: jar Java có nhúng mọi nền tảng
+    name: Java fat jar · jar nhúng mọi nền tảng
     needs: native-libs
     runs-on: ubuntu-latest
     steps:

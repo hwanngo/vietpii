@@ -129,7 +129,7 @@ fn operator(name: &str, key: Option<String>, keep_last: usize) -> Result<Operato
         "mask" => Operator::Mask { keep_last, ch: '*' },
         "hash" => Operator::Hash {
             key: key
-                .ok_or_else(|| "operator 'hash' cần tham số key".to_string())?
+                .ok_or_else(|| "operator 'hash' requires a key".to_string())?
                 .into_bytes(),
             len: 8,
         },
@@ -138,7 +138,7 @@ fn operator(name: &str, key: Option<String>, keep_last: usize) -> Result<Operato
         },
         other => {
             return Err(format!(
-                "operator không hợp lệ: {other}; chọn label, remove, mask, hash, pseudonymize"
+                "unknown operator: {other}; expected label, remove, mask, hash or pseudonymize"
             ));
         }
     })

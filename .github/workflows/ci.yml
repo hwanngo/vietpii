@@ -118,7 +118,7 @@ jobs:
       - run: pytest crates/vietpii-py/tests -q
 
   ner-train-tests:
-    name: ner-train (hàm thuần)
+    name: ner-train · hàm thuần
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

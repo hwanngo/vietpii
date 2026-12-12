@@ -133,7 +133,7 @@ struct PyRedaction {
 impl PyRedaction {
     fn __repr__(&self) -> String {
         format!(
-            "Redaction(text={:?}, mapping={} mục)",
+            "Redaction(text={:?}, mapping={} entries)",
             self.text,
             self.mapping.len()
         )
@@ -176,7 +176,7 @@ fn build_operator(
         "mask" => Operator::Mask { keep_last, ch: '*' },
         "hash" => Operator::Hash {
             key: key
-                .ok_or_else(|| PyValueError::new_err("operator 'hash' cần tham số key"))?
+                .ok_or_else(|| PyValueError::new_err("operator 'hash' requires a key"))?
                 .to_vec(),
             len: hash_len,
         },
@@ -185,7 +185,7 @@ fn build_operator(
         },
         other => {
             return Err(PyValueError::new_err(format!(
-                "operator không hợp lệ: {other:?}; chọn một trong \
+                "unknown operator: {other:?}; expected one of \
                  label, remove, mask, hash, pseudonymize"
             )));
         }
