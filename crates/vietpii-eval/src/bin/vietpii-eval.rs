@@ -49,6 +49,14 @@ struct Args {
     #[arg(long)]
     baseline: Option<String>,
 
+    /// Ghi báo cáo ra file để dùng làm **nền** cho những lần sau.
+    ///
+    /// Giống `--json` nhưng xoá hai trường đo thời gian, vì thông lượng phụ
+    /// thuộc máy đang đo: để nguyên thì file nền đổi sau mỗi lần chạy dù chất
+    /// lượng không đổi. Xem `Report::as_baseline`.
+    #[arg(long)]
+    baseline_out: Option<String>,
+
     /// Mức tụt recall tối đa cho phép, theo đơn vị tuyệt đối (0.01 = 1 điểm).
     #[arg(long, default_value_t = 0.01)]
     max_recall_drop: f64,
@@ -224,6 +232,28 @@ fn main() -> ExitCode {
             "không có thực thể nào tụt recall quá {:.3}",
             args.max_recall_drop
         );
+    }
+
+    // Thứ tự ở đây là load-bearing: ghi file nền phải nằm **sau** khối so sánh
+    // ở trên. Đảo lại thì `--baseline b.json --baseline-out b.json` ghi đè file
+    // nền trước khi đọc nó, cổng chất lượng tự so với chính mình và **luôn
+    // xanh** — hỏng lặng lẽ, đúng loại hỏng mà cổng này sinh ra để chặn. Còn
+    // nằm sau thì mọi `return` ở trên đã thoát trước, nên recall tụt quá ngưỡng
+    // không bao giờ được ghi thành nền mới.
+    if let Some(path) = &args.baseline_out {
+        match serde_json::to_string_pretty(&report.as_baseline()) {
+            Ok(j) => {
+                if let Err(e) = std::fs::write(path, j) {
+                    eprintln!("không ghi được {path}: {e}");
+                    return ExitCode::from(2);
+                }
+                eprintln!("đã ghi báo cáo nền {path}");
+            }
+            Err(e) => {
+                eprintln!("không serialize được báo cáo nền: {e}");
+                return ExitCode::from(2);
+            }
+        }
     }
 
     ExitCode::SUCCESS

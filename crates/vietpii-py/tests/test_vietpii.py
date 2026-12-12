@@ -3,13 +3,20 @@
 Chạy: ``maturin develop && pytest crates/vietpii-py/tests``
 """
 
+import re
+
 import pytest
 
 import vietpii
 
 
 def test_version_and_threshold_are_exposed():
-    assert vietpii.__version__.count(".") == 2
+    # Chỉ phần lõi mới phải là X.Y.Z. Đuôi prerelease (`-rc.1`) và build
+    # (`+abc`) là hợp lệ theo SemVer, và bản `0.1.0-rc.1` đã làm đỏ chỗ này khi
+    # nó còn đếm dấu chấm trên cả chuỗi.
+    core = re.split(r"[-+]", vietpii.__version__, maxsplit=1)[0]
+    assert core.count(".") == 2, vietpii.__version__
+    assert all(p.isdigit() for p in core.split(".")), vietpii.__version__
     assert 0.0 < vietpii.DEFAULT_THRESHOLD < 1.0
 
 

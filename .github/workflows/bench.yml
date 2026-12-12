@@ -9,6 +9,12 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# Bốn workflow này chỉ đọc. Khai rõ ra thay vì ăn theo mặc định của kho, vì
+# `quality.yml` cần `contents: write` và trần quyền là cài đặt chung cả kho —
+# nâng trần lên thì mọi workflow không khai gì sẽ được quyền ghi theo.
+permissions:
+  contents: read
+
 jobs:
   criterion:
     name: thông lượng

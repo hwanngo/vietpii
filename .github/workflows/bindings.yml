@@ -13,6 +13,12 @@ concurrency:
   group: bindings-${{ github.ref }}
   cancel-in-progress: true
 
+# Bốn workflow này chỉ đọc. Khai rõ ra thay vì ăn theo mặc định của kho, vì
+# `quality.yml` cần `contents: write` và trần quyền là cài đặt chung cả kho —
+# nâng trần lên thì mọi workflow không khai gì sẽ được quyền ghi theo.
+permissions:
+  contents: read
+
 jobs:
   header:
     name: header sinh ra khớp bản đã commit
@@ -82,7 +88,22 @@ jobs:
       # đời bộ nhớ thô: Box::into_raw, con trỏ trỏ vào vùng đệm của String,
       # Vec::from_raw_parts. Đó đúng là loại lỗi Miri bắt được mà test thường
       # thì không.
-      - run: cargo miri test -p vietpii-ffi
+      #
+      # `+nightly` không thừa: miri chỉ có trên nightly, nhưng
+      # `rust-toolchain.toml` ở gốc kho ghim `channel = "stable"`, và rustup ưu
+      # tiên file đó hơn cả toolchain mà action này đặt làm mặc định. Thiếu
+      # `+nightly` thì job chết ngay ở dòng đầu: "the 'miri' component ... is not
+      # available for the 'stable-x86_64-unknown-linux-gnu' toolchain".
+      #
+      # `-Zmiri-disable-isolation`: `validate::current_year` gọi
+      # `SystemTime::now()` để kiểm năm sinh trong CCCD, mà hộp cát của miri
+      # chặn đồng hồ thật ("`clock_gettime` with `REALTIME` clocks not available
+      # when isolation is enabled"). Tắt isolation chỉ mở lại đồng hồ, hệ thống
+      # tệp và nguồn ngẫu nhiên — mọi phép kiểm về bộ nhớ và UB, tức toàn bộ lý
+      # do chạy miri ở đây, vẫn nguyên vẹn.
+      - run: cargo +nightly miri test -p vietpii-ffi
+        env:
+          MIRIFLAGS: -Zmiri-disable-isolation
 
   go:
     name: go (${{ matrix.os }})

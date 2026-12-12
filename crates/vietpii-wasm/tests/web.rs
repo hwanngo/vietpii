@@ -25,7 +25,13 @@ fn field(v: &JsValue, key: &str) -> JsValue {
 
 #[wasm_bindgen_test]
 fn version_is_reported() {
-    assert_eq!(version().matches('.').count(), 2, "{}", version());
+    // Chỉ phần lõi mới phải là X.Y.Z. Đuôi prerelease (`-rc.1`) và build (`+abc`)
+    // là hợp lệ theo SemVer, và bản `0.1.0-rc.1` đã làm đỏ chỗ này khi nó còn
+    // đếm dấu chấm trên cả chuỗi.
+    let v = version();
+    let core = v.split(['-', '+']).next().unwrap_or("");
+    assert_eq!(core.matches('.').count(), 2, "{v}");
+    assert!(core.split('.').all(|p| p.parse::<u32>().is_ok()), "{v}");
 }
 
 #[wasm_bindgen_test]

@@ -118,6 +118,26 @@ pub struct Report {
 }
 
 impl Report {
+    /// Bản sao dùng làm **báo cáo nền**, với hai trường đo thời gian bị xoá về 0.
+    ///
+    /// Cổng chất lượng chỉ đọc `per_entity` (xem [`recall_regressions`]), nên
+    /// `analyze_ms` và `mb_per_sec` không hề tham gia vào việc so sánh — chúng
+    /// chỉ đi nhờ trong cùng một struct. Nhưng thông lượng phụ thuộc vào máy
+    /// đang đo: cùng một commit cho 68 MB/s trên máy phát triển và 36 MB/s trên
+    /// runner của GitHub. Nếu để nguyên hai trường đó trong file nền thì nó khác
+    /// đi sau **mỗi** lần chạy dù chất lượng không đổi một ly, và CI sẽ đẩy lên
+    /// `main` một commit "cập nhật baseline" rỗng nghĩa mỗi lần.
+    ///
+    /// Số đo thông lượng thật nằm ở `docs/performance.md`, đo có chủ đích trên
+    /// một máy xác định — chứ không phải nhặt từ runner dùng chung.
+    pub fn as_baseline(&self) -> Report {
+        Report {
+            analyze_ms: 0.0,
+            mb_per_sec: 0.0,
+            ..self.clone()
+        }
+    }
+
     /// Recall chặt của một thực thể, nếu có trong báo cáo.
     pub fn recall_of(&self, entity: &str) -> Option<f64> {
         self.per_entity
@@ -410,6 +430,30 @@ mod tests {
             end,
             text: text.to_string(),
         }
+    }
+
+    /// Hai trường thời gian phải bị xoá, và mọi thứ cổng chất lượng đọc phải
+    /// còn nguyên. Nếu test này đỏ vì ai đó thêm một trường đo thời gian mới,
+    /// thì việc cần làm là xoá nó trong `as_baseline` chứ không phải sửa test:
+    /// mỗi trường phụ thuộc máy đo còn sót lại là một commit rác trên `main`
+    /// sau mỗi lần đẩy.
+    #[test]
+    fn baseline_drops_timing_but_keeps_scores() {
+        let engine = Engine::rules_only();
+        let samples = Generator::new(7).samples(200);
+        let (r, _) = evaluate(&engine, &samples, 1, 0.4);
+        assert!(
+            r.mb_per_sec > 0.0,
+            "phép đo phải có thật thì xoá mới có nghĩa"
+        );
+
+        let b = r.as_baseline();
+        assert_eq!((b.analyze_ms, b.mb_per_sec), (0.0, 0.0));
+        assert_eq!(recall_regressions(&b, &r, 0.0), vec![]);
+        assert_eq!(b.per_entity.len(), r.per_entity.len());
+        assert_eq!(b.micro_strict.tp, r.micro_strict.tp);
+        assert_eq!(b.macro_recall_strict, r.macro_recall_strict);
+        assert_eq!(b.bytes, r.bytes);
     }
 
     #[test]

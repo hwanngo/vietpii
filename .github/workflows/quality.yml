@@ -13,6 +13,7 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# Chỉ đọc. `pull-requests: write` là để dán bảng F1 lên PR, không phải để ghi code.
 permissions:
   contents: read
   pull-requests: write
@@ -33,6 +34,7 @@ jobs:
             --json eval/current.json \
             --md eval/current.md \
             --baseline eval/baseline.json \
+            --baseline-out eval/baseline.json \
             --max-recall-drop 0.01 \
             --show-mistakes 15 | tee eval/current.txt
 
@@ -56,15 +58,30 @@ jobs:
             eval/current.md
             eval/current.txt
 
-      # Baseline chỉ được cập nhật khi đã merge vào main, không phải từ PR:
-      # nếu không thì một PR làm tụt recall sẽ tự nâng baseline của chính nó.
-      - name: cập nhật baseline trên main
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+      # Trước đây bước này tự commit baseline ngược lên `main`. Bỏ rồi, vì hai
+      # lý do: hồ sơ chất lượng của dự án không nên tự sửa lấy mình mà không ai
+      # ký, và mỗi lần merge có thể nuốt thêm tối đa 0,01 recall — nhiều lần thì
+      # không có giới hạn nào cả. Giờ ai đổi chất lượng thì cập nhật baseline
+      # ngay trong PR của mình, và nó đi qua review như mọi thay đổi khác. Token
+      # của cả kho cũng nhờ thế mà ở nguyên read-only.
+      #
+      # `--baseline-out` ở bước trên đã ghi đè file, và nó ghi **sau** khi cổng
+      # so sánh xong — recall tụt quá ngưỡng thì bộ đo thoát khác 0 và không tới
+      # được đây. Nó cũng xoá hai trường đo thời gian, nên phép so dưới đây mới
+      # có nghĩa: không xoá thì thông lượng của runner (36 MB/s, so với 68 MB/s
+      # trên máy phát triển) làm file khác đi sau **mỗi** lần chạy.
+      - name: baseline phải khớp kết quả đo
         run: |
-          cp eval/current.json eval/baseline.json
-          if ! git diff --quiet eval/baseline.json; then
-            git config user.name  "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git commit -am "chore: cập nhật baseline chất lượng"
-            git push
+          set -euo pipefail
+          if git diff --quiet eval/baseline.json; then
+            echo "baseline khớp"
+            exit 0
           fi
+          echo "::error::eval/baseline.json lệch so với kết quả đo. Chạy lệnh dưới đây rồi commit file."
+          cat <<'CMD'
+          cargo run --release -p vietpii-eval -- -n 20000 --seed 42 \
+            --baseline eval/baseline.json --baseline-out eval/baseline.json \
+            --max-recall-drop 0.01
+          CMD
+          git --no-pager diff -- eval/baseline.json
+          exit 1

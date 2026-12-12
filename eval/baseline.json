@@ -4,8 +4,8 @@
   "bytes": 2563957,
   "threshold": 0.4,
   "ner": false,
-  "analyze_ms": 37.702875,
-  "mb_per_sec": 68.0042834929697,
+  "analyze_ms": 0.0,
+  "mb_per_sec": 0.0,
   "per_entity": [
     {
       "entity": "NATIONAL_ID",
