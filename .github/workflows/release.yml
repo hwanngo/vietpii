@@ -91,6 +91,60 @@ jobs:
           name: wheels-sdist
           path: dist
 
+  # `vietpii-llm` lên PyPI là một gói RIÊNG, không phải extra của `vietpii`.
+  # Hai extension PyO3 không truyền được giá trị Rust cho nhau, nên gói này mang
+  # bản sao lõi của riêng nó; gộp chung vào `vietpii` sẽ buộc mọi người cài
+  # `vietpii` phải nuốt thêm phần LLM mà phần lớn không dùng.
+  #
+  # Tên artifact cố ý KHÔNG bắt đầu bằng `wheels-`. Job `publish-pypi` ở dưới
+  # tải về theo `pattern: wheels-*` rồi `merge-multiple: true`, nên một artifact
+  # tên `wheels-llm-...` sẽ lặng lẽ rơi vào cùng thư mục `dist` và bị đẩy lên
+  # **dự án `vietpii`** — tức là phát hành nhầm gói, và PyPI không cho xoá để
+  # làm lại. Giữ tiền tố khác nhau là thứ duy nhất ngăn chuyện đó.
+  wheels-llm:
+    name: wheel (llm) · ${{ matrix.platform.os }} ${{ matrix.platform.target }}
+    needs: check
+    runs-on: ${{ matrix.platform.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - { os: ubuntu-latest,  target: x86_64 }
+          - { os: ubuntu-latest,  target: aarch64 }
+          - { os: macos-latest,   target: aarch64 }
+          - { os: macos-latest,   target: x86_64 }
+          - { os: windows-latest, target: x64 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.platform.target }}
+          args: --release --out dist --manifest-path crates/vietpii-llm-py/Cargo.toml
+          sccache: "true"
+          manylinux: auto
+      - uses: actions/upload-artifact@v7
+        with:
+          name: llm-wheels-${{ matrix.platform.os }}-${{ matrix.platform.target }}
+          path: dist
+
+  sdist-llm:
+    name: sdist (llm)
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist --manifest-path crates/vietpii-llm-py/Cargo.toml
+      - uses: actions/upload-artifact@v7
+        with:
+          name: llm-wheels-sdist
+          path: dist
+
   npm-package:
     name: npm package · gói npm
     needs: check
@@ -130,7 +184,7 @@ jobs:
 
   publish-crates:
     name: crates.io
-    needs: [check, wheels, sdist, npm-package]
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package]
     # Diễn tập (`workflow_dispatch`) dừng trước mọi việc công bố. Chỉ nới phép
     # so tag ở `check` là chưa đủ: khi đó lần chạy tay vẫn đi tới cổng duyệt
     # environment, và ai bấm Approve theo quán tính là phát hành thật từ nhánh,
@@ -162,7 +216,7 @@ jobs:
 
   publish-pypi:
     name: PyPI
-    needs: [check, wheels, sdist, npm-package]
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package]
     # Diễn tập (`workflow_dispatch`) dừng trước mọi việc công bố. Chỉ nới phép
     # so tag ở `check` là chưa đủ: khi đó lần chạy tay vẫn đi tới cổng duyệt
     # environment, và ai bấm Approve theo quán tính là phát hành thật từ nhánh,
@@ -181,9 +235,32 @@ jobs:
         with:
           packages-dir: dist
 
+  publish-pypi-llm:
+    name: PyPI (vietpii-llm)
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package]
+    # Cùng lý do với `publish-pypi`: diễn tập không được chạm vào registry.
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: llm-wheels-*
+          merge-multiple: true
+          path: dist
+      # Job này `needs` tới MỌI job dựng (kể cả npm và wheel của `vietpii`),
+      # theo đúng bất biến ghi ở đầu file: không đẩy gì lên registry khi còn
+      # thứ chưa dựng xong. Nhưng nó KHÔNG `needs` tới `publish-pypi`. Hai dự
+      # án PyPI độc lập: nếu `vietpii` hỏng ở bước đẩy thì `vietpii-llm` vẫn
+      # nên lên được, và ngược lại — nối chúng lại chỉ làm một sự cố ở gói này
+      # lan sang gói kia, trong khi cái cần chặn là đẩy khi BẢN DỰNG còn thiếu.
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+
   publish-npm:
     name: npm
-    needs: [check, wheels, sdist, npm-package]
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package]
     # Diễn tập (`workflow_dispatch`) dừng trước mọi việc công bố. Chỉ nới phép
     # so tag ở `check` là chưa đủ: khi đó lần chạy tay vẫn đi tới cổng duyệt
     # environment, và ai bấm Approve theo quán tính là phát hành thật từ nhánh,
@@ -388,7 +465,7 @@ jobs:
 
   github-release:
     name: GitHub Release
-    needs: [publish-crates, publish-pypi, publish-npm, java-jar]
+    needs: [publish-crates, publish-pypi, publish-pypi-llm, publish-npm, java-jar]
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
@@ -420,5 +497,6 @@ jobs:
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
             $pre \
-            artifacts/wheels-*/* artifacts/npm-pkg/*.wasm \
+            artifacts/wheels-*/* artifacts/llm-wheels-*/* \
+            artifacts/npm-pkg/*.wasm \
             artifacts/java-jar/*.jar
