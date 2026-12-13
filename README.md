@@ -320,9 +320,9 @@ viết tay**:
 
 | | dữ liệu sinh (45 198 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,976 | **0,934** |
+| micro F1 | 0,976 | **0,936** |
 | micro precision | 0,978 | 0,960 |
-| micro recall | 0,974 | **0,910** |
+| micro recall | 0,974 | **0,913** |
 | `PERSON` F1 | 0,957 | **0,942** |
 | `ADDRESS` F1 | 0,931 | **0,944** |
 | thực thể có cấu trúc | 1,000 | **0,769–1,000** |
@@ -406,6 +406,20 @@ cái thẻ nó đi nhận. Còn `thuyen.dao (at) example (dot) net` tồn tại 
 ý bỏ đi. Vá xong: `EMAIL` F1 0,984 → **1,000**, `HEALTH_INSURANCE` 0,947 →
 **1,000**, micro 0,932 → **0,934**. `normalized` mang địa chỉ đã gỡ ngụy trang và
 mã thẻ đã gộp, nên bản ghi vẫn dùng được sau khi che.
+
+**Và một lần nữa, kết quả chính của lượt soi cuối là thứ *không* vá.** Nối hai
+cột khi xuất file làm `079123456789` + `0912345678` dính thành một dãy 22 số mà
+không recognizer nào nhận — mất trắng hai nhãn, không phải sai biên. Dấu phân
+cách, thứ duy nhất chứng minh được ranh giới, chính là thứ bị xóa; nên bằng chứng
+phải đến từ chỗ khác: **cả hai nửa cùng qua phép kiểm cấu trúc của riêng nó, và
+chỉ tách được đúng một cách**. Đo trên 200 000 dãy ngẫu nhiên mỗi độ dài: tỉ lệ
+một dãy tách được là 0,36 % ở 20 số, 0,03 % ở 24 số. Nhưng ba ca dán liền còn
+lại thì **bị từ chối**, mỗi ca một lý do đã kiểm: một ca hóa ra không phải lỗi
+dán liền (dấu gạch ngang vẫn tách đúng; hai nhãn sót vì lý do khác), một ca có
+nửa hộ chiếu không có checksum nào để tự kiểm, và hai ca tên-dính-địa-chỉ thì
+ranh giới "chữ gặp số" trùng đúng hình dạng của biển số, mã đơn và số căn hộ.
+`NATIONAL_ID` F1 0,904 → **0,919**, `PHONE` 0,964 → **0,970**, micro 0,934 →
+**0,936** — hai nhãn, và `01-hard-negatives` vẫn 1,000.
 
 File mẫu âm 96 dòng đạt precision 1,000: **không báo thừa**.
 

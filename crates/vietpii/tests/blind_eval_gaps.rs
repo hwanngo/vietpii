@@ -621,3 +621,103 @@ fn a_bracketed_at_that_builds_no_address_is_not_an_email() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// 13. Hai thực thể bị dán liền thành một dãy số
+// ---------------------------------------------------------------------------
+
+/// Nối hai cột khi xuất file thì hai nhãn mất trắng, không phải sai biên.
+///
+/// Dấu phân cách — thứ duy nhất chứng minh được ranh giới — chính là thứ bị xóa,
+/// nên bằng chứng phải đến từ chỗ khác: cả hai nửa cùng qua phép kiểm cấu trúc
+/// của riêng nó, và chỉ tách được đúng một cách.
+#[test]
+fn two_entities_glued_into_one_run_are_split() {
+    let text = "0791234567890912345678 bị dán liền nhau khi nối hai cột trong Excel";
+    assert_eq!(values_of(text, Entity::NationalId), vec!["079123456789"]);
+    assert_eq!(values_of(text, Entity::Phone), vec!["0912345678"]);
+}
+
+/// Dãy không tách được thành hai nửa hợp cấu trúc thì để nguyên.
+#[test]
+fn a_long_run_without_a_valid_split_stays_whole() {
+    for text in [
+        "Số tham chiếu 012233445501223344550 của đơn",
+        "Mã lô 123456789012345678901234 trong kho",
+        "Mã vận đơn 00000000000000000000 đã giao",
+        // 23 số: mọi cách tách đều để lại một nửa sai độ dài hoặc sai cấu trúc.
+        "Chuỗi 07912345678909123456781 trong tệp xuất",
+    ] {
+        let got: Vec<_> = Engine::rules_only()
+            .analyze(text)
+            .into_iter()
+            .filter(|f| matches!(f.entity, Entity::NationalId | Entity::Phone))
+            .map(|f| f.text)
+            .collect();
+        assert!(got.is_empty(), "trong `{text}`: {got:?}");
+    }
+}
+
+/// Dãy có dấu ngăn bên trong **không** đi qua luật này.
+///
+/// Ở đó chính dấu ngăn là ranh giới và `digit_runs` đã xử lý; điểm cũng phải là
+/// điểm đầy đủ, không bị trừ, vì không có gì phải suy luận.
+#[test]
+fn a_separated_pair_is_not_treated_as_glued() {
+    let text = "079123456789 0912345678 viết cách nhau";
+    let got: Vec<_> = Engine::rules_only()
+        .analyze(text)
+        .into_iter()
+        .filter(|f| matches!(f.entity, Entity::NationalId | Entity::Phone))
+        .collect();
+    assert_eq!(got.len(), 2, "{got:?}");
+    for f in &got {
+        assert!(
+            f.score > 0.50,
+            "điểm bị trừ như dãy dán liền: {:?} {:.2}",
+            f.entity,
+            f.score
+        );
+    }
+}
+
+/// Tách được **hai cách** thì không tách cách nào.
+///
+/// `0371075146080325250640` cắt ở vị trí 10 cho `0371075146` (đầu số di động có
+/// trong quy hoạch) cộng `080325250640` (CCCD hợp cấu trúc), còn cắt ở vị trí 12
+/// cho `037107514608` (cũng là CCCD hợp cấu trúc) cộng `0325250640` (cũng là đầu
+/// số có trong quy hoạch). Hai cách có bằng chứng ngang nhau, tức không cách nào
+/// có bằng chứng — và nhầm chỗ cắt thì hai span đều sai.
+#[test]
+fn an_ambiguous_split_yields_nothing() {
+    let text = "Chuỗi 0371075146080325250640 trong tệp xuất";
+    let got: Vec<_> = Engine::rules_only()
+        .analyze(text)
+        .into_iter()
+        .filter(|f| matches!(f.entity, Entity::NationalId | Entity::Phone))
+        .map(|f| f.text)
+        .collect();
+    assert!(got.is_empty(), "{got:?}");
+}
+
+/// Chỉ đầu số **có trong quy hoạch kho số** mới được dự phần.
+///
+/// `019064082520553845346` tách được nếu cho dạng 11 số kiểu cũ (01xx) dự phần:
+/// `01906408252` + `0553845346`. Dạng ấy nhận gần như mọi dãy 11 số mở đầu bằng
+/// `01`, nên cho nó vào thì luật này mất đúng cái tính chất khiến nó an toàn.
+#[test]
+fn only_a_prefix_in_the_numbering_plan_may_take_part() {
+    for text in [
+        "Chuỗi 019064082520553845346 trong tệp xuất",
+        "Chuỗi 00118803767801415252130 trong tệp xuất",
+        "Chuỗi 051838231402892821466 trong tệp xuất",
+    ] {
+        let got: Vec<_> = Engine::rules_only()
+            .analyze(text)
+            .into_iter()
+            .filter(|f| matches!(f.entity, Entity::NationalId | Entity::Phone))
+            .map(|f| f.text)
+            .collect();
+        assert!(got.is_empty(), "trong `{text}`: {got:?}");
+    }
+}

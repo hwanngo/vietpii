@@ -65,6 +65,7 @@ impl Recognizer for NumericRecognizer {
             driver_license(doc, run, out);
             date_of_birth(doc, run, out);
             device_id(doc, run, out);
+            glued_pair(doc, run, out);
         }
     }
 }
@@ -171,6 +172,110 @@ fn emit(out: &mut Vec<Finding>, f: Finding) {
 // ---------------------------------------------------------------------------
 // Số điện thoại
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Hai thực thể bị dán liền thành một dãy
+// ---------------------------------------------------------------------------
+
+/// Dãy ngắn nhất có thể là hai thực thể dán liền: hai số di động, 10 + 10.
+const GLUED_MIN: usize = 20;
+
+/// Dài nhất: hai số định danh, 12 + 12.
+const GLUED_MAX: usize = 24;
+
+/// Nửa của một dãy dán liền có thể mang nhãn gì.
+///
+/// Chỉ những thực thể **tự kiểm được cấu trúc** mới được dự phần: số định danh
+/// (mã tỉnh có trong Phụ lục I TT 17/2024, chữ số thế kỷ hợp lệ, năm sinh không
+/// ở tương lai) và số điện thoại có **đầu số nằm trong quy hoạch kho số**.
+///
+/// Những thực thể chỉ sống bằng từ khóa — số tài khoản, mã BHXH, MST, CMND —
+/// tuyệt đối không được vào đây: chúng nhận mọi dãy đúng độ dài, nên cho chúng
+/// dự phần thì mọi dãy 20 số đều tách được ở đâu đó, và luật này thành máy đẻ
+/// báo thừa. Cả đầu số điện thoại "chưa có trong bảng" cũng bị loại, cùng một lẽ.
+fn glued_half(digits: &str) -> Option<(Entity, f32, &'static str)> {
+    if digits.len() == 12 && inspect_national_id(digits).is_some_and(|i| i.is_structurally_valid())
+    {
+        return Some((
+            Entity::NationalId,
+            0.45,
+            "12 số, cấu trúc số định danh hợp lệ (mã tỉnh, thế kỷ, năm sinh)",
+        ));
+    }
+    match inspect_phone(digits, false).map(|p| p.class) {
+        Some(PhoneClass::MobileKnown) => Some((
+            Entity::Phone,
+            0.65,
+            "đầu số di động có trong quy hoạch kho số",
+        )),
+        Some(PhoneClass::LandlineKnown) => Some((
+            Entity::Phone,
+            0.55,
+            "mã vùng điện thoại cố định có trong bảng",
+        )),
+        _ => None,
+    }
+}
+
+/// Hai thực thể dán liền thành một dãy số, do nối hai cột khi xuất file.
+///
+/// `079123456789` + `0912345678` ghép lại thành một dãy 22 chữ số mà **không
+/// recognizer nào nhận** — không phải sai biên, mà mất trắng hai nhãn. Lỗi này
+/// không phải giả định: nối hai cột trong Excel là cách hỏng dữ liệu thường gặp
+/// nhất trong văn phòng, và dấu phân cách — thứ duy nhất chứng minh được ranh
+/// giới — chính là thứ bị xóa.
+///
+/// Nên bằng chứng phải đến từ chỗ khác: **cả hai nửa cùng qua được phép kiểm cấu
+/// trúc của riêng nó**, và chỉ tách được đúng một cách. Đo trên 200 000 dãy chữ
+/// số ngẫu nhiên mỗi độ dài, tỉ lệ một dãy tách được là 0,36 % ở 20 số và giảm
+/// còn 0,03 % ở 24 số; tách được nhiều hơn một cách là 3 lần trên 200 000. Xem
+/// mục 33 của `docs/verification.md`.
+///
+/// Nhiều hơn một cách tách thì **không emit gì**: hai cách đều có bằng chứng
+/// ngang nhau nghĩa là không cách nào có bằng chứng.
+///
+/// Điểm thấp hơn dạng thường 0,10: bản thân phép tách là suy luận, vì dấu phân
+/// cách chứng minh nó đã mất. Không trừ nhiều hơn, vì 0,3 % không phải là một
+/// phỏng đoán.
+fn glued_pair(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    // Chỉ dãy **liền mạch**: một dãy có dấu ngăn bên trong thì chính dấu ngăn ấy
+    // là ranh giới, và `digit_runs` đã xử lý. Ở đây ranh giới mới là thứ phải đoán.
+    if run.groups.len() != 1 {
+        return;
+    }
+    let n = run.digits.len();
+    if !(GLUED_MIN..=GLUED_MAX).contains(&n) {
+        return;
+    }
+
+    let mut found = None;
+    for i in 1..n {
+        let (a, b) = run.digits.split_at(i);
+        let (Some(x), Some(y)) = (glued_half(a), glued_half(b)) else {
+            continue;
+        };
+        if found.is_some() {
+            return;
+        }
+        found = Some((i, x, y));
+    }
+    let Some((cut, (ea, sa, na), (eb, sb, nb))) = found else {
+        return;
+    };
+
+    // Dãy toàn chữ số ASCII, nên vị trí byte trùng vị trí ký tự.
+    let mid = run.start + cut;
+    for (entity, score, note, span) in [(ea, sa, na, run.start..mid), (eb, sb, nb, mid..run.end)] {
+        emit(
+            out,
+            Finding::new(entity, span.clone(), score, &doc.text[span], NAME)
+                .note(note)
+                .note(format!(
+                    "tách từ một dãy {n} số dán liền; đây là cách tách duy nhất mà cả hai nửa đều hợp cấu trúc"
+                )),
+        );
+    }
+}
 
 /// Những thực thể cũng là dãy 10 chữ số và cũng chỉ phân biệt được bằng nhãn.
 const PHONE_RIVALS: &[Entity] = &[

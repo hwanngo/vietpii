@@ -2617,3 +2617,160 @@ kiểm cả hai chiều đỏ/xanh, kèm một test gác chiều ngược; bench
 thứ tự chứ không phải một lượt rồi suy. KHÔNG kiểm chứng được: bản vá có tốn
 thêm dưới 1 % thông lượng hay không — nền nhiễu của máy lớn hơn thế, và tôi nói
 "không phân biệt được" chứ không nói "không tốn".)
+
+---
+
+## 33. Dữ liệu bị dán liền: một ca vá được, ba ca từ chối (2026-12-13)
+
+Cụm bỏ sót cuối trên bộ viết tay: năm mẫu trong `04-dense.txt` mô tả dữ liệu bị
+nối hỏng. Bảy nhãn. Soi xong: **một kiểu vá được, ba kiểu không** — và phần từ
+chối mới là phần đáng ghi.
+
+### Năm ca, bốn nguyên nhân khác nhau
+
+| Mẫu | Nhãn sót | Nguyên nhân thật |
+|---|---|---|
+| `0791234567890912345678` | NATIONAL_ID + PHONE | dán liền thật, **vá được** |
+| `Lê Thị Thu Nguyệt-048901234567-0122334455-` | NATIONAL_ID + SOCIAL_INSURANCE | **không phải lỗi dán liền** |
+| `C1234567079123456789` | PASSPORT + NATIONAL_ID | một nửa không tự kiểm được |
+| `Trần Thị Mai Khuyên25/7 … Q.Bình Thạnh0912345678` | PHONE | ranh giới chữ-số không kiểm được |
+| `Hồ Văn Thuyền144B Ngõ 32 Đường Số 7` | ADDRESS | như trên |
+
+### Ca thứ hai: dấu gạch ngang là cá trích đỏ
+
+Trông như một chuỗi bị nối, nhưng `-` vẫn là dấu phân cách hợp lệ và `digit_runs`
+tách đúng ngay từ đầu: tới `048901234567` thì `digits.len() + next_group`
+= 12 + 10 = 22 vượt `MAX_ENTITY_DIGITS`, nên dãy dừng đúng chỗ. Hai nhãn sót vì
+hai lý do **đã biết từ trước**: CCCD ấy là nhãn vàng không hợp lệ (chữ số thế kỷ
+`9` → năm sinh 2401, mục 31), và `0122334455` là mã BHXH không có từ khóa nào.
+
+Ghi lại vì đây là ca dễ chẩn sai nhất trong cả cụm: chữ "bị nối bằng gạch ngang"
+trong chính mẫu dẫn người đọc đi sai hướng.
+
+### Ca vá được: hai dãy số dính nhau
+
+`079123456789` + `0912345678` thành một dãy 22 chữ số mà **không recognizer nào
+nhận** — `bank_card` dừng ở 19, mọi thực thể khác ngắn hơn. Mất trắng hai nhãn.
+
+Dấu phân cách — thứ duy nhất chứng minh được ranh giới — chính là thứ bị xóa. Nên
+bằng chứng phải đến từ chỗ khác, và điều kiện là:
+
+1. Dãy **liền mạch**, 20–24 chữ số (ngắn nhất: hai số di động 10+10; dài nhất:
+   hai số định danh 12+12). Dãy có dấu ngăn bên trong không đi qua luật này — ở
+   đó dấu ngăn chính là ranh giới.
+2. **Cả hai nửa** cùng qua phép kiểm cấu trúc của riêng nó: số định danh 12 số
+   (mã tỉnh có trong Phụ lục I TT 17/2024, chữ số thế kỷ hợp lệ, năm sinh không ở
+   tương lai) hoặc số điện thoại có **đầu số nằm trong quy hoạch kho số**.
+3. Tách được **đúng một cách**. Nhiều cách nghĩa là không cách nào có bằng chứng.
+
+Những thực thể chỉ sống bằng từ khóa — số tài khoản, BHXH, MST, CMND — không
+được dự phần: chúng nhận mọi dãy đúng độ dài, nên cho chúng vào thì mọi dãy 20 số
+đều tách được ở đâu đó. Cả đầu số "chưa có trong bảng" và dạng 11 số kiểu cũ
+(`01xx`) cũng bị loại, cùng một lẽ.
+
+**Đo tỉ lệ trúng ngẫu nhiên**, 200 000 dãy chữ số đều mỗi độ dài:
+
+| Độ dài | Tách được | Tách được nhiều hơn một cách |
+|---:|---:|---:|
+| 20 | 0,355 % | 0 |
+| 21 | 0,332 % | 0 |
+| 22 | 0,276 % | 3 |
+| 23 | 0,102 % | 0 |
+| 24 | 0,033 % | 0 |
+
+Và các dãy "rác" thường gặp đều không tách được: `000…0`, `123456789012…`,
+`012233445501223344550`. Điểm thấp hơn dạng thường 0,10 (CCCD 0,45 thay vì 0,55;
+di động 0,65 thay vì 0,75): bản thân phép tách là suy luận. Không trừ nhiều hơn,
+vì 0,3 % không phải một phỏng đoán.
+
+### Ba ca từ chối, mỗi ca một lý do đã kiểm
+
+**`C1234567079123456789`.** Nửa CCCD hợp cấu trúc, nhưng nửa hộ chiếu chỉ là
+`[A-Z]\d{7}` **không có checksum** — chính doc trong `passports` ghi "định dạng
+hộ chiếu hiện hành CHƯA được xác minh". Tính chất khiến luật trên an toàn là *cả
+hai* nửa cùng tự kiểm được; bỏ một nửa là bỏ luôn tính chất ấy, và còn lại chỉ là
+"12 số cuối trông giống CCCD" — đúng với rất nhiều mã 20 ký tự.
+
+**`Thạnh0912345678` và `Thuyền144B`.** Ranh giới là chỗ chữ gặp số, mà chỗ ấy
+cũng chính là hình dạng của biển số `51H12345`, mã đơn `DH2026`, căn hộ `A12-04`,
+hộ chiếu `C1234567`, BIN `9704`. Không có âm tiết nào "hợp lệ" theo nghĩa
+checksum, nên luật sẽ phải **đoán** — và `01-hard-negatives.txt` đang ở precision
+1,000 là thứ không đổi lấy hai nhãn. `touches_letter()` tồn tại đúng để chặn việc
+này, và nó đúng.
+
+### Kết quả — bộ viết tay
+
+| | trước | sau |
+|---|---:|---:|
+| `NATIONAL_ID` R / F1 | 0,846 / 0,904 | **0,872** / **0,919** |
+| `PHONE` R / F1 | 0,964 / 0,964 | **0,976** / **0,970** |
+| micro P | 0,960 | 0,960 |
+| micro R | 0,910 | **0,913** |
+| micro F1 | 0,934 | **0,936** |
+
+`04-dense` 0,861 → **0,870**; năm file còn lại đứng nguyên, `01-hard-negatives`
+vẫn 1,000. Dữ liệu sinh: cổng xanh, `eval/baseline.json` không đổi một chữ số —
+bộ sinh không bao giờ dán hai thực thể vào nhau.
+
+Hai nhãn. Đáng không? Trên bộ đo này thì mỏng. Nhưng chỗ đáng nằm ngoài bộ đo:
+nối hai cột khi xuất file là cách hỏng dữ liệu thường gặp nhất trong văn phòng,
+và khi nó xảy ra thì engine trước đây không ra **gì cả** — kiểu sai nặng nhất với
+một bộ che PII. Bộ đo chỉ có một mẫu như thế; một kho dữ liệu thật thì nhiều hơn.
+
+### Kiểm hai chiều
+
+| Gỡ vế nào | Test đỏ |
+|---|---|
+| đăng ký `glued_pair` | `two_entities_glued_into_one_run_are_split` |
+| chốt "nhiều cách tách thì bỏ" | `an_ambiguous_split_yields_nothing` |
+| cổng "đầu số phải có trong quy hoạch" | `only_a_prefix_in_the_numbering_plan_may_take_part` |
+
+Hai test sau là **bài học của chính lượt này**: lần đầu viết test, cả hai chốt an
+toàn ấy không có gì gác — gỡ chúng ra mà 33 test vẫn xanh. Phải đi tìm ca cụ thể
+(duyệt 3 triệu dãy ngẫu nhiên) mới pin được chúng:
+
+```
+0371075146080325250640  cắt 10: 0371075146 [đầu số] + 080325250640 [CCCD]
+                        cắt 12: 037107514608 [CCCD] + 0325250640 [đầu số]
+019064082520553845346   chỉ tách được nếu cho dạng 11 số kiểu cũ dự phần
+```
+
+Một chốt an toàn không có test là một lời tuyên bố, không phải một bảo đảm.
+
+### Hiệu năng — A/B/A, vì A/B không đủ
+
+Hai lượt bench trước cho thấy máy này trôi 0,5–2 % giữa hai nửa một lượt chạy,
+nên A/B không tách được trôi khỏi chi phí. Lượt này chạy **ba chân**: vá → gốc →
+vá. Median tuyệt đối:
+
+| Bench | vá (1) | gốc (2) | vá (3) | Đọc ra gì |
+|---|---:|---:|---:|---|
+| `analyze/dense_2mb` | 161,01 ms | 159,71 ms | **159,32 ms** | chân vá **sau** nhanh hơn chân gốc |
+| `analyze/sparse_2mb` | 74,105 ms | 73,883 ms | 73,883 ms | bằng đúng chân gốc |
+| `redact/hash` (không đi qua bản vá) | 65,226 ms | 65,032 ms | 64,850 ms | giảm đều cả ba chân |
+| `latency/one_message` | 10,373 µs | 10,345 µs | 10,426 µs | hai chân vá kẹp chân gốc |
+
+Một chi phí thật **không thể** làm chân vá nhanh hơn chân gốc. `analyze/dense_2mb`
+đi xuống đều qua cả ba chân, đúng dạng của `redact/hash` — thứ không chạy một
+dòng nào của bản vá. Nên lần này kết luận mạnh hơn mục 32: **không có chi phí đo
+được**, không chỉ là "không phân biệt được". Hợp lý: `glued_pair` thoát ngay ở
+`run.groups.len() != 1` hoặc cổng độ dài, và dãy 20+ chữ số liền mạch thì hiếm.
+
+### Kiểm
+
+```
+cargo fmt --all --check      sạch
+just lint                    0 cảnh báo (cả hai lượt clippy, kể cả --features ner)
+cargo test -q --workspace    334 passed (329 trước phiên + 5 mới)
+bộ viết tay                  micro F1 0,936 · không thực thể nào tụt · mẫu âm 1,000
+dữ liệu sinh 20 000 mẫu      cổng recall xanh · baseline.json không đổi
+cargo bench                  A/B/A, xem bảng trên
+```
+
+verified: YES (mọi số lấy từ `vietpii-eval` chạy sau lần vá cuối; ba vế vá đều đã
+kiểm cả hai chiều đỏ/xanh, và hai chốt an toàn được pin bằng ca tìm thấy qua tìm
+kiếm chứ không phải ca tự nghĩ ra; tỉ lệ 0,3 % là đo trên 200 000 mẫu mỗi độ dài
+chứ không phải ước lượng; bench ba chân. KHÔNG kiểm chứng được: tỉ lệ trúng ngẫu
+nhiên đo trên dãy chữ số **đều**, còn dãy 20+ số trong văn bản thật thì không
+đều — tôi tin nó thấp hơn 0,3 % vì các dãy rác thường gặp đều không tách được,
+nhưng tôi không có kho dữ liệu thật để đo.)

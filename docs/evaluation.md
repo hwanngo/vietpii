@@ -101,11 +101,11 @@ cargo run --release -p vietpii-eval -- --external eval/external
 
 | Thực thể | Vàng | P | **R** | F1 | F1 (khớp phần) |
 |---|---:|---:|---:|---:|---:|
-| NATIONAL_ID | 39 | 0,971 | **0,846** | 0,904 | 0,904 |
+| NATIONAL_ID | 39 | 0,971 | **0,872** | 0,919 | 0,919 |
 | PERSONAL_TAX_ID | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
 | OLD_ID_CARD | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
 | PASSPORT | 9 | 1,000 | **0,778** | 0,875 | 0,875 |
-| PHONE | 83 | 0,964 | **0,964** | 0,964 | 0,964 |
+| PHONE | 83 | 0,964 | **0,976** | 0,970 | 0,970 |
 | EMAIL | 32 | 1,000 | **1,000** | 1,000 | 1,000 |
 | IP_ADDRESS | 11 | 0,917 | **1,000** | 0,957 | 0,957 |
 | BANK_CARD | 10 | 0,909 | **1,000** | 0,952 | 0,952 |
@@ -118,9 +118,9 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | LICENSE_PLATE | 24 | 0,917 | **0,917** | 0,917 | 0,917 |
 | PERSON | 181 | 0,944 | **0,939** | 0,942 | 0,975 |
 | ADDRESS | 45 | 0,955 | **0,933** | 0,944 | 0,989 |
-| **micro** | **553** | **0,960** | **0,910** | **0,934** | **0,949** |
+| **micro** | **553** | **0,960** | **0,913** | **0,936** | **0,951** |
 
-macro F1 0,907 · macro recall 0,861
+macro F1 0,908 · macro recall 0,863
 
 ### Hai bảng nói hai chuyện khác nhau
 
@@ -128,14 +128,14 @@ macro F1 0,907 · macro recall 0,861
 |---|---|---|
 | PERSON F1 | 0,957 | **0,942** |
 | ADDRESS F1 | 0,931 | **0,944** |
-| micro F1 | 0,976 | **0,934** |
-| macro F1 | 0,993 | **0,907** |
+| micro F1 | 0,976 | **0,936** |
+| macro F1 | 0,993 | **0,908** |
 | precision micro | 0,978 | 0,960 |
-| recall micro | 0,974 | **0,910** |
+| recall micro | 0,974 | **0,913** |
 
 Dữ liệu sinh nói **tốt hơn thực tế**, vì bộ sinh bốc tên, địa danh và định dạng
 từ **chính những từ điển mà bộ nhận dùng** — nó không thấy được thứ nó không
-biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,910): văn bản thật có
+biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,913): văn bản thật có
 những dạng bộ sinh không tạo ra — viết hoa toàn bộ, hoa-thường lẫn, mã hóa URL,
 tên dán liền địa chỉ do lỗi ghép cột. Precision thì gần nhau và file mẫu âm đạt
 1,000, tức **không báo thừa**.
