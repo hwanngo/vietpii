@@ -102,6 +102,16 @@ dotnet:
     cargo build --release -p vietpii-ffi
     cd bindings/dotnet && VIETPII_LIBRARY="{{justfile_directory()}}/target/release/libvietpii_ffi.dylib" dotnet test tests/Vietpii.Tests/Vietpii.Tests.csproj
 
+# --------------------------------------------------------------------- chợ
+
+# CI: KHÔNG có job nào, và đó là chủ ý. Bài này kiểm các gói đã phát hành trên
+# crates.io/PyPI/npm, nên chạy nó ở mỗi PR sẽ đo bản RC cũ chứ không đo mã
+# nguồn trong PR — một cổng luôn xanh, hoặc luôn đỏ ngay sau khi bump version.
+# Chỗ của nó là SAU mỗi lần phát hành. Xem smoke/README.md.
+# Kiểm gói đã phát hành bằng đúng lệnh cài trong README (`--with-cli`: thêm CLI).
+smoke *args:
+    ./smoke/run-all.sh {{args}}
+
 # ---------------------------------------------------------------- an toàn
 
 # Miri trên crate unsafe duy nhất.

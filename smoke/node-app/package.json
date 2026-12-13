@@ -1,0 +1,6 @@
+{
+  "name": "smoke-node",
+  "private": true,
+  "type": "module",
+  "description": "vietpii-wasm KHÔNG khai ở đây: run-all.sh chạy `npm install vietpii-wasm`."
+}

@@ -1,0 +1,19 @@
+[package]
+name = "smoke-rust"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Workspace RIÊNG, cố ý rỗng.
+#
+# Thư mục này nằm trong cây của kho vietpii, nên không có dòng dưới đây thì
+# cargo dò ngược lên và tìm thấy workspace ở gốc kho, rồi từ chối vì package
+# này không nằm trong `members`. Tệ hơn: nếu nó được nhận vào workspace thì
+# `vietpii` sẽ giải về crate CỤC BỘ qua `workspace.dependencies`, và bài test
+# này mất sạch ý nghĩa — nó phải lấy gói từ crates.io.
+[workspace]
+
+# `vietpii` KHÔNG khai ở đây. `run-all.sh` chạy `cargo add vietpii`, nên bài
+# test kiểm đúng cái lệnh README bảo người ta gõ, và lấy bản mới nhất đang
+# phát hành chứ không phải một bản ghim rồi mục đi.
+[dependencies]

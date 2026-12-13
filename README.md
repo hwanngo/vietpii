@@ -367,6 +367,7 @@ bindings/java       artifact Maven (Panama)
 bindings/ruby       gem Ruby thuần (ffi)
 bindings/dotnet     gói NuGet (P/Invoke)
 python/ner-train    script fine-tune + xuất ONNX
+smoke/              kiểm gói đã phát hành từ crates.io/PyPI/npm/go get
 bench/              script so sánh với Presidio
 web/demo            demo chạy trong trình duyệt
 ```
