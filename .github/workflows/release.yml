@@ -576,7 +576,32 @@ jobs:
             test -d "$p" || { echo "::error::thiếu $p"; exit 1; }
             echo "ok: $p ($(ls "$p"))"
           done
-      - run: mvn -B package
+      # Thử lại, vì bước này hỏng vì mạng chứ không vì mã.
+      #
+      # rc.3 chết ở đây với `status code: 429, Too Many Requests` khi tải
+      # `maven-jar-plugin`. Không phải xui ngẫu nhiên: `cache: maven` của
+      # setup-java khoá theo hash `pom.xml`, mà MỌI lần phát hành đều bơm
+      # version trong `pom.xml` — nên cache luôn trượt đúng ở lần chạy phát
+      # hành, buộc tải nguội toàn bộ từ Central, đúng lúc không được phép hỏng.
+      #
+      # Ở CI thường thì chỉ cần bấm chạy lại; ở đây thì không, vì các job
+      # publish đứng sau cùng một cổng duyệt và một lần phát hành nửa vời không
+      # rút lại được.
+      - name: dựng jar (thử lại nếu Central chặn)
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3; do
+            if mvn -B -Dmaven.wagon.http.retryHandler.count=3 package; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              wait=$((attempt * 30))
+              echo "::warning::mvn hỏng lần $attempt, đợi ${wait}s rồi thử lại"
+              sleep "$wait"
+            fi
+          done
+          echo "::error::mvn package hỏng cả 3 lần"
+          exit 1
         working-directory: bindings/java
       - name: gom jar
         run: |
