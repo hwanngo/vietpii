@@ -107,9 +107,6 @@ TypeScript thật. Bản vá đó nằm ở rc.3, phát hành dưới thẻ `nex
 npm install vietpii-wasm@next
 ```
 
-(npm phát hành qua staging nên rc.3 chỉ công khai sau khi maintainer duyệt; tới
-lúc đó `next` vẫn còn là rc.2.)
-
 Cũng vì vậy, đừng viết tay `vietpii = "0.1"` vào `Cargo.toml`: dải đó không khớp
 một prerelease nào. Dùng `cargo add vietpii` và để cargo tự điền.
 
@@ -432,10 +429,9 @@ thử nghiệm do chính tổ chức thẻ công bố.
 - Một số bảng tra cứu chưa đối chiếu văn bản gốc
   ([`docs/verification.md`](docs/verification.md)).
 - Đã phát hành `0.1.0-rc.3` lên crates.io (`vietpii`, `vietpii-cli`,
-  `vietpii-llm`), PyPI (`vietpii`, `vietpii-llm`) và RubyGems (`vietpii`, năm
-  bản platform cộng một bản chung). Trên npm, rc.3 **đã staged nhưng chờ duyệt**
-  — xem mục cài đặt. **Chưa** lên Maven Central và NuGet; cả hai gói ấy đính
-  kèm ở Releases.
+  `vietpii-llm`), PyPI (`vietpii`, `vietpii-llm`), npm (`vietpii-wasm`, dưới thẻ
+  `next`) và RubyGems (`vietpii`, năm bản platform cộng một bản chung). **Chưa**
+  lên Maven Central và NuGet; cả hai gói ấy đính kèm ở Releases.
 - Thông lượng còn thiếu khoảng 1,5 lần so với mục tiêu.
 - Đỉnh bộ nhớ 40× đầu vào; còn hai hướng hạ nữa chưa thử.
 - `decode_percent_encoding` chỉ có ở lõi Rust và CLI, **chưa lộ ra binding nào**.

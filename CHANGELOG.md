@@ -9,7 +9,21 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ## [Chưa phát hành]
 
-Chưa có gì sau 0.1.0-rc.3.
+### Sửa
+
+- **`vietpii.d.ts` tự biên dịch được.** wasm-bindgen sinh
+  `[Symbol.dispose](): void` nhưng không khai thư viện chứa `Symbol.dispose`,
+  nên `tsc` với `skipLibCheck: false` — mặc định của chính tsc — và target dưới
+  `esnext` báo TS2550 *trong file của gói*, không phải trong mã người dùng.
+  `build.sh` nay chèn `/// <reference lib="esnext.disposable" />`, và
+  `ci/check_package.py` chặn nếu nó biến mất. Lỗi này có trong `0.1.0-rc.3`; chỉ
+  lộ ra khi cài gói thật từ npm, bản dựng tại máy không thấy.
+
+### Đổi
+
+- `smoke/node-app` nay cài `vietpii-wasm@next` và nạp gói bằng một dòng
+  `import`. Trước đây nó tự đọc byte .wasm để bù cho bản rc.2 chưa có
+  `node.mjs`; rc.3 có rồi, nên cách nạp thủ công không còn đo đúng thứ cần đo.
 
 ## [0.1.0-rc.3]
 

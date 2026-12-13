@@ -35,6 +35,24 @@ with open("pkg/package.json", "w", encoding="utf-8") as f:
     f.write("\n")
 PATCH
 
+# wasm-bindgen sinh `[Symbol.dispose](): void` trong .d.ts nhưng không khai thư
+# viện chứa Symbol.dispose. Hệ quả: ai biên dịch với target dưới `esnext` và
+# `skipLibCheck: false` — vốn là MẶC ĐỊNH của tsc — ăn TS2550 từ chính gói này,
+# không phải từ mã của họ. Phát hiện khi kiểm rc.3 cài thật từ npm.
+#
+# Một directive tự khai là đủ, và nó làm file độc lập với cấu hình người dùng
+# thay vì bắt họ sửa tsconfig theo mình.
+python3 - <<'DTS'
+import pathlib
+
+ref = '/// <reference lib="esnext.disposable" />'
+p = pathlib.Path("pkg/vietpii.d.ts")
+body = p.read_text(encoding="utf-8")
+if "Symbol.dispose" in body and ref not in body:
+    p.write_text(f"{ref}\n{body}", encoding="utf-8")
+    print(f"đã thêm: {ref}")
+DTS
+
 echo
 echo "kích thước:"
 ls -lh pkg/*.wasm pkg/*.js | awk '{printf "  %-28s %s\n", $9, $5}'

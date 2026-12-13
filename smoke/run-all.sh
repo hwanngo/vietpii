@@ -59,7 +59,10 @@ echo "=============== Node · npm"
 mkdir -p "$WORK/node-app" && cp node-app/package.json node-app/main.mjs "$WORK/node-app/"
 (
   cd "$WORK/node-app"
-  npm install --silent vietpii-wasm
+  # `@next`, không phải thẻ mặc định: mọi bản đang công khai đều là prerelease,
+  # và `latest` còn trỏ một bản cũ hơn. Đây đúng là lệnh README bảo người ta
+  # dùng, nên bài này đo thứ người ta thật sự cài.
+  npm install --silent vietpii-wasm@next
   node main.mjs
 )
 report "Node" $?

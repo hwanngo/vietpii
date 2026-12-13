@@ -50,6 +50,17 @@ def main() -> int:
         if sig not in dts:
             errors.append(f"vietpii.d.ts thiếu chữ ký đã gõ kiểu: {sig}")
 
+    # .d.ts phải biên dịch được ở cấu hình MẶC ĐỊNH của người dùng, không chỉ ở
+    # cấu hình của chúng ta. wasm-bindgen sinh `[Symbol.dispose]()` mà không khai
+    # thư viện chứa nó, nên tsc với `skipLibCheck: false` (mặc định) và target
+    # dưới `esnext` báo TS2550 ngay trong file của gói. rc.3 đã phát hành kèm lỗi
+    # này; phát hiện khi cài thật từ npm chứ không phải từ bản dựng tại máy.
+    if "Symbol.dispose" in dts and '/// <reference lib="esnext.disposable" />' not in dts:
+        errors.append(
+            "vietpii.d.ts dùng Symbol.dispose nhưng thiếu "
+            '`/// <reference lib="esnext.disposable" />`, nên nó không tự biên dịch được'
+        )
+
     for err in errors:
         print(f"::error::{err}")
     if errors:
