@@ -516,10 +516,12 @@ thử nghiệm do chính tổ chức thẻ công bố.
   `npm install vietpii-wasm` lấy đúng bản mới nhất. Trước rc.4 thì `latest` còn
   mắc ở `0.1.0-rc.2` — bản không chạy được trong Node và không có README — vì
   rc.2 chiếm thẻ ấy từ trước khi đường ống biết rằng một prerelease không nên
-  chiếm `latest`. Đáng ghi lại: job npm **chọn `--tag next`** cho rc.4, đúng như
-  thiết kế, vậy mà `latest` vẫn chuyển sang rc.4; nên cái chốt ấy không tự nó
-  giữ được thẻ `latest`, và bản ổn định đầu tiên nên kiểm lại thẻ sau khi phát
-  hành thay vì tin vào nó.
+  chiếm `latest`. Job npm vẫn gắn rc.4 vào `next` đúng như thiết kế; `latest`
+  được **chuyển bằng tay** sau khi phát hành, có chủ ý. Lý do: npm bắt `latest`
+  phải trỏ đi đâu đó, mà mọi bản đã phát hành đều là prerelease — nên câu hỏi
+  không phải "prerelease hay không" mà là "prerelease nào", và để nó mắc ở bản
+  cũ nhất, hỏng nhất là lựa chọn tệ nhất trong các lựa chọn. Khi `0.1.0` ổn định
+  lên chợ thì job sẽ tự gắn `latest` và chỗ này hết là ngoại lệ.
 - Thông lượng còn thiếu khoảng 1,5 lần so với mục tiêu.
 - Đỉnh bộ nhớ 40× đầu vào; còn hai hướng hạ nữa chưa thử.
 - `decode_percent_encoding` chỉ có ở lõi Rust và CLI, **chưa lộ ra binding nào**.
