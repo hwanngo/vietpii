@@ -2301,3 +2301,178 @@ và cột "sau cả vá bộ đo" đo riêng ở hai lượt chạy khác nhau, 
 nhau. KHÔNG kiểm chứng được: tôi tuyên bố `acc` sẽ phá precision nếu thêm vào
 bảng từ khóa — đó là suy luận từ cách Aho-Corasick khớp chuỗi con, tôi không thử
 thêm rồi đo.)
+
+---
+
+## 31. Đi soi hai số recall thấp nhất, tìm ra hai lỗ hổng định dạng ở chỗ khác (2026-12-13)
+
+Đề bài: `PERSONAL_TAX_ID` và `OLD_ID_CARD`, cùng recall 0,625, hai số thấp nhất
+tuyệt đối trên bộ viết tay. Kết luận của lượt soi này là **không vá được**, và
+hai bản vá đi kèm thuộc về chỗ khác.
+
+### Sáu ca bỏ sót của hai thực thể ấy
+
+| Ca | Nguyên nhân |
+|---|---|
+| `Nguyễn Hoàng Nghĩa, 25/7 Tân Thịnh, …, 0987654321, 8123456789` | không có từ khóa MST |
+| `0122334455 DN4791234567890 8123456789 ba mã số liền nhau, không có từ khóa nào` | mẫu tự ghi ra điều ấy |
+| `sdt=…;cccd=079123456789;mst=8123456789` | có `mst`, thiếu dấu hiệu "của ai" |
+| `Hồ Văn Thuyền 02/09/2001 023456789 ho.thuyen@…` | không có từ khóa CMND |
+| `Bùi Quang Thản⇥183774521⇥0345112334⇥tổ 4, ấp Bình Hòa…` | không có từ khóa CMND |
+| `… người làm chứng Bùi Quang Thản (183774521)` | không có từ khóa CMND |
+
+Ba ca CMND không có đường vá: CMND 9 số không có checksum và không có cấu trúc
+kiểm được, nên `old_id_card` đòi một từ khóa **đứng trước**. Bỏ điều kiện ấy thì
+mọi dãy 9 số thành PII, và `01-hard-negatives.txt` sập ngay.
+
+### Ca `mst=` là một câu hỏi chính sách, không phải một lỗi
+
+`mst=8123456789` có từ khóa, mà engine vẫn im. Cố ý: MST 10 số của doanh nghiệp
+và của cá nhân **không khác gì nhau** ở phần chữ số, nên `national_id_and_personal_tax`
+đòi thêm một dấu hiệu nói của ai (`PERSONAL_TAX_CUES`: `ca nhan`, `tncn`,
+`cua chi`…). Không có dấu hiệu ấy thì nó nhường cho `company_tax`, mà `company_tax`
+cũng đòi từ khóa riêng (`mst` trống không nằm trong bảng của nó) — nên dãy số
+không ra nhãn nào cả.
+
+Thử: coi `cccd` đứng gần như một dấu hiệu "của cá nhân". **Bỏ, trước khi đo**, vì
+`04-dense.txt` dòng 68 bác ngay:
+
+```
+Bên A: Hồ Văn Thuyền, sinh 02/09/2001, CCCD 048901234567, TK 0481000112233;
+Bên B: Công ty TNHH Bình Minh, MST 0312447781
+```
+
+`CCCD` cách `MST` doanh nghiệp chừng 60 byte, trong tầm `PARAGRAPH_WINDOW` 160
+byte. Vế ấy đẻ ra một báo thừa `PERSONAL_TAX_ID` ngay trong bộ đo.
+
+Còn việc lật mặc định của một MST 10 số mơ hồ sang "cá nhân" thì **đổi hành vi
+che dữ liệu**, không sửa một lỗi. Hai phía đều có căn cứ: doc hiện tại dựa vào
+khoản 2 Điều 38 TT 86/2024/TT-BTC (từ 01/7/2025 MST cá nhân là số định danh 12
+số, nên MST 10 số trong dữ liệu mới gần như luôn của doanh nghiệp); phía kia dựa
+vào chính nguyên tắc của dự án này — "bỏ sót PII làm lộ dữ liệu, che nhầm chỉ
+làm mất một ít tính hữu dụng". Không tự quyết.
+
+### Hai nhãn vàng tự nó không hợp lệ
+
+Tìm thấy trên đường đi, ghi lại để không ai truy nguyên lại:
+
+| Giá trị | Nhãn vàng | Vì sao engine đúng khi dè dặt |
+|---|---|---|
+| `048901234567` | `NATIONAL_ID` | chữ số thế kỷ `9` → năm sinh 2401, `is_structurally_valid()` trả `false`, nên điểm 0,25 và chỉ ra nhãn khi có từ khóa — đúng thiết kế |
+| `353247102991237` | `DEVICE_ID` | **trượt Luhn**; chữ số kiểm tra đúng phải là `9` |
+
+Cả hai nằm trong bộ đo nhiều lần và được nhận khi có từ khóa, nên chúng không
+phải nguồn lỗi lớn. Nhưng một CCCD không thể là CCCD và một IMEI không qua được
+Luhn thì không đo được cái nó định đo.
+
+### Lỗ hổng 1 — mã vùng viết trong ngoặc cắt đứt số điện thoại
+
+`(028) 3812 4477` là cách viết số cố định phổ biến nhất ở Việt Nam, và
+`(+84) 912 345 678` là cách viết mã quốc gia trong chữ ký thư. `is_separator`
+nhận `' '`, `'.'`, `'-'`, `'\u{00a0}'` — không có `)`. Nên dãy dừng ở `028`, phần
+sau thành một dãy tám số, và cả hai đều không phải số điện thoại.
+
+Không thể biến `)` thành dấu ngăn thông thường: `10.4.2 (build 20261105)` thì dấu
+đóng không nối gì cả, và mọi dấu đóng trong văn bản sẽ nối hai con số không liên
+quan. Điều kiện phân biệt là **chính dãy ấy có mở bằng `(` hay không** — tính cả
+`(+84`, nơi dấu cộng chen giữa. Khi có, dấu đóng ấy là của nó, và sau nó được
+phép có **một** dấu ngăn thường trước nhóm tiếp theo. Một lần mỗi dãy, vì một số
+điện thoại có đúng một mã vùng.
+
+Span phải phủ cả cặp ngoặc: che mà bỏ lại `(028)` thì mã vùng vẫn đọc được. `phone`
+nhận ra việc ấy bằng cách hỏi `run.raw.contains(')')` — dãy chỉ chứa dấu đóng khi
+`scan` đã nối qua nó, và nó chỉ nối khi dãy mở bằng `(`, nên không cần thêm
+trường nào vào `DigitRun`.
+
+### Lỗ hổng 2 — thẻ American Express dài 15 số
+
+`bank_card` có cổng `16..=19`. Amex dùng **15** số, IIN 34 và 37. Hậu quả không
+chỉ là một bỏ sót: một dãy 15 số qua được Luhn thì `is_imei` nhận, nên thẻ Amex ra
+nhãn `DEVICE_ID`. Cùng một dãy, hai lỗi — `378282246310005` vừa là bỏ sót
+`BANK_CARD` vừa là báo thừa `DEVICE_ID`.
+
+**Vế này suýt làm hỏng dữ liệu sinh, và đó là lý do nó có một cổng ngữ cảnh.**
+Bản đầu nhận mọi dãy 15 số mở đầu 34/37 là thẻ. Đo: `BANK_CARD` fp 0 → 2 và
+`DEVICE_ID` fn 0 → 2 trên 20 000 mẫu — bộ sinh có 2 IMEI mở đầu bằng 34/37.
+
+Câu hỏi đúng là: 34 và 37 có nằm trong danh mục Reporting Body Identifier không?
+Hai chữ số đầu của TAC là RBI, nên nếu 34/37 chưa được cấp thì không IMEI thật
+nào mở đầu như vậy. **Tôi không trả lời được.** Danh mục ấy là phụ lục A của GSMA
+TS.06, và GSMA Device Database chỉ cấp cho đối tác; các bảng RBI trên web là
+nguồn thứ cấp, không ghi ngày. Không kiểm được thì không phán: bản vá đòi **có
+nhãn thẻ trong ngữ cảnh** mới gán `BANK_CARD`, còn một dãy trần thì `device_id`
+giữ nguyên. Đó cũng là nguyên tắc dùng ở mọi chỗ khác trong bộ nhận — khi phần
+chữ số không phân biệt được thì chỉ ngữ cảnh phân biệt. Sau cổng ấy, dữ liệu sinh
+về đúng 1,000/1,000 và `eval/baseline.json` không đổi một chữ số.
+
+Mức cộng 0,08 cho IIN Amex (bằng mức của BIN 9704 Napas) có việc phải làm: không
+có nó thì thẻ Amex hòa điểm với IMEI khi cả hai cùng có từ khóa, và khử chồng lấn
+chọn theo thứ tự chứ không theo bằng chứng. Nhãn `IMEI` đứng ngay cạnh vẫn thắng,
+và đúng ra phải thắng — có test cho cả hai chiều.
+
+### Kết quả — bộ viết tay
+
+| | trước | sau |
+|---|---:|---:|
+| `PHONE` P / R / F1 | 0,963 / 0,940 / 0,951 | 0,964 / **0,964** / **0,964** |
+| `BANK_CARD` P / R / F1 | 0,900 / 0,900 / 0,900 | 0,909 / **1,000** / **0,952** |
+| `DEVICE_ID` P / F1 | 0,923 / 0,828 | **1,000** / **0,857** |
+| micro P | 0,958 | **0,960** |
+| micro R | 0,901 | **0,906** |
+| micro F1 | 0,928 | **0,932** |
+| macro F1 | 0,897 | **0,903** |
+
+Theo file: `02-formats` 0,921 → **0,948**. Năm file còn lại đứng nguyên, kể cả
+`01-hard-negatives` ở 1,000 — **không một báo thừa mới nào**. `PERSONAL_TAX_ID`
+và `OLD_ID_CARD` vẫn 0,625: đề bài ban đầu không nhúc nhích, đúng như đã nói ở
+trên.
+
+### Kiểm hai chiều
+
+| Gỡ vế nào | Test đỏ |
+|---|---|
+| nhánh `)` trong `digit_runs` | `a_parenthesised_area_code_belongs_to_the_number` |
+| `amex` trong cổng độ dài của `bank_card` | `a_fifteen_digit_amex_number_is_a_card` |
+| cổng ngữ cảnh `amex && b == 0.0` | `a_bare_fifteen_digit_run_stays_a_device_id` |
+
+`a_closing_bracket_alone_joins_nothing` không đỏ khi gỡ — nó gác chiều ngược lại,
+rằng tính năng không được nới quá.
+
+### Hiệu năng
+
+A/B sạch, không chạy gì song song. Bản vá nằm trong vòng quét nóng (`digit_runs`
+chạy cho mọi dãy số), nên hai mục `analyze/*` là hai mục phải đọc:
+
+| Bench | Thay đổi | p | Có đi qua bản vá |
+|---|---|---|---|
+| `analyze/dense_2mb` | không đổi | 0,36 | ✅ |
+| `analyze/sparse_2mb` | không đổi | 0,89 | ✅ |
+| `latency/one_message` | +0,27 % | 0,00 | ✅ |
+| `stages/fold` | +0,62 % | 0,00 | ❌ |
+| `redact/hash` | +0,26 % | 0,00 | ❌ |
+| `latency/build_engine` | +3,4 % | 0,00 | ❌ |
+| `stages/normalize`, `redact/pseudonymize` | không đổi | > 0,05 | ❌ |
+
+Hai mục đo đúng thứ bị sửa đều phẳng. `latency/one_message` +0,27 % (27 ns trên
+10,27 µs) có thể là thật — `opened_paren` tính một lần mỗi dãy số — và ở mức ấy
+thì không đáng đổi lấy gì. Ba mục còn lại không chạy một dòng nào của bản vá;
+lượt bench ở mục 30 flag đúng những mục ấy theo chiều **ngược lại**, nên chúng là
+nhiễu nền của máy.
+
+### Kiểm
+
+```
+cargo fmt --all --check      sạch
+just lint                    0 cảnh báo (cả hai lượt clippy, kể cả --features ner)
+cargo test -q --workspace    325 passed (321 trước phiên + 4 mới)
+bộ viết tay                  micro F1 0,932 · không thực thể nào tụt · mẫu âm 1,000
+dữ liệu sinh 20 000 mẫu      cổng recall xanh · baseline.json không đổi
+cargo bench                  analyze/* không đổi (p = 0,36 và 0,89)
+```
+
+verified: YES (mọi số lấy từ `vietpii-eval` chạy sau lần vá cuối; ba vế vá đều đã
+kiểm cả hai chiều đỏ/xanh, kèm một test gác chiều ngược; bản Amex không cổng đã
+được đo trên dữ liệu sinh rồi mới thêm cổng, nên con số fp 0 → 2 là đo thật chứ
+không phải suy luận. KHÔNG kiểm chứng được: 34/37 có phải mã RBI hợp lệ hay
+không — danh mục GSMA TS.06 phụ lục A không truy cập được, và chính vì không
+kiểm được mà bản vá chọn cách dè dặt.)

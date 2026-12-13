@@ -320,9 +320,9 @@ viết tay**:
 
 | | dữ liệu sinh (45 198 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,976 | **0,928** |
-| micro precision | 0,978 | 0,958 |
-| micro recall | 0,974 | **0,901** |
+| micro F1 | 0,976 | **0,932** |
+| micro precision | 0,978 | 0,960 |
+| micro recall | 0,974 | **0,906** |
 | `PERSON` F1 | 0,957 | **0,942** |
 | `ADDRESS` F1 | 0,931 | **0,944** |
 | thực thể có cấu trúc | 1,000 | **0,769–0,984** |
@@ -380,6 +380,22 @@ tài khoản) và một biểu mẫu xuống dòng mà bộ đo còn xé rời: 
 **0,904**, micro 0,920 → **0,928**. Không thực thể nào tụt, dữ liệu sinh đứng
 nguyên không nhúc nhích (cả hai thực thể ấy đã 1,000 ở đó từ đầu — đúng cái điểm
 mù mà bộ sinh có).
+
+**Hai lỗ hổng định dạng, tìm ra khi đi soi hai số recall thấp nhất.** `(028) 3812
+4477` là cách viết số cố định phổ biến nhất ở Việt Nam, mà `)` không phải dấu
+ngăn nên dãy đứt làm đôi và nhãn biến mất. Và thẻ American Express dài **15** số,
+trong khi cổng độ dài của `BANK_CARD` là 16–19 — tệ hơn: một dãy 15 số qua được
+Luhn thì `is_imei` nhặt lấy, nên cùng một dãy vừa là một bỏ sót `BANK_CARD` vừa
+là một báo thừa `DEVICE_ID`. Vá xong: `PHONE` F1 0,951 → **0,964**, `BANK_CARD`
+0,900 → **0,952** (recall 1,000), `DEVICE_ID` precision 0,923 → **1,000**, micro
+0,928 → **0,932**. File mẫu âm vẫn 1,000.
+
+Hai số recall thấp nhất thì **không** vá được bằng luật, và đó mới là kết luận
+của lượt soi ấy: `PERSONAL_TAX_ID` và `OLD_ID_CARD` đều 0,625, nhưng năm trong
+sáu ca bỏ sót không có từ khóa nào trong mẫu, còn ca thứ sáu vướng một câu hỏi
+chính sách — MST 10 số của doanh nghiệp và của cá nhân giống hệt nhau, nên lật
+mặc định sang "cá nhân" là đổi hành vi che dữ liệu, không phải sửa một lỗi. Xem
+mục 31 của [`docs/verification.md`](docs/verification.md).
 
 File mẫu âm 96 dòng đạt precision 1,000: **không báo thừa**.
 

@@ -222,7 +222,15 @@ fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     }
 
     // Lấy cả dấu `+` vào span để văn bản đã che không còn `+` lơ lửng.
-    let start = if had_plus { run.start - 1 } else { run.start };
+    let plus_start = if had_plus { run.start - 1 } else { run.start };
+    // Và cả cặp ngoặc của mã vùng, cùng một lẽ: `(028) 3812 4477` che thành
+    // `(028)` + mặt nạ thì dấu mở còn lơ lửng, mà `028` vẫn đọc được. Dãy chỉ
+    // chứa `)` khi `scan` đã nối qua nó, và nó chỉ nối khi dãy mở bằng `(`.
+    let start = if run.raw.contains(')') && doc.text[..plus_start].ends_with('(') {
+        plus_start - 1
+    } else {
+        plus_start
+    };
 
     let (b, note) = boost(doc, Entity::Phone, run);
 
@@ -479,11 +487,26 @@ fn old_id_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
 
 fn bank_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     let n = run.digits.len();
-    if !(16..=19).contains(&n) || run.looks_like_grouped_amount() {
+    // American Express dài **15** số, IIN 34 hoặc 37; mọi mạng thẻ khác dùng
+    // 16–19. Cổng `16..=19` cũ bỏ sót cả một mạng thẻ lớn, và tệ hơn: một dãy
+    // 15 số qua được Luhn thì `is_imei` nhận, nên thẻ Amex ra nhãn `DEVICE_ID`
+    // — vừa một bỏ sót vừa một báo thừa từ cùng một dãy.
+    let amex = n == 15 && (run.digits.starts_with("34") || run.digits.starts_with("37"));
+    if !(amex || (16..=19).contains(&n)) || run.looks_like_grouped_amount() {
         return;
     }
     let ok = luhn_ok(&run.digits);
     let (b, note) = boost(doc, Entity::BankCard, run);
+    // Một dãy 15 số qua được Luhn khớp cả Amex lẫn IMEI, và tôi **không kiểm
+    // được** 34/37 có nằm trong danh mục Reporting Body Identifier hay không:
+    // bảng ấy là phụ lục A của GSMA TS.06, chỉ cấp cho đối tác. Không kiểm được
+    // thì không phán — để ngữ cảnh quyết, đúng như mọi chỗ khác trong bộ nhận.
+    // Không có nhãn thẻ nào thì `device_id` giữ nguyên dãy ấy, và nó giữ đúng:
+    // trên dữ liệu sinh có 2 IMEI mở đầu bằng 34/37, và vế này là thứ khiến
+    // chúng không bị đổi nhãn.
+    if amex && b == 0.0 {
+        return;
+    }
     let mut f = Finding::new(
         Entity::BankCard,
         run.start..run.end,
@@ -498,6 +521,15 @@ fn bank_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     });
     if run.digits.starts_with("9704") {
         f = f.add_score(0.08).note("BIN 9704: thẻ nội địa Napas");
+    }
+    if amex {
+        // Cùng mức cộng với BIN Napas, và nó có việc phải làm: không có nó thì
+        // thẻ Amex hòa điểm với IMEI (cùng 0,60 khi không có từ khóa) và khử
+        // chồng lấn chọn theo thứ tự chứ không theo bằng chứng. Nhãn `IMEI`
+        // đứng ngay cạnh vẫn thắng, và đúng ra phải thắng.
+        f = f
+            .add_score(0.08)
+            .note("IIN 34/37 dài 15 số: thẻ American Express");
     }
     if let Some(x) = note {
         f = f.note(x);

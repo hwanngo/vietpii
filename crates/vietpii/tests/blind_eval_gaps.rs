@@ -458,3 +458,75 @@ fn a_savings_passbook_number_is_a_bank_account() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// 9. Mã vùng viết trong ngoặc cắt đứt số điện thoại
+// ---------------------------------------------------------------------------
+
+/// `(028) 3812 4477` là cách viết số cố định phổ biến nhất ở Việt Nam.
+///
+/// `)` không phải dấu ngăn, nên dãy dừng ở `028` và phần còn lại thành một dãy
+/// tám số: cả hai đều không phải số điện thoại, và nhãn biến mất. Span phải phủ
+/// cả cặp ngoặc, vì che mà bỏ lại `(028)` thì mã vùng vẫn đọc được.
+#[test]
+fn a_parenthesised_area_code_belongs_to_the_number() {
+    for (text, want) in [
+        (
+            "Số fax cũ (028) 3812 4478 đã ngừng sử dụng từ năm ngoái.",
+            "(028) 3812 4478",
+        ),
+        (
+            "Trong chữ ký email có (+84) 912 345 678 kèm một địa chỉ Zalo.",
+            "(+84) 912 345 678",
+        ),
+    ] {
+        assert_eq!(values_of(text, Entity::Phone), vec![want], "trong `{text}`");
+    }
+}
+
+/// `)` chỉ nối khi chính dãy ấy mở bằng `(`.
+///
+/// Biến `)` thành dấu ngăn thông thường thì mọi dấu đóng trong văn bản nối hai
+/// con số không liên quan với nhau.
+#[test]
+fn a_closing_bracket_alone_joins_nothing() {
+    for text in [
+        "Phiên bản ứng dụng 10.4.2 (build 20261105) đã lên cửa hàng.",
+        "Xem mục 3 (trang 28) 3812 4477 là số cũ của phòng kế toán",
+    ] {
+        assert!(
+            !values_of(text, Entity::Phone)
+                .iter()
+                .any(|v| v.contains(')')),
+            "nối nhầm qua dấu đóng trong `{text}`: {:?}",
+            values_of(text, Entity::Phone)
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 10. Thẻ American Express dài 15 số, không phải 16
+// ---------------------------------------------------------------------------
+
+/// Cổng độ dài `16..=19` bỏ sót cả một mạng thẻ, và `is_imei` thì nhặt lấy.
+///
+/// Một dãy 15 số qua được Luhn khớp cả hai giả thiết, nên cùng một dãy vừa là
+/// một bỏ sót `BANK_CARD` vừa là một báo thừa `DEVICE_ID`.
+#[test]
+fn a_fifteen_digit_amex_number_is_a_card() {
+    let text = "Thẻ mười lăm số 378282246310005 cũng cần được nhận diện.";
+    assert_eq!(values_of(text, Entity::BankCard), vec!["378282246310005"]);
+    assert!(values_of(text, Entity::DeviceId).is_empty());
+}
+
+/// Không có nhãn thẻ thì dãy ấy vẫn thuộc về `DEVICE_ID`.
+///
+/// Danh mục Reporting Body Identifier (GSMA TS.06 phụ lục A) chỉ cấp cho đối
+/// tác, nên không kiểm được 34/37 có phải đầu IMEI hợp lệ không. Không kiểm
+/// được thì để ngữ cảnh quyết, và khi không có ngữ cảnh thì giữ nguyên nhãn cũ.
+#[test]
+fn a_bare_fifteen_digit_run_stays_a_device_id() {
+    let text = "Thiết bị ghi nhận 378282246310005 trong nhật ký hệ thống.";
+    assert_eq!(values_of(text, Entity::DeviceId), vec!["378282246310005"]);
+    assert!(values_of(text, Entity::BankCard).is_empty());
+}

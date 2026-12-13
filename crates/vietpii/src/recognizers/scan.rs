@@ -103,6 +103,22 @@ pub(crate) fn digit_runs(text: &str) -> Vec<DigitRun<'_>> {
         let mut group = 0usize;
         let mut end = i;
 
+        // Dãy này có mở bằng `(` không — tính cả `(+84`, nơi dấu cộng chen giữa.
+        //
+        // Mã vùng và mã quốc gia hay viết trong ngoặc: `(028) 3812 4477`,
+        // `(+84) 912 345 678`. `)` không phải dấu ngăn thông thường và không
+        // được thành dấu ngăn thông thường — `(build 20261105)` thì dấu đóng
+        // không nối gì cả. Nhưng khi chính dãy này mở bằng `(` thì dấu đóng ấy
+        // là của nó, và cái nó đóng lại là một nhóm chữ số.
+        let opened_paren = {
+            let mut k = start;
+            if k > 0 && b[k - 1] == b'+' {
+                k -= 1;
+            }
+            k > 0 && b[k - 1] == b'('
+        };
+        let mut closed_paren = false;
+
         while i < b.len() {
             if b[i].is_ascii_digit() {
                 digits.push(b[i] as char);
@@ -114,6 +130,29 @@ pub(crate) fn digit_runs(text: &str) -> Vec<DigitRun<'_>> {
             // Dấu phân cách chỉ được tính khi ngay sau nó là chữ số.
             let c = text[i..].chars().next().unwrap();
             let next = i + c.len_utf8();
+            // `)` đóng nhóm mở bằng `(`, và sau nó được phép có **một** dấu
+            // ngăn thường trước nhóm tiếp theo: `(028) 3812`. Chỉ một lần mỗi
+            // dãy, vì một số điện thoại có đúng một mã vùng.
+            if c == ')' && opened_paren && !closed_paren {
+                let mut j = next;
+                if j < b.len() {
+                    let c2 = text[j..].chars().next().unwrap();
+                    if is_separator(c2) {
+                        j += c2.len_utf8();
+                    }
+                }
+                if j < b.len()
+                    && b[j].is_ascii_digit()
+                    && digits.len() + b[j..].iter().take_while(|x| x.is_ascii_digit()).count()
+                        <= MAX_ENTITY_DIGITS
+                {
+                    closed_paren = true;
+                    groups.push(group);
+                    group = 0;
+                    i = j;
+                    continue;
+                }
+            }
             if is_separator(c) && next < b.len() && b[next].is_ascii_digit() {
                 // Chỉ gộp khi nhóm tiếp theo còn vừa trong giới hạn; nếu không,
                 // kết thúc dãy ở đây và để nhóm sau thành một dãy riêng.
