@@ -488,12 +488,12 @@ impl Context {
     /// Hệ số 0,8: tiêu đề cột là ngữ cảnh *định nghĩa* — nó nói cột này chứa gì —
     /// nên không đáng phạt nặng theo khoảng cách; nhưng nó vẫn yếu hơn một nhãn
     /// viết ngay cạnh giá trị, vì bảng có thể lệch cột.
-    pub fn boost_from_column_header(
+    pub fn table_context(
         &self,
         text: &str,
         entity: Entity,
         span: std::ops::Range<usize>,
-    ) -> (f32, Option<&'static str>) {
+    ) -> Option<TableContext> {
         /// Không truy ngược quá xa: một bảng dài không nên gán tiêu đề cho dòng
         /// cách nó hàng trăm hàng, nơi rất có thể đã sang bảng khác.
         const MAX_ROWS_BACK: usize = 24;
@@ -516,35 +516,34 @@ impl Context {
         const CELL_BAR_LOOKBACK: usize = 32;
         let before = span.start.saturating_sub(CELL_BAR_LOOKBACK);
         if !text.as_bytes()[before..span.start].contains(&b'|') {
-            return (0.0, None);
+            return None;
         }
 
-        let Some((mut line_start, cells)) = row_cells(text, span.start) else {
-            return (0.0, None);
-        };
-        let Some(col) = column_at(&cells, span.start) else {
-            return (0.0, None);
-        };
+        let (mut line_start, cells) = row_cells(text, span.start)?;
+        let col = column_at(&cells, span.start)?;
+        let cell = cells.get(col)?.clone();
 
         // Lùi từng dòng tìm hàng tiêu đề: cùng số ô, và ô ở cột ấy có chữ cái —
         // điều kiện sau loại luôn hàng kẻ ngang `|---|---|`.
+        let mut header = None;
         for _ in 0..MAX_ROWS_BACK {
             if line_start == 0 {
-                return (0.0, None);
+                break;
             }
             let prev_start = text[..line_start - 1].rfind('\n').map_or(0, |i| i + 1);
             let Some((_, prev)) = row_cells(text, prev_start) else {
-                return (0.0, None);
+                break;
             };
             if prev.len() == cells.len()
-                && let Some(cell) = prev.get(col)
-                && text[cell.clone()].chars().any(char::is_alphabetic)
+                && let Some(hc) = prev.get(col)
+                && text[hc.clone()].chars().any(char::is_alphabetic)
             {
-                return self.best_hit_in(cell.clone(), entity, 0.8);
+                header = Some(self.best_hit_in(hc.clone(), entity, 0.8));
+                break;
             }
             line_start = prev_start;
         }
-        (0.0, None)
+        Some(TableContext { cell, header })
     }
 
     /// Từ khóa mạnh nhất của `entity` nằm **trọn trong** `range`, nhân `factor`.
@@ -600,6 +599,21 @@ impl Context {
             .iter()
             .filter(move |h| KEYWORDS[h.keyword as usize].entity == entity)
     }
+}
+
+/// Những gì bảng nói về một dãy số nằm trong hàng gạch đứng.
+#[derive(Debug)]
+pub(crate) struct TableContext {
+    /// Ô chứa chính dãy số ấy.
+    pub cell: std::ops::Range<usize>,
+    /// Boost từ ô tiêu đề **cùng cột**.
+    ///
+    /// `None` nghĩa là **không tìm thấy hàng tiêu đề** — khác hẳn với
+    /// `Some((0.0, None))`, nghĩa là có tiêu đề nhưng ô ấy không chứa từ khóa
+    /// nào của thực thể đang xét. Phân biệt hai ca này là điều kiện để chặn
+    /// cộng điểm xuyên ô mà không phá bảng khoá–giá trị: ở đó không có hàng
+    /// tiêu đề, và nhãn nằm đúng ở ô bên cạnh (`| Số BHXH | 0309887766 |`).
+    pub header: Option<(f32, Option<&'static str>)>,
 }
 
 /// Các ô của hàng bảng chứa byte `at`, nếu dòng ấy trông như một hàng gạch đứng.

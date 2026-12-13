@@ -75,14 +75,35 @@ impl Recognizer for NumericRecognizer {
 /// cột khi dãy số nằm trong một bảng gạch đứng. Nguồn thứ hai cần thiết vì
 /// `LEFT_WINDOW` chỉ 56 byte, còn nhãn trong bảng nằm ở dòng tiêu đề — hàng thứ
 /// ba của một bảng đã nằm ngoài tầm với.
+///
+/// Khi bảng **có hàng tiêu đề**, cửa sổ byte bị bó vào trong chính ô chứa dãy
+/// số. Lý do: trong bảng có tiêu đề, các ô là những trường độc lập, nên từ khóa
+/// ở ô này không nói gì về ô kia — mà cửa sổ 56 byte thì vượt qua ranh giới ô
+/// như không có gì. Hệ quả có thật: trong
+/// `| Nhân viên | BHXH | Ghi chú |` + `| Đinh Nhâm | 0122334455 | 0987654321 |`,
+/// `BHXH` cách `0987654321` chừng 40 byte, nên số ở cột "Ghi chú" cũng được
+/// cộng điểm bảo hiểm xã hội.
+///
+/// Chỉ bó khi tìm thấy hàng tiêu đề, không bó với mọi hàng gạch đứng: bảng
+/// khoá–giá trị (`| Số BHXH | 0309887766 |`) không có hàng tiêu đề, và ở đó
+/// nhãn nằm đúng ở ô bên cạnh. Bó hết thì chữa ca này và phá ca kia.
 fn boost(doc: &Doc<'_>, entity: Entity, run: &DigitRun<'_>) -> (f32, Option<String>) {
-    let (b, which) = doc
-        .ctx
-        .boost(entity, run.start..run.end, LEFT_WINDOW, RIGHT_WINDOW);
-    let (hb, hwhich) = doc
-        .ctx
-        .boost_from_column_header(doc.text, entity, run.start..run.end);
-    if hb > b {
+    let span = run.start..run.end;
+    let table = doc.ctx.table_context(doc.text, entity, span.clone());
+
+    // Chỉ thu hẹp, không bao giờ nới: một ô rộng vẫn không được vượt `LEFT_WINDOW`.
+    let (left, right) = match &table {
+        Some(t) if t.header.is_some() => (
+            LEFT_WINDOW.min(run.start.saturating_sub(t.cell.start)),
+            RIGHT_WINDOW.min(t.cell.end.saturating_sub(run.end)),
+        ),
+        _ => (LEFT_WINDOW, RIGHT_WINDOW),
+    };
+
+    let (b, which) = doc.ctx.boost(entity, span, left, right);
+    if let Some((hb, hwhich)) = table.and_then(|t| t.header)
+        && hb > b
+    {
         return (hb, hwhich.map(|k| format!("tiêu đề cột `{k}`")));
     }
     (b, which.map(|k| format!("từ khóa ngữ cảnh `{k}`")))

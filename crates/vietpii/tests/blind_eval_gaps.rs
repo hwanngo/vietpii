@@ -345,23 +345,35 @@ fn a_column_header_does_not_leak_sideways() {
     );
 }
 
-/// Khuyết điểm **có sẵn**, không phải của tính năng tiêu đề cột: trong một bảng
-/// hẹp, từ khóa ở ô này lọt cửa sổ byte của ô khác.
+/// Từ khóa ở ô này **không** cộng điểm cho giá trị ở ô khác.
 ///
-/// `BHXH` cách `0987654321` chừng 40 byte, dưới `LEFT_WINDOW`, nên số ở cột
-/// "Ghi chú" cũng được cộng điểm bảo hiểm xã hội. Chữa đúng cách là chặn cộng
-/// điểm **xuyên ô** khi dãy số nằm trong hàng gạch đứng, vì các ô là những
-/// trường độc lập — nhưng đó là đổi hành vi rộng hơn hẳn, nên để riêng.
+/// `BHXH` cách `0987654321` chừng 40 byte, dưới `LEFT_WINDOW`, nên trước đây số
+/// ở cột "Ghi chú" cũng được cộng điểm bảo hiểm xã hội. Trong một bảng có hàng
+/// tiêu đề, các ô là những trường độc lập, nên cửa sổ byte bị bó vào trong chính
+/// ô chứa dãy số.
 ///
-/// Test này ghim hiện trạng. Khi nào chặn xuyên ô thì nó phải đổi, và lúc ấy
-/// `vec!["0122334455"]` là kết quả đúng.
+/// Đây là ca HẸP, cố ý: ô đủ hẹp để `BHXH` lọt cửa sổ. Ca rộng
+/// (`a_column_header_does_not_leak_sideways`) không kiểm được điều này, vì ở đó
+/// từ khóa nằm ngoài tầm với sẵn rồi.
 #[test]
-fn a_keyword_in_another_cell_still_leaks() {
+fn a_keyword_in_another_cell_does_not_leak() {
     let table = "| Nhân viên | BHXH | Ghi chú |\n\
                  | Đinh Nhâm | 0122334455 | 0987654321 |\n";
     assert_eq!(
         values_of(table, Entity::SocialInsurance),
-        vec!["0122334455", "0987654321"],
-        "hiện trạng: cửa sổ byte vượt qua ranh giới ô"
+        vec!["0122334455"]
+    );
+}
+
+/// Bảng khoá–giá trị **không** bị bó, vì nhãn của nó nằm ở ô bên cạnh.
+///
+/// Đây là lý do việc bó phải gác sau điều kiện "tìm thấy hàng tiêu đề", chứ
+/// không áp cho mọi hàng gạch đứng: bó hết thì chữa được rò xuyên ô và phá đúng
+/// cái bảng này, nơi `Số BHXH` ở ô trước là nhãn thật của giá trị.
+#[test]
+fn a_key_value_row_still_reads_the_label_beside_it() {
+    assert_eq!(
+        values_of("| Số BHXH | 0309887766 |\n", Entity::SocialInsurance),
+        vec!["0309887766"]
     );
 }
