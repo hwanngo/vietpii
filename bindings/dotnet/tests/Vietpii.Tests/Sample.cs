@@ -29,4 +29,29 @@ internal static class Sample
     /// chứ không chỉ đỏ kèm một con số lệch.
     /// </summary>
     internal const string PersonSlicedByByteOffsets = "uyễn Thị Hồng Nhung, SĐT 09";
+
+    /// <summary>Hai số điện thoại KHÁC NHAU trong một câu — bẫy của `Label`.</summary>
+    internal const string TwoPhones = "Gọi 0912345678 hoặc 0987654321";
+
+    /// <summary>
+    /// `Label` biến cả hai số thành cùng một nhãn, nên khôi phục lấy giá trị
+    /// đầu cho cả hai chỗ: số thứ hai MẤT HẲN. Ghi ra đây vì đây chính là lý do
+    /// `FullyReversible` một mình không đủ.
+    /// </summary>
+    internal const string TwoPhonesLabelled = "Gọi <PHONE> hoặc <PHONE>";
+
+    internal const string TwoPhonesLabelRestored = "Gọi 0912345678 hoặc 0912345678";
+
+    internal const string TwoPhonesPseudonymized = "Gọi <PHONE_1> hoặc <PHONE_2>";
+
+    /// <summary>Khóa dùng trong test băm. Không phải bí mật của ai.</summary>
+    internal const string HashKey = "khoa-test";
+
+    /// <summary>
+    /// Mã băm của "0912345678" với <see cref="HashKey"/>, độ dài 6. HMAC nên
+    /// tất định: cùng khóa, cùng giá trị, cùng kết quả trên mọi nền tảng.
+    /// Ghim nó xuống thì nếu con trỏ khóa không thật sự sang được tới lõi,
+    /// test đỏ — chứ không phải xanh với một mã băm khác mỗi lần chạy.
+    /// </summary>
+    internal const string PhoneHashed = "<PHONE:7353d0>";
 }

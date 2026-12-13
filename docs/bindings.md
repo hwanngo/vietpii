@@ -173,10 +173,11 @@ tiên, nên một cặp binding/thư viện lệch nhau hỏng ở đó chứ kh
 về sau.
 
 Bên .NET có thêm một chi tiết: phép so **chỉ chạm tới những struct binding ấy
-thật sự khai**. Bản đầu chỉ phát hiện, chưa che, nên `VietpiiMapping`,
-`VietpiiOperator` và `VietpiiOwnedStr` chưa được khai và chưa được kiểm —
-kiểm một struct không ai đọc thì phép kiểm chỉ còn là nghi thức. Thêm chúng
-cùng lúc với lúc khai chúng.
+thật sự khai** — kiểm một struct không ai đọc thì phép kiểm chỉ còn là nghi
+thức. Khi binding mới chỉ phát hiện, danh sách có ba struct; lúc thêm `redact`
+thì `VietpiiMapping`, `VietpiiOperator` và `VietpiiOwnedStr` vào cùng một lúc
+với lúc được khai, không sớm hơn và không muộn hơn. `VietpiiEngineOptions` vẫn
+nằm ngoài, vì binding chưa dựng engine theo tuỳ chọn.
 Test đó cũng là cái sẽ bắt được trường hợp chạy trên nền tảng 32-bit, nơi
 `size_t` không còn là 8 byte.
 
@@ -227,6 +228,19 @@ hiện ra trong diff.
 
 `bindings/go/include/vietpii.h` là bản copy, vì `go get` chỉ tải cây thư mục của
 module đó. CI kiểm hai bản khớp nhau.
+
+## `restore_in` với chuỗi rỗng: một sentinel của tầng C
+
+`vietpii_redaction_restore_in` coi `text_len == 0` là "khôi phục chính văn bản
+đã che". Hợp lý cho một API C — nó tiết kiệm một hàm — nhưng đưa thẳng lên
+ngôn ngữ chủ thì thành một cái bẫy **rò rỉ dữ liệu**: `restore_in(câu trả lời
+của mô hình)` gặp câu trả lời rỗng sẽ nhả ra toàn bộ văn bản gốc, kèm dữ liệu
+cá nhân thật, đúng chỗ người viết đang chờ một chuỗi rỗng.
+
+`bindings/go` và `bindings/dotnet` chặn chuỗi rỗng ngay trong binding và trả
+về chuỗi rỗng; ai muốn hành vi sentinel thì gọi `restore`/`Restore`, nơi nó là
+điều duy nhất phương thức ấy làm. **`bindings/ruby` chưa chặn** —
+`restore_in("")` ở đó vẫn trả về cả văn bản đã khôi phục.
 
 ## Tùy chọn chưa có ở mọi binding
 

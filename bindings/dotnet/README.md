@@ -3,8 +3,6 @@
 Binding .NET của [vietpii](https://github.com/hwanngo/vietpii) — thư viện Rust
 phát hiện và che dữ liệu cá nhân trong văn bản tiếng Việt.
 
-Bản đầu **chỉ phát hiện**. Che (`redact`) chưa có; xem [Chưa có gì](#chưa-có-gì).
-
 ## Cài
 
 Gói **chưa lên NuGet**. Hiện tại phải dựng từ kho:
@@ -44,6 +42,65 @@ PHONE 1.00 0912345678
 
 `Engine` dùng được **song song từ nhiều luồng**; không phương thức nào sửa nó.
 `Dispose` đúng một lần khi xong.
+
+## Che và khôi phục
+
+```csharp
+using var r = engine.Redact("Gọi 0912345678 hoặc 0987654321");
+
+Console.WriteLine(r.Text);              // Gọi <PHONE_1> hoặc <PHONE_2>
+Console.WriteLine(r.RestoresExactly);   // True
+Console.WriteLine(r.Restore());         // Gọi 0912345678 hoặc 0987654321
+```
+
+Năm toán tử, mặc định là `Pseudonymize`:
+
+| | kết quả | khôi phục |
+|---|---|---|
+| `Operator.Label()` | `<PHONE>` | từng mục được, cả câu thì không — xem dưới |
+| `Operator.Remove()` | *(bỏ hẳn)* | không |
+| `Operator.Mask()` | `******5678` | không |
+| `Operator.Hash(key)` | `<PHONE:7353d0>` | không; nhưng đối chiếu được giữa các văn bản |
+| `Operator.Pseudonymize()` | `<PHONE_1>` | được |
+
+Nửa sau của luồng dùng với mô hình ngôn ngữ: che trước khi gửi, rồi
+`RestoreIn` trên câu trả lời, nơi nhãn còn nguyên nhưng chữ quanh nó đã khác.
+
+```csharp
+var reply = "Tôi đã gọi <PHONE_2> trước.";
+r.RestoreIn(reply);   // Tôi đã gọi 0987654321 trước.
+```
+
+### Đọc `ByteExact` một mình là sai
+
+Lõi phơi ra hai vị từ, và **không cái nào một mình** trả lời được câu hỏi bạn
+thật sự hỏi.
+
+`FullyReversible` nói mọi mục đều khôi phục được — đúng từng mục một. Nhưng với
+`Label`, hai số điện thoại khác nhau cùng thành `<PHONE>`, nên khôi phục không
+biết chỗ nào là chỗ nào:
+
+```
+Gọi <PHONE> hoặc <PHONE>
+  restore -> Gọi 0912345678 hoặc 0912345678    ← số thứ hai mất hẳn
+```
+
+`ByteExact` thì tệ hơn: lõi lọc ra những mục khôi phục được **rồi mới** kiểm.
+Với `Remove`, `Mask` và `Hash` không mục nào khôi phục được, nên tập cần kiểm
+rỗng và `ByteExact` trả về `true` một cách **rỗng nghĩa** — đúng ba trên năm
+toán tử.
+
+Nên dùng `RestoresExactly`, là cả hai cùng đúng. Đó là vị từ duy nhất đọc một
+mình được.
+
+### `RestoreIn("")` trả về chuỗi rỗng
+
+Tầng C ABI coi độ dài 0 là sentinel nghĩa là "khôi phục chính văn bản đã che".
+Binding này **không** chuyển cái sentinel ấy lên: để nguyên thì
+`RestoreIn(câu trả lời của mô hình)` gặp câu trả lời rỗng sẽ nhả ra toàn bộ
+văn bản gốc kèm dữ liệu cá nhân thật, ngay chỗ người viết đang chờ chuỗi rỗng.
+Muốn hành vi đó thì gọi `Restore()`, nơi nó là điều duy nhất phương thức ấy
+làm.
 
 ## Offset: đọc kỹ chỗ này
 
@@ -90,15 +147,13 @@ offset_finding_score: .NET nghĩ 112, thư viện nói 104.
 Thông điệp trên là **output thật**, lấy từ một lần cố tình chèn thêm trường để
 kiểm rằng hàng rào có tác dụng.
 
-Phép so chỉ chạm tới những struct binding này thật sự khai. `VietpiiMapping`,
-`VietpiiOperator`, `VietpiiOwnedStr` và `VietpiiEngineOptions` chưa dùng tới,
-nên chưa kiểm — kiểm một struct không ai đọc là diễn trò.
+Phép so chỉ chạm tới những struct binding này thật sự khai — hiện là
+`VietpiiStr`, `VietpiiFinding`, `VietpiiEntityInfo`, `VietpiiMapping`,
+`VietpiiOperator` và `VietpiiOwnedStr`. `VietpiiEngineOptions` chưa dùng tới
+nên chưa kiểm; kiểm một struct không ai đọc là diễn trò.
 
 ## Chưa có gì
 
-- **`redact`.** Bản đầu chỉ phát hiện. Binding Ruby đã có, dùng
-  `VietpiiOperator` và `VietpiiMapping`; thêm vào đây thì nhớ mở rộng cả
-  `AbiGuard`.
 - **`vietpii_engine_new` với tuỳ chọn.** Mới có `CreateDefault()`, chưa chọn
   được tập thực thể, ngưỡng hay allow-list.
 - **`netstandard2.0`.** Thư viện nhắm `net8.0`, vì resolver tôn trọng

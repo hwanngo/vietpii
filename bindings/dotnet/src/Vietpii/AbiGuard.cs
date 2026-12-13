@@ -54,9 +54,14 @@ internal struct ManagedLayout
     internal nuint SizeStr;
     internal nuint SizeFinding;
     internal nuint SizeEntityInfo;
+    internal nuint SizeMapping;
+    internal nuint SizeOperator;
+    internal nuint SizeOwnedStr;
     internal nuint OffsetFindingUtf16Start;
     internal nuint OffsetFindingScore;
     internal nuint OffsetEntityInfoInDefaultSet;
+    internal nuint OffsetMappingRestorable;
+    internal nuint OffsetOperatorKey;
 
     /// <summary>Đo layout thật của các struct khai trong <c>Native.cs</c>.</summary>
     internal static ManagedLayout Probe() => new()
@@ -64,10 +69,16 @@ internal struct ManagedLayout
         SizeStr = (nuint)Marshal.SizeOf<VietpiiStr>(),
         SizeFinding = (nuint)Marshal.SizeOf<VietpiiFinding>(),
         SizeEntityInfo = (nuint)Marshal.SizeOf<VietpiiEntityInfo>(),
+        SizeMapping = (nuint)Marshal.SizeOf<VietpiiMapping>(),
+        SizeOperator = (nuint)Marshal.SizeOf<VietpiiOperator>(),
+        SizeOwnedStr = (nuint)Marshal.SizeOf<VietpiiOwnedStr>(),
         OffsetFindingUtf16Start = (nuint)(long)Marshal.OffsetOf<VietpiiFinding>(nameof(VietpiiFinding.Utf16Start)),
         OffsetFindingScore = (nuint)(long)Marshal.OffsetOf<VietpiiFinding>(nameof(VietpiiFinding.Score)),
         OffsetEntityInfoInDefaultSet =
             (nuint)(long)Marshal.OffsetOf<VietpiiEntityInfo>(nameof(VietpiiEntityInfo.InDefaultSet)),
+        OffsetMappingRestorable =
+            (nuint)(long)Marshal.OffsetOf<VietpiiMapping>(nameof(VietpiiMapping.Restorable)),
+        OffsetOperatorKey = (nuint)(long)Marshal.OffsetOf<VietpiiOperator>(nameof(VietpiiOperator.Key)),
     };
 }
 
@@ -98,10 +109,9 @@ internal static class AbiGuard
 
     /// <summary>
     /// So từng con số. Cố ý CHỈ so những struct mà <c>Native.cs</c> thật sự
-    /// khai: `VietpiiMapping`, `VietpiiOperator`, `VietpiiOwnedStr` và
-    /// `VietpiiEngineOptions` chưa được dùng ở binding này (bản đầu chỉ phát
-    /// hiện, chưa che), nên so chúng là diễn trò — nó kiểm một thứ không ai
-    /// đọc. Thêm chúng vào đây cùng lúc với lúc khai chúng, không sớm hơn.
+    /// khai — kiểm một struct không ai đọc là diễn trò. Hiện còn thiếu
+    /// `VietpiiEngineOptions`, vì binding mới chỉ dựng engine mặc định; thêm
+    /// nó vào đây cùng lúc với lúc khai nó, không sớm hơn.
     /// </summary>
     internal static IReadOnlyList<LayoutEntry> Compare(VietpiiAbiInfo native, ManagedLayout managed) =>
     [
@@ -112,6 +122,11 @@ internal static class AbiGuard
         new("offset_finding_score", managed.OffsetFindingScore, native.OffsetFindingScore),
         new("offset_entity_info_in_default_set",
             managed.OffsetEntityInfoInDefaultSet, native.OffsetEntityInfoInDefaultSet),
+        new("size_mapping", managed.SizeMapping, native.SizeMapping),
+        new("size_operator", managed.SizeOperator, native.SizeOperator),
+        new("size_owned_str", managed.SizeOwnedStr, native.SizeOwnedStr),
+        new("offset_mapping_restorable", managed.OffsetMappingRestorable, native.OffsetMappingRestorable),
+        new("offset_operator_key", managed.OffsetOperatorKey, native.OffsetOperatorKey),
     ];
 
     internal static void ThrowIfMismatched(IReadOnlyList<LayoutEntry> entries)

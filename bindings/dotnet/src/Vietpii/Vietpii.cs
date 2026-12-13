@@ -242,6 +242,40 @@ public sealed class Engine : IDisposable
         }
     }
 
+    /// <summary>Redacts personal data in <paramref name="text"/>.</summary>
+    ///
+    /// <remarks>
+    /// <paramref name="op"/> bỏ trống nghĩa là
+    /// <see cref="Operator.Pseudonymize"/> — bí danh nhất quán, khôi phục
+    /// được. Kết quả giữ handle native, nên hãy
+    /// <see cref="Redaction.Dispose"/> khi xong.
+    /// </remarks>
+    public Redaction Redact(string text, Operator? op = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var utf8 = Encoding.UTF8.GetBytes(text);
+        var buffer = utf8.Length == 0 ? new byte[1] : utf8;
+
+        var (native, pin) = (op ?? Operator.Pseudonymize()).ToNative();
+        try
+        {
+            Native.Check(Native.vietpii_engine_redact(
+                _handle, buffer, (nuint)utf8.Length, ref native, out var raw));
+            return new Redaction(new RedactionHandle(raw));
+        }
+        finally
+        {
+            // Ghim khóa chỉ được thả SAU lời gọi: lõi đọc khóa qua con trỏ
+            // trong lúc chạy, nên thả sớm là để GC dồn mảng đi ngay dưới chân
+            // nó — một lỗi chỉ lộ ra khi GC tình cờ chạy đúng lúc.
+            if (pin.IsAllocated)
+            {
+                pin.Free();
+            }
+        }
+    }
+
     private static IReadOnlyList<Finding> ReadFindings(IntPtr handle, string text)
     {
         var count = checked((int)Native.vietpii_findings_len(handle));

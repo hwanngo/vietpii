@@ -83,5 +83,24 @@ public class AbiGuardTests
         Assert.Contains("size_str", names);
         Assert.Contains("size_finding", names);
         Assert.Contains("size_entity_info", names);
+        Assert.Contains("size_mapping", names);
+        Assert.Contains("size_operator", names);
+        Assert.Contains("size_owned_str", names);
+        Assert.Contains("offset_mapping_restorable", names);
+        Assert.Contains("offset_operator_key", names);
+    }
+
+    [Fact]
+    public void Operator_layout_is_the_one_padding_actually_bites()
+    {
+        // `VietpiiOperator` mở đầu bằng một enum 4 byte rồi tới `size_t`, nên
+        // trình biên dịch chèn 4 byte đệm mà không ai viết ra. Khai sai chỗ ấy
+        // thì `key` lệch và lõi đọc con trỏ khóa từ giữa hai trường khác —
+        // tức là một con trỏ rác, không phải một giá trị sai.
+        var native = Native.vietpii_abi_info();
+        var managed = ManagedLayout.Probe();
+
+        Assert.Equal(native.OffsetOperatorKey, managed.OffsetOperatorKey);
+        Assert.Equal(native.SizeOperator, managed.SizeOperator);
     }
 }

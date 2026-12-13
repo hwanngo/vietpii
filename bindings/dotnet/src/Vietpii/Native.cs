@@ -80,6 +80,60 @@ internal struct VietpiiFinding
     public float Score;
 }
 
+/// <summary>Cách thay thế giá trị khi che.</summary>
+internal enum VietpiiOperatorKind
+{
+    Label = 0,
+    Remove = 1,
+    Mask = 2,
+    Hash = 3,
+    Pseudonymize = 4,
+}
+
+/// <summary>Cấu hình operator. Trường nào không thuộc <c>Kind</c> thì bị bỏ qua.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct VietpiiOperator
+{
+    public VietpiiOperatorKind Kind;
+    public nuint KeepLast;
+    public uint MaskChar;
+    public IntPtr Key;
+    public nuint KeyLen;
+    public nuint HashLen;
+}
+
+/// <summary>Một giá trị đã bị thay, cùng vị trí của nó trong văn bản gốc.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct VietpiiMapping
+{
+    public VietpiiStr Placeholder;
+    public VietpiiStr Original;
+    public VietpiiStr Entity;
+    public nuint Start;
+    public nuint End;
+    public nuint Utf16Start;
+    public nuint Utf16End;
+    public byte Restorable;
+}
+
+/// <summary>
+/// Chuỗi UTF-8 <b>do bên gọi sở hữu</b>, phải trả lại bằng
+/// <c>vietpii_owned_str_free</c>.
+/// </summary>
+/// <remarks>
+/// Khác <see cref="VietpiiStr"/>, vốn chỉ mượn bộ nhớ của một handle. Giữ cả
+/// <see cref="Cap"/> để Rust giải phóng đúng khối đã cấp — đừng sửa ba trường
+/// này, và đừng gọi <c>free()</c> của C lên <see cref="Ptr"/>: bộ cấp phát của
+/// Rust có thể không phải malloc.
+/// </remarks>
+[StructLayout(LayoutKind.Sequential)]
+internal struct VietpiiOwnedStr
+{
+    public IntPtr Ptr;
+    public nuint Len;
+    public nuint Cap;
+}
+
 /// <summary>Mô tả một loại thực thể.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct VietpiiEntityInfo
@@ -206,6 +260,64 @@ internal static class Native
     [DllImport(Lib)]
     internal static extern void vietpii_findings_free(IntPtr h);
 
+    [DllImport(Lib)]
+    internal static extern VietpiiOperator vietpii_operator_default();
+
+    [DllImport(Lib)]
+    internal static extern VietpiiStatus vietpii_engine_redact(
+        EngineHandle h, byte[] text, nuint textLen, ref VietpiiOperator op, out IntPtr @out);
+
+    [DllImport(Lib)]
+    internal static extern VietpiiStr vietpii_redaction_text(RedactionHandle h);
+
+    [DllImport(Lib)]
+    internal static extern nuint vietpii_redaction_mapping_len(RedactionHandle h);
+
+    [DllImport(Lib)]
+    internal static extern IntPtr vietpii_redaction_mapping_data(RedactionHandle h);
+
+    [DllImport(Lib)]
+    internal static extern byte vietpii_redaction_is_fully_reversible(RedactionHandle h);
+
+    [DllImport(Lib)]
+    internal static extern byte vietpii_redaction_is_byte_exact(RedactionHandle h);
+
+    [DllImport(Lib)]
+    internal static extern VietpiiStatus vietpii_redaction_restore_in(
+        RedactionHandle h, byte[] text, nuint textLen, out VietpiiOwnedStr @out);
+
+    [DllImport(Lib)]
+    internal static extern void vietpii_redaction_free(IntPtr h);
+
+    [DllImport(Lib)]
+    internal static extern void vietpii_owned_str_free(ref VietpiiOwnedStr s);
+
+    /// <summary>Đọc một <see cref="VietpiiOwnedStr"/> rồi trả bộ nhớ lại cho Rust.</summary>
+    internal static string TakeOwned(ref VietpiiOwnedStr owned)
+    {
+        try
+        {
+            if (owned.Ptr == IntPtr.Zero)
+            {
+                return string.Empty;
+            }
+
+            var len = checked((int)owned.Len);
+            if (len == 0)
+            {
+                return string.Empty;
+            }
+
+            var buf = new byte[len];
+            Marshal.Copy(owned.Ptr, buf, 0, len);
+            return Encoding.UTF8.GetString(buf);
+        }
+        finally
+        {
+            vietpii_owned_str_free(ref owned);
+        }
+    }
+
     /// <summary>Đọc một <see cref="VietpiiStr"/> theo độ dài; NULL thành <c>null</c>.</summary>
     internal static string? Read(VietpiiStr s)
     {
@@ -245,6 +357,27 @@ internal static class Native
 }
 
 /// <summary>Handle của engine; giải phóng đúng một lần, kể cả khi bị bỏ quên.</summary>
+/// <summary>Handle của một lần che; <c>RestoreIn</c> cần nó còn sống.</summary>
+internal sealed class RedactionHandle : SafeHandle
+{
+    public RedactionHandle() : base(IntPtr.Zero, ownsHandle: true)
+    {
+    }
+
+    public RedactionHandle(IntPtr raw) : base(IntPtr.Zero, ownsHandle: true)
+    {
+        SetHandle(raw);
+    }
+
+    public override bool IsInvalid => handle == IntPtr.Zero;
+
+    protected override bool ReleaseHandle()
+    {
+        Native.vietpii_redaction_free(handle);
+        return true;
+    }
+}
+
 internal sealed class EngineHandle : SafeHandle
 {
     public EngineHandle() : base(IntPtr.Zero, ownsHandle: true)
