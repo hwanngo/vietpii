@@ -270,3 +270,98 @@ fn a_clean_url_is_still_reported() {
         vec!["https://example.vn/huong-dan/cai-dat"]
     );
 }
+
+/// PII chấm **dưới** 0,70 nằm trong URL cũng phải sống sót.
+///
+/// Lần vá đầu chỉ bỏ `Entity::Url` khỏi vai trò container, nên nó vẫn tranh chỗ
+/// theo điểm — mà điểm của nó cố định 0,70. `Person 0,67` thua đúng 0,03, rồi
+/// URL bị lọc ra vì không thuộc bộ mặc định, nên cả URL ra rỗng. PHONE 1,00,
+/// EMAIL 0,85 và NATIONAL_ID 0,95 đều trên 0,70 nên khuyết điểm ấy không lộ ra.
+#[test]
+fn pii_scoring_below_the_url_still_wins() {
+    let engine = Engine::builder()
+        .decode_percent_encoding(true)
+        .build()
+        .expect("engine có giải percent-encoding phải dựng được");
+    let found = engine.analyze(
+        "https://api.example.vn/v2/kyc?ho_ten=Tran%20Thi%20Mai%20Khuyen&ngay_sinh=1985-03-15",
+    );
+    let names: Vec<&str> = found
+        .iter()
+        .filter(|f| f.entity == Entity::Person)
+        .map(|f| f.text.as_str())
+        .collect();
+    assert_eq!(names, vec!["Tran%20Thi%20Mai%20Khuyen"]);
+    assert!(
+        found.iter().any(|f| f.score < 0.70),
+        "ca này chỉ có nghĩa khi PII thật sự chấm dưới điểm cố định của URL"
+    );
+}
+
+/// Tiêu đề cột của bảng gạch đứng làm ngữ cảnh cho giá trị ở cùng cột.
+///
+/// `LEFT_WINDOW` là 56 byte, nên chỉ hàng ngay dưới tiêu đề mới lọt cửa sổ. Từ
+/// hàng thứ hai trở đi, `7912345678` và `0309887766` quay về thành `PHONE` —
+/// vừa bị tính bỏ sót `SOCIAL_INSURANCE` vừa bị tính báo thừa `PHONE`, phạt hai
+/// lần cho một lần đọc sai nhãn.
+#[test]
+fn a_column_header_labels_the_values_under_it() {
+    let table = "| STT | Nhân viên | Ngày sinh | BHXH | GPLX |\n\
+                 | 1 | Võ Thị Hồng Nhung | 15-3-1985 | 7912345678 | 260987654321 |\n\
+                 | 2 | Đinh Nhâm | 1985-03-15 | 0122334455 | 790123456789 |\n\
+                 | 3 | Ksor Hniu | 15.03.1985 | 0309887766 | |\n";
+    assert_eq!(
+        values_of(table, Entity::SocialInsurance),
+        vec!["7912345678", "0122334455", "0309887766"],
+        "cả ba cột BHXH phải đọc ra bảo hiểm xã hội"
+    );
+    assert_eq!(
+        values_of(table, Entity::DriverLicense),
+        vec!["260987654321", "790123456789"]
+    );
+    assert!(
+        values_of(table, Entity::Phone).is_empty(),
+        "không giá trị nào trong cột BHXH được đọc thành số điện thoại"
+    );
+}
+
+/// Tiêu đề chỉ có tác dụng trong **cùng một cột**.
+///
+/// Nếu không so cột mà chỉ cần "có chữ BHXH ở đâu đó phía trên" thì mọi số trong
+/// bảng đều thành bảo hiểm xã hội.
+///
+/// Các ô phải đủ rộng để đẩy `BHXH` ra ngoài `LEFT_WINDOW` (56 byte). Bảng hẹp
+/// thì `0987654321` ở cột "Ghi chú" **cũng** ra `SOCIAL_INSURANCE` — nhưng qua
+/// cửa sổ byte sẵn có, không qua tiêu đề cột, nên ca hẹp không nói được gì về
+/// tính năng này. Ghi lại ở `a_keyword_in_another_cell_still_leaks` để khỏi
+/// nhầm là lỗi mới.
+#[test]
+fn a_column_header_does_not_leak_sideways() {
+    let table = "| Nhân viên của phòng tổ chức cán bộ | BHXH | Ghi chú thêm của bộ phận |\n\
+                 | Đinh Nhâm công tác tại phòng A | 0122334455 | 0987654321 |\n";
+    assert_eq!(
+        values_of(table, Entity::SocialInsurance),
+        vec!["0122334455"]
+    );
+}
+
+/// Khuyết điểm **có sẵn**, không phải của tính năng tiêu đề cột: trong một bảng
+/// hẹp, từ khóa ở ô này lọt cửa sổ byte của ô khác.
+///
+/// `BHXH` cách `0987654321` chừng 40 byte, dưới `LEFT_WINDOW`, nên số ở cột
+/// "Ghi chú" cũng được cộng điểm bảo hiểm xã hội. Chữa đúng cách là chặn cộng
+/// điểm **xuyên ô** khi dãy số nằm trong hàng gạch đứng, vì các ô là những
+/// trường độc lập — nhưng đó là đổi hành vi rộng hơn hẳn, nên để riêng.
+///
+/// Test này ghim hiện trạng. Khi nào chặn xuyên ô thì nó phải đổi, và lúc ấy
+/// `vec!["0122334455"]` là kết quả đúng.
+#[test]
+fn a_keyword_in_another_cell_still_leaks() {
+    let table = "| Nhân viên | BHXH | Ghi chú |\n\
+                 | Đinh Nhâm | 0122334455 | 0987654321 |\n";
+    assert_eq!(
+        values_of(table, Entity::SocialInsurance),
+        vec!["0122334455", "0987654321"],
+        "hiện trạng: cửa sổ byte vượt qua ranh giới ô"
+    );
+}

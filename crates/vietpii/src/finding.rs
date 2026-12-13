@@ -196,8 +196,20 @@ fn drop_contained(mut findings: Vec<Finding>) -> Vec<Finding> {
 /// Dùng `BTreeMap` theo `start` để tìm hai cái kề đó trong `O(log n)`.
 fn keep_best_of_overlaps(mut findings: Vec<Finding>) -> Vec<Finding> {
     findings.sort_by(|a, b| {
-        b.score
-            .total_cmp(&a.score)
+        // `Entity::Url` xét SAU CÙNG, bất kể điểm. Bỏ nó khỏi vai trò container ở
+        // `drop_contained` là chưa đủ: nó vẫn tranh chỗ ở đây theo điểm, và điểm
+        // của nó cố định 0,70. Nên mọi PII chấm dưới 0,70 nằm trong URL vẫn biến
+        // mất — `Person 0,67` thua `Url 0,70` đúng 0,03 điểm, rồi URL lại bị lọc
+        // ra vì không thuộc bộ mặc định. PHONE 1,00, EMAIL 0,85, NATIONAL_ID 0,95
+        // đều trên 0,70 nên lần vá trước trông như đã xong.
+        //
+        // URL là chú thích, không phải một tuyên bố: nó không bao giờ được quyền
+        // lấy chỗ của một thực thể thật. Xếp sau thì mọi PII giành span trước, và
+        // URL chỉ còn lại ở nơi không có gì chồng lên nó.
+        let annotation = |f: &Finding| u8::from(f.entity == Entity::Url);
+        annotation(a)
+            .cmp(&annotation(b))
+            .then_with(|| b.score.total_cmp(&a.score))
             .then_with(|| b.len().cmp(&a.len()))
             .then_with(|| a.start.cmp(&b.start))
             .then_with(|| a.entity.cmp(&b.entity))

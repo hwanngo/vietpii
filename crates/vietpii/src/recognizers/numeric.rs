@@ -70,10 +70,21 @@ impl Recognizer for NumericRecognizer {
 }
 
 /// Điểm cộng từ từ khóa ngữ cảnh, kèm ghi chú để giải trình.
+///
+/// Hai nguồn, lấy cái lớn hơn: cửa sổ byte quanh dãy số, và ô tiêu đề của cùng
+/// cột khi dãy số nằm trong một bảng gạch đứng. Nguồn thứ hai cần thiết vì
+/// `LEFT_WINDOW` chỉ 56 byte, còn nhãn trong bảng nằm ở dòng tiêu đề — hàng thứ
+/// ba của một bảng đã nằm ngoài tầm với.
 fn boost(doc: &Doc<'_>, entity: Entity, run: &DigitRun<'_>) -> (f32, Option<String>) {
     let (b, which) = doc
         .ctx
         .boost(entity, run.start..run.end, LEFT_WINDOW, RIGHT_WINDOW);
+    let (hb, hwhich) = doc
+        .ctx
+        .boost_from_column_header(doc.text, entity, run.start..run.end);
+    if hb > b {
+        return (hb, hwhich.map(|k| format!("tiêu đề cột `{k}`")));
+    }
     (b, which.map(|k| format!("từ khóa ngữ cảnh `{k}`")))
 }
 

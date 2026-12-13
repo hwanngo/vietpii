@@ -472,6 +472,111 @@ impl Context {
         (best, which)
     }
 
+    /// Boost lấy từ **tiêu đề cột** của một bảng gạch đứng.
+    ///
+    /// `boost` tìm từ khóa trong một cửa sổ byte quanh span, và `LEFT_WINDOW` là
+    /// 56 byte. Trong bảng thì nhãn của giá trị nằm ở dòng tiêu đề, cách xa hơn
+    /// thế rất nhiều: với `| STT | Nhân viên | Ngày sinh | BHXH | GPLX |`, hàng
+    /// ngay dưới vẫn lọt cửa sổ, nhưng hàng thứ ba thì không — và `0309887766`
+    /// quay về thành `PHONE 0,55`, vừa bị tính bỏ sót `SOCIAL_INSURANCE` vừa bị
+    /// tính báo thừa `PHONE`. Nới `LEFT_WINDOW` sẽ chữa ca này và làm hỏng mọi
+    /// ca khác: một từ khóa cách 200 byte trong văn xuôi không còn là ngữ cảnh.
+    ///
+    /// Bảng thì khác: vị trí cột mang nghĩa. Nên tra đúng ô tiêu đề của **cùng
+    /// cột**, không nới cửa sổ.
+    ///
+    /// Hệ số 0,8: tiêu đề cột là ngữ cảnh *định nghĩa* — nó nói cột này chứa gì —
+    /// nên không đáng phạt nặng theo khoảng cách; nhưng nó vẫn yếu hơn một nhãn
+    /// viết ngay cạnh giá trị, vì bảng có thể lệch cột.
+    pub fn boost_from_column_header(
+        &self,
+        text: &str,
+        entity: Entity,
+        span: std::ops::Range<usize>,
+    ) -> (f32, Option<&'static str>) {
+        /// Không truy ngược quá xa: một bảng dài không nên gán tiêu đề cho dòng
+        /// cách nó hàng trăm hàng, nơi rất có thể đã sang bảng khác.
+        const MAX_ROWS_BACK: usize = 24;
+
+        // Điều kiện rẻ, chặn trước mọi phép quét. Trong một hàng gạch đứng, dấu
+        // `|` mở ô nằm sát ngay trước nội dung ô — `| 0309887766 |` cách đúng
+        // hai byte — kể cả khi các ô khác trên hàng rất rộng, vì mỗi giá trị nằm
+        // trong ô của nó. 32 byte dư cho khoảng trắng căn lề.
+        //
+        // Không có nó thì mỗi dãy số trong một văn bản không có bảng nào vẫn
+        // trả giá cho `MAX_LINE_SCAN` của `row_cells`: 280 KB không xuống dòng
+        // mất 153 ms thay vì 28 ms.
+        //
+        // Điều kiện này thuộc về ĐÂY, không thuộc `row_cells`: nó hỏi "dãy số có
+        // nằm trong một ô không", còn `row_cells` còn được gọi để tách hàng
+        // theo **đầu dòng**, nơi `at` trỏ vào chính dấu `|` đầu tiên và byte
+        // đứng trước nó là đuôi dòng trên — vô nghĩa với câu hỏi này, và rỗng ở
+        // dòng đầu file. Đặt nhầm vào trong `row_cells` làm hỏng đúng tính năng
+        // mà nó phục vụ.
+        const CELL_BAR_LOOKBACK: usize = 32;
+        let before = span.start.saturating_sub(CELL_BAR_LOOKBACK);
+        if !text.as_bytes()[before..span.start].contains(&b'|') {
+            return (0.0, None);
+        }
+
+        let Some((mut line_start, cells)) = row_cells(text, span.start) else {
+            return (0.0, None);
+        };
+        let Some(col) = column_at(&cells, span.start) else {
+            return (0.0, None);
+        };
+
+        // Lùi từng dòng tìm hàng tiêu đề: cùng số ô, và ô ở cột ấy có chữ cái —
+        // điều kiện sau loại luôn hàng kẻ ngang `|---|---|`.
+        for _ in 0..MAX_ROWS_BACK {
+            if line_start == 0 {
+                return (0.0, None);
+            }
+            let prev_start = text[..line_start - 1].rfind('\n').map_or(0, |i| i + 1);
+            let Some((_, prev)) = row_cells(text, prev_start) else {
+                return (0.0, None);
+            };
+            if prev.len() == cells.len()
+                && let Some(cell) = prev.get(col)
+                && text[cell.clone()].chars().any(char::is_alphabetic)
+            {
+                return self.best_hit_in(cell.clone(), entity, 0.8);
+            }
+            line_start = prev_start;
+        }
+        (0.0, None)
+    }
+
+    /// Từ khóa mạnh nhất của `entity` nằm **trọn trong** `range`, nhân `factor`.
+    fn best_hit_in(
+        &self,
+        range: std::ops::Range<usize>,
+        entity: Entity,
+        factor: f32,
+    ) -> (f32, Option<&'static str>) {
+        let from = self.hits.partition_point(|h| h.start < range.start);
+        let mut best = 0.0f32;
+        let mut which = None;
+        for h in &self.hits[from..] {
+            if h.start >= range.end {
+                break;
+            }
+            if h.end > range.end {
+                continue;
+            }
+            let k = KEYWORDS[h.keyword as usize];
+            if k.entity != entity {
+                continue;
+            }
+            let w = k.weight * factor;
+            if w > best {
+                best = w;
+                which = Some(k.text);
+            }
+        }
+        (best, which)
+    }
+
     /// Số hit từ khóa đã tìm thấy. Dùng để đo hiệu năng.
     #[cfg(test)]
     pub fn hit_count(&self) -> usize {
@@ -495,6 +600,67 @@ impl Context {
             .iter()
             .filter(move |h| KEYWORDS[h.keyword as usize].entity == entity)
     }
+}
+
+/// Các ô của hàng bảng chứa byte `at`, nếu dòng ấy trông như một hàng gạch đứng.
+///
+/// "Trông như một hàng": sau khi bỏ khoảng trắng đầu thì bắt đầu bằng `|` và có
+/// từ ba dấu `|` trở lên, tức ít nhất hai ô. Hàng kẻ ngang (`|---|---|`) vẫn
+/// được tách ở đây; loại nó là việc của bên gọi, vì nó là hàng hợp lệ, chỉ không
+/// phải tiêu đề.
+///
+/// `at` chỉ dùng để **tìm dòng**, không cần nằm trong một ô: bên gọi truy ngược
+/// bằng vị trí đầu dòng, mà vị trí ấy trỏ đúng vào dấu `|` đầu tiên — không
+/// thuộc ô nào. Trộn hai việc ấy vào một hàm là lỗi tôi vừa mắc.
+pub(crate) fn row_cells(text: &str, at: usize) -> Option<(usize, Vec<std::ops::Range<usize>>)> {
+    /// Quét ngược tìm đầu dòng xa nhất bao nhiêu byte.
+    ///
+    /// Không có giới hạn này thì hàm là **O(n) mỗi lần gọi** trên văn bản không
+    /// có ký tự xuống dòng, và nó được gọi cho mỗi dãy số — tức O(n²). Đo thật:
+    /// một dòng 280 KB dày dãy số mất **1,57 giây**, so với 5,2 MB/s thường
+    /// ngày. Phép quét đứng TRƯỚC điều kiện rẻ "dòng này có giống hàng bảng
+    /// không", nên nó trả giá cả ở những văn bản không có bảng nào.
+    ///
+    /// 4 KiB: dài hơn mọi hàng bảng có thật, ngắn hơn hẳn một văn bản. Quá giới
+    /// hạn mà chưa gặp xuống dòng thì dòng ấy quá dài để là một hàng bảng.
+    const MAX_LINE_SCAN: usize = 4096;
+
+    let at = at.min(text.len());
+    let bytes = text.as_bytes();
+    let from = at.saturating_sub(MAX_LINE_SCAN);
+    // Tìm theo byte, không cắt chuỗi: `from` có thể rơi giữa một ký tự nhiều
+    // byte, mà `\n` là ASCII nên tìm byte vẫn đúng.
+    let line_start = match bytes[from..at].iter().rposition(|b| *b == b'\n') {
+        Some(i) => from + i + 1,
+        None if from == 0 => 0,
+        None => return None,
+    };
+    let line_end = text[line_start..]
+        .find('\n')
+        .map_or(text.len(), |i| line_start + i);
+    let line = &text[line_start..line_end];
+    if !line.trim_start().starts_with('|') || line.bytes().filter(|b| *b == b'|').count() < 3 {
+        return None;
+    }
+
+    let mut spans = Vec::new();
+    let mut cell_start: Option<usize> = None;
+    for (i, b) in line.bytes().enumerate() {
+        if b != b'|' {
+            continue;
+        }
+        let bar = line_start + i;
+        if let Some(cs) = cell_start {
+            spans.push(cs..bar);
+        }
+        cell_start = Some(bar + 1);
+    }
+    Some((line_start, spans))
+}
+
+/// Ô thứ mấy chứa byte `at`.
+pub(crate) fn column_at(spans: &[std::ops::Range<usize>], at: usize) -> Option<usize> {
+    spans.iter().position(|c| c.contains(&at))
 }
 
 #[cfg(test)]
