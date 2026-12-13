@@ -215,6 +215,51 @@ try (Engine engine = Engine.create()) {
 [`bindings/java`](bindings/java) — JDK 22+ (Panama, không JNI). Thư viện native
 cho năm nền tảng phổ biến nhúng sẵn trong jar.
 
+### Ruby
+
+```bash
+cargo build --release -p vietpii-ffi
+export VIETPII_LIBRARY="$PWD/target/release/libvietpii_ffi.dylib"
+```
+
+```ruby
+text = "Anh Nguyễn Văn An, SĐT 0912345678"
+engine = Vietpii::Engine.new
+
+engine.analyze(text).each do |f|
+  # Ruby và Rust đều đếm byte: byteslice cắt đúng chỗ.
+  puts "#{f.entity} #{text.byteslice(f.start, f.finish - f.start)}"
+end
+```
+
+[`bindings/ruby`](bindings/ruby) — gem Ruby thuần qua `ffi`, chưa lên RubyGems.
+Layout struct được kiểm ngay lúc `require`.
+
+### .NET / C#
+
+```bash
+cargo build --release -p vietpii-ffi
+export VIETPII_LIBRARY="$PWD/target/release/libvietpii_ffi.dylib"
+```
+
+```csharp
+var text = "Anh Nguyễn Văn An, SĐT 0912345678";
+using var engine = Engine.CreateDefault();
+
+foreach (var f in engine.Analyze(text))
+{
+    // Start/End là đơn vị mã UTF-16: Substring cắt đúng chỗ.
+    Console.WriteLine($"{f.Entity} {text.Substring(f.Start, f.End - f.Start)}");
+}
+
+using var r = engine.Redact(text);
+Console.WriteLine(r.Text);       // Anh <PERSON_1>, SĐT <PHONE_1>
+Console.WriteLine(r.Restore());  // Anh Nguyễn Văn An, SĐT 0912345678
+```
+
+[`bindings/dotnet`](bindings/dotnet) — .NET 8+, P/Invoke, chưa lên NuGet. Layout
+struct được kiểm trước lời gọi native đầu tiên.
+
 ## Che như thế nào
 
 | Operator | Kết quả | Khôi phục |
@@ -314,10 +359,13 @@ crates/vietpii-gen    bộ sinh dữ liệu tổng hợp (train/test)
 crates/vietpii-eval   bộ đo P/R/F1 + cổng chặn hồi quy recall
 crates/vietpii-py     binding Python (PyO3) + recognizer Presidio + LangChain
 crates/vietpii-wasm   binding WebAssembly
-crates/vietpii-ffi    C ABI dùng chung cho Go, Ruby và Java (chỗ duy nhất có unsafe)
+crates/vietpii-ffi    C ABI dùng chung cho Go, Java, Ruby và .NET (chỗ duy nhất có unsafe)
 crates/vietpii-llm    nguồn phụ trợ gọi LLM trên máy hoặc mạng nội bộ
+crates/vietpii-llm-py gói Python riêng cho nguồn LLM
 bindings/go         module Go (cgo)
 bindings/java       artifact Maven (Panama)
+bindings/ruby       gem Ruby thuần (ffi)
+bindings/dotnet     gói NuGet (P/Invoke)
 python/ner-train    script fine-tune + xuất ONNX
 bench/              script so sánh với Presidio
 web/demo            demo chạy trong trình duyệt
@@ -340,7 +388,9 @@ thử nghiệm do chính tổ chức thẻ công bố.
   theo dạng mẫu không bắt ([`docs/evaluation.md`](docs/evaluation.md)).
 - Một số bảng tra cứu chưa đối chiếu văn bản gốc
   ([`docs/verification.md`](docs/verification.md)).
-- Chưa phát hành lên crates.io / PyPI / npm / Maven Central.
+- Đã phát hành `0.1.0-rc.2` lên crates.io (`vietpii`, `vietpii-cli`,
+  `vietpii-llm`), PyPI (`vietpii`) và npm (`vietpii-wasm`). **Chưa** lên Maven
+  Central, RubyGems, NuGet, và `vietpii-llm` chưa lên PyPI.
 - Thông lượng còn thiếu khoảng 1,5 lần so với mục tiêu.
 - Đỉnh bộ nhớ 40× đầu vào; còn hai hướng hạ nữa chưa thử.
 - `decode_percent_encoding` chỉ có ở lõi Rust và CLI, **chưa lộ ra binding nào**.
