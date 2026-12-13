@@ -1,0 +1,7 @@
+bin/
+obj/
+
+# CI đổ thư viện native vào đây ngay trước `dotnet pack`, và một lần pack thử
+# ở máy cũng tạo ra nó. Không bao giờ commit: nhị phân theo nền tảng không
+# thuộc về kho mã nguồn.
+src/Vietpii/runtimes/

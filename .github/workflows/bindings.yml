@@ -248,6 +248,62 @@ jobs:
         run: mvn -B -q test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java
         working-directory: bindings/java
 
+  dotnet:
+    name: dotnet (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-dotnet@v5
+        with:
+          # Thư viện nhắm net8.0, nên test chạy trên đúng 8.0 chứ không phải
+          # bản mới nhất: dựng được trên runtime mới hơn không chứng minh gói
+          # chạy được trên runtime mà người dùng net8.0 thật sự có.
+          dotnet-version: "8.0.x"
+      # Binding kiểm layout ABI trước lời gọi đầu tiên, nên thư viện phải tồn
+      # tại trước khi test chạy — thiếu nó là hỏng ngay, không phải hỏng ở
+      # giữa chừng.
+      - run: cargo build --release -p vietpii-ffi
+      - name: đường dẫn thư viện theo nền tảng
+        id: lib
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ matrix.os }}" in
+            macos-*)   name=libvietpii_ffi.dylib ;;
+            windows-*) name=vietpii_ffi.dll ;;
+            *)         name=libvietpii_ffi.so ;;
+          esac
+          echo "path=$PWD/target/release/$name" >> "$GITHUB_OUTPUT"
+      - name: dotnet test
+        shell: bash
+        run: dotnet test tests/Vietpii.Tests/Vietpii.Tests.csproj
+        working-directory: bindings/dotnet
+        env:
+          VIETPII_LIBRARY: ${{ steps.lib.outputs.path }}
+      # `dotnet pack` không chạy test, nên nó hỏng theo kiểu riêng: gói dựng
+      # xong, cài được, rồi tới lúc chạy mới không tìm thấy thư viện vì nó nằm
+      # sai chỗ. Pack ở đây rồi soi đường dẫn bên trong gói.
+      - name: pack và kiểm thư viện native nằm đúng chỗ
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ matrix.os }}" in
+            macos-*)   rid=osx-arm64;  name=libvietpii_ffi.dylib ;;
+            windows-*) rid=win-x64;    name=vietpii_ffi.dll ;;
+            *)         rid=linux-x64;  name=libvietpii_ffi.so ;;
+          esac
+          dest="bindings/dotnet/src/Vietpii/runtimes/$rid/native"
+          mkdir -p "$dest"
+          cp "target/release/$name" "$dest/"
+          dotnet pack bindings/dotnet/src/Vietpii/Vietpii.csproj -c Release -o nupkg
+          python3 bindings/dotnet/ci/check_package.py nupkg "runtimes/$rid/native/$name"
+
   # Dựng thư viện native cho từng nền tảng, rồi gom vào một jar duy nhất có
   # nhúng sẵn tất cả. Đây là thứ người dùng Java tải về: `mvn dependency` là
   # xong, không phải cài Rust.

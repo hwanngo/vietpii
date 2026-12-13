@@ -1,7 +1,7 @@
 # vietpii
 
 Phát hiện và che dữ liệu cá nhân (PII) trong văn bản tiếng Việt. Lõi viết bằng
-Rust, có binding Python, WebAssembly, Go, Ruby và Java, dùng được làm
+Rust, có binding Python, WebAssembly, Go, Ruby, Java và .NET, dùng được làm
 recognizer cho Presidio.
 
 ```
@@ -9,9 +9,9 @@ recognizer cho Presidio.
   "SĐT 0912345678" ──► │ vietpii core │ ──► PHONE 0.99  →  "SĐT <PHONE_1>"
                        │    (Rust)    │
                        └──────┬───────┘
-     ┌───────┬───────┬────────┼──────┬──────┬───────┬─────────┐
-    Rust    CLI    Python    WASM    Go    Ruby    Java    Presidio
-                                     └─── C ABI ────┘
+     ┌───────┬───────┬────────┼───────┬──────┬──────┬──────┬────────┐
+    Rust    CLI    Python    WASM     Go    Ruby   Java   .NET   Presidio
+                                      └────── C ABI ───────┘
 ```
 
 Mỗi ngôn ngữ đi một đường, và lựa chọn ấy có lý do: xem
@@ -73,9 +73,10 @@ Trên bộ test tổng hợp 400 mẫu, cả ba cấu hình chịu cùng điều
 | `vietpii-wasm` | [npm](https://www.npmjs.com/package/vietpii-wasm) | `npm install vietpii-wasm` |
 | Go | theo kho | `go get github.com/hwanngo/vietpii/bindings/go` |
 
-Ruby và Java chưa lên chợ nào: gem nằm ở [`bindings/ruby`](bindings/ruby), còn jar
-có sẵn ở [Releases](https://github.com/hwanngo/vietpii/releases). Gói Python cho
-nguồn LLM cũng chưa lên PyPI; nó nằm ở
+Ruby, Java và .NET chưa lên chợ nào: gem nằm ở [`bindings/ruby`](bindings/ruby),
+gói NuGet ở [`bindings/dotnet`](bindings/dotnet), còn jar có sẵn ở
+[Releases](https://github.com/hwanngo/vietpii/releases). Gói Python cho nguồn
+LLM cũng chưa lên PyPI; nó nằm ở
 [`crates/vietpii-llm-py`](crates/vietpii-llm-py).
 
 ### Trong lúc còn là bản thử

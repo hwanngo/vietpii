@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+
+    <!-- Project test nhắm net8.0 nhưng máy dev có thể chỉ cài runtime mới hơn
+         (ví dụ chỉ có .NET 11). Không có dòng này thì nó BUILD XONG rồi chết
+         lúc chạy với "Framework 'Microsoft.NETCore.App', version '8.0.0' was
+         not found" — và vì nó nổ ngay sau khi ta vừa viết interop, rất dễ bị
+         đọc nhầm thành lỗi P/Invoke hoặc lệch layout ABI.
+         Trên CI thì setup-dotnet cài đúng 8.0 nên dòng này không làm gì. -->
+    <RollForward>LatestMajor</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Vietpii/Vietpii.csproj" />
+  </ItemGroup>
+
+</Project>

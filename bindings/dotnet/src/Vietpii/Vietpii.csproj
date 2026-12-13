@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- net8.0 chứ không phải netstandard2.0: resolver tôn trọng
+         VIETPII_LIBRARY cần `System.Runtime.InteropServices.NativeLibrary`,
+         mà netstandard2.0 không có. Thiếu nó thì chạy từ cây mã nguồn phải
+         chép tay thư viện vào thư mục output. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <RootNamespace>Vietpii</RootNamespace>
+    <AssemblyName>Vietpii</AssemblyName>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PackageId>Vietpii</PackageId>
+    <!-- Khớp phiên bản crate trong workspace. NuGet dùng đúng SemVer nên con
+         số này so thẳng được với `vietpii_version()`; test
+         `Package_version_matches_the_native_library` giữ cho hai bên không
+         trôi khỏi nhau. -->
+    <Version>0.1.0-rc.2</Version>
+    <Description>Detect and redact Vietnamese personal data (PII). Bindings over the vietpii Rust core.</Description>
+    <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/hwanngo/vietpii</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/hwanngo/vietpii</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>pii;privacy;vietnamese;redaction;nlp</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <!-- Thư viện native cho từng nền tảng. NuGet chỉ nhận chúng ở đúng
+       `runtimes/<rid>/native/`; đặt chỗ khác thì gói vẫn dựng được và vẫn
+       cài được, chỉ là tới lúc chạy mới không tìm thấy thư viện.
+       Thư mục này do CI đổ vào trước khi `dotnet pack`, nên lúc dựng thường
+       nó rỗng và ItemGroup này không khớp gì cả. -->
+  <ItemGroup>
+    <None Include="runtimes/**/native/*" Pack="true" PackagePath="runtimes/" />
+  </ItemGroup>
+
+</Project>

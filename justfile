@@ -93,6 +93,15 @@ ruby:
     cargo build --release -p vietpii-ffi
     cd bindings/ruby && VIETPII_LIBRARY="{{justfile_directory()}}/target/release/libvietpii_ffi.dylib" ruby test/test_vietpii.rb
 
+# CI: bindings.yml → job `dotnet`
+# Hàng rào ABI chạy trước lời gọi đầu tiên, nên thiếu dylib là hỏng ngay lúc
+# nạp chứ không phải ở giữa chừng. CI test trên .NET 8; ở máy, `RollForward`
+# trong csproj cho phép chạy trên runtime mới hơn.
+# Dựng thư viện động rồi test binding .NET.
+dotnet:
+    cargo build --release -p vietpii-ffi
+    cd bindings/dotnet && VIETPII_LIBRARY="{{justfile_directory()}}/target/release/libvietpii_ffi.dylib" dotnet test tests/Vietpii.Tests/Vietpii.Tests.csproj
+
 # ---------------------------------------------------------------- an toàn
 
 # Miri trên crate unsafe duy nhất.

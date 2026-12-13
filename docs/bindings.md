@@ -12,6 +12,7 @@ offset nào có thể xảy ra, và thư viện có chạy được ở đâu.
 | Go | **C ABI** + cgo | `crates/vietpii-ffi` → `bindings/go` | Rust toolchain, tự dựng |
 | Java | **C ABI** + Panama | `crates/vietpii-ffi` → `bindings/java` | JDK 22+, thư viện nhúng trong jar |
 | Ruby | **C ABI** + gem `ffi` | `crates/vietpii-ffi` → `bindings/ruby` | chưa lên RubyGems; dựng từ kho |
+| .NET / C# | **C ABI** + P/Invoke | `crates/vietpii-ffi` → `bindings/dotnet` | chưa lên NuGet; dựng từ kho |
 | C / C++ | **C ABI** trực tiếp | `crates/vietpii-ffi` | header + thư viện |
 
 ## Vì sao Python đi PyO3
@@ -83,6 +84,21 @@ struct phải khai bằng tay — xem mục dưới.
 Một điểm Ruby may hơn JavaScript: `String#byteslice` cắt theo byte, nên offset
 byte của lõi dùng được thẳng, không phải quy đổi sang UTF-16.
 
+## Vì sao .NET đi C ABI qua P/Invoke
+
+.NET có sẵn cách gọi C ABI dựng trong runtime, nên không cần thư viện thứ ba
+nào cả: `[DllImport]` là một phần của nền tảng, khác với Ruby phải kéo gem
+`ffi` và libffi về.
+
+Điều đó đổi lấy một bất lợi. `[StructLayout(LayoutKind.Sequential)]` chỉ nói
+"đừng sắp xếp lại trường"; nó **không** nói gì về việc layout ấy có khớp với
+Rust hay không. Cùng loại nợ với Panama và với `FFI::Struct`, và chữa bằng
+cùng một cách: so chéo với `vietpii_abi_info()` — xem `## Layout struct`.
+
+Gói NuGet mang thư viện native theo đúng cách nền tảng quy định,
+`runtimes/<rid>/native/`, nên người dùng C# chỉ cần `dotnet add package`, không
+cần Rust toolchain — giống Java, khác Go.
+
 ## Offset: chỗ dễ sai nhất
 
 Rust đếm **byte UTF-8**. Python đếm **ký tự** (code point). JavaScript và Java
@@ -113,6 +129,14 @@ Cách xử lý, giống nhau ở mọi binding: **phơi cả hai hệ, đặt t�
 | `vietpii-wasm` | `charStart`, `charEnd` (UTF-16) | `start`, `end` |
 | `bindings/go` | `Start`, `End` (byte) | cùng một cái |
 | `bindings/java` | `start()`, `end()` (UTF-16) | `utf8Start()`, `utf8End()` |
+| `bindings/ruby` | `start`, `finish` (byte) | cùng một cái |
+| `bindings/dotnet` | `Start`, `End` (UTF-16) | `ByteStart`, `ByteEnd` |
+
+`bindings/dotnet` theo đúng quy ước của Java, vì cùng một lý do: `string`
+của .NET là UTF-16, nên cái tên trần `Start` phải là thứ dùng được với
+`Substring`. Go và Ruby không cần hai cột: cả hai làm việc trên byte
+(`String#byteslice` của Ruby ăn thẳng offset byte), nên hệ "tự nhiên" của
+chúng **chính là** hệ byte.
 
 Java đi ngược quy ước của hai binding kia, và đó là có chủ ý: ở `vietpii-py` và
 `vietpii-wasm`, `start` là byte còn hệ tự nhiên mang tiền tố `char`. Trong Java
@@ -130,19 +154,29 @@ thì có hàng chục nghìn kết quả.
 Mọi test offset dùng văn bản tiếng Việt **có dấu**. Với chuỗi ASCII thì byte và
 UTF-16 trùng nhau, nên một tầng chuyển đổi hỏng hoàn toàn vẫn cho test xanh.
 
-## Layout struct: Go an toàn, Java và Ruby phải tự kiểm
+## Layout struct: Go an toàn, Java, Ruby và .NET phải tự kiểm
 
 cgo đọc layout từ chính header, nên Go không thể lệch. Panama buộc phải khai
 `MemoryLayout` cho từng struct **bằng tay**, và một `paddingLayout` thiếu sẽ làm
 mọi trường sau nó đọc lệch — thành những con số vẫn trông hợp lý.
 
 Gem `ffi` cũng vậy: `FFI::Struct` là một khai báo bằng tay, và nó không đọc
-header nên không có gì giữ cho nó khớp.
+header nên không có gì giữ cho nó khớp. `[StructLayout]` của .NET cũng thế —
+nó sắp xếp các trường **bạn đã khai** theo đúng thứ tự, chứ không biết gì về
+những trường bạn quên khai.
 
 Nên tầng C tự báo kích thước và vị trí trường của chính nó qua
-`vietpii_abi_info()`. `AbiLayoutTest` (Java) và `check_abi!` (Ruby) so từng con
-số với layout viết tay; bên Ruby phép so chạy ngay khi `require` nạp thư viện,
-nên một cặp gem/thư viện lệch nhau hỏng ở đó chứ không đọc nhầm byte về sau.
+`vietpii_abi_info()`. `AbiLayoutTest` (Java), `check_abi!` (Ruby) và
+`AbiGuard` (.NET) so từng con số với layout viết tay; bên Ruby phép so chạy
+ngay khi `require` nạp thư viện và bên .NET ngay trước lời gọi native đầu
+tiên, nên một cặp binding/thư viện lệch nhau hỏng ở đó chứ không đọc nhầm byte
+về sau.
+
+Bên .NET có thêm một chi tiết: phép so **chỉ chạm tới những struct binding ấy
+thật sự khai**. Bản đầu chỉ phát hiện, chưa che, nên `VietpiiMapping`,
+`VietpiiOperator` và `VietpiiOwnedStr` chưa được khai và chưa được kiểm —
+kiểm một struct không ai đọc thì phép kiểm chỉ còn là nghi thức. Thêm chúng
+cùng lúc với lúc khai chúng.
 Test đó cũng là cái sẽ bắt được trường hợp chạy trên nền tảng 32-bit, nơi
 `size_t` không còn là 8 byte.
 
@@ -198,7 +232,7 @@ module đó. CI kiểm hai bản khớp nhau.
 
 `Engine::builder().decode_percent_encoding(true)` — giải `%20` và `%E1%BA%A7`
 trước khi quét — hiện **chỉ có ở lõi Rust và CLI** (`--decode-percent`). Tầng C
-ABI chưa mang nó qua, nên Python, WASM/JS, Go, Ruby và Java **không có**.
+ABI chưa mang nó qua, nên Python, WASM/JS, Go, Ruby, Java và .NET **không có**.
 
 Đó là nợ, không phải thiết kế: tùy chọn này cần một trường mới trong struct
 options của tầng C ABI, và thêm trường vào struct đó là thay đổi phá vỡ ABI với
@@ -212,6 +246,7 @@ ABI khác, chứ không tự nó một lần.
 | Rust | 1.85 | MSRV của lõi; edition 2024 |
 | Go | 1.24 | `runtime.AddCleanup` làm lưới an toàn khi quên `Close` |
 | Java | **22** | Panama final từ JEP 454 |
+| .NET | **8.0** | `NativeLibrary` để tôn trọng `VIETPII_LIBRARY`; netstandard2.0 không có |
 
 Java 17 thì **không** chạy được binding này. Nếu buộc phải hỗ trợ 17 thì phải
 viết lại bằng JNI: thêm một thư viện C trung gian, thêm một bước dựng, và
@@ -239,11 +274,17 @@ cd bindings/java && ./build.sh && mvn test
 cargo build --release -p vietpii-ffi
 cd bindings/ruby && VIETPII_LIBRARY=../../target/release/libvietpii_ffi.dylib \
   ruby test/test_vietpii.rb
+
+# .NET (hoặc `just dotnet` từ gốc kho)
+cargo build --release -p vietpii-ffi
+cd bindings/dotnet && VIETPII_LIBRARY=../../target/release/libvietpii_ffi.dylib \
+  dotnet test tests/Vietpii.Tests/Vietpii.Tests.csproj
 ```
 
 Go và Java mỗi bên có một ví dụ chạy được, và cả hai đều tự khẳng định offset
 cắt đúng chỗ trên văn bản tiếng Việt có dấu (bên Ruby, `test_vietpii.rb` kiểm
-đúng điều đó, kể cả khẳng định rằng dùng `[]` với offset byte thì SAI):
+đúng điều đó, kể cả khẳng định rằng dùng `[]` với offset byte thì SAI; bên
+.NET, `OffsetTests` ghi hẳn ra chuỗi sai mà offset byte cắt được):
 
 ```bash
 cd bindings/go   && go run ./examples/basic
