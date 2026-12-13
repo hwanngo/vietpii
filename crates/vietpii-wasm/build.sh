@@ -19,7 +19,11 @@ import json
 with open("pkg/package.json", encoding="utf-8") as f:
     pkg = json.load(f)
 
-pkg["files"] = sorted(set(pkg.get("files", []) + ["node.mjs"]))
+# README.md: npm vẫn đóng gói README dù `files` không kể tên nó, nhưng dựa vào
+# một hành vi ngầm cho thứ mà **chỉ nhìn thấy sau khi đã phát hành** là cách
+# `0.1.0-rc.2` lên npm với một trang trống. Khai thẳng ra, để check_package.py
+# kiểm nó bằng đúng phép kiểm đang dùng cho mọi file khác.
+pkg["files"] = sorted(set(pkg.get("files", []) + ["node.mjs", "README.md"]))
 pkg["exports"] = {
     ".": {
         "node": {"types": "./vietpii.d.ts", "import": "./node.mjs"},

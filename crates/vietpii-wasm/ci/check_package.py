@@ -27,6 +27,24 @@ def main() -> int:
         if name not in pkg.get("files", []):
             errors.append(f"{name} không nằm trong `files`, nên npm sẽ không đóng gói nó")
 
+    # README đứng riêng vì phép kiểm của nó khác: npm đóng gói README **dù
+    # `files` không kể tên nó**, nên thiếu ở đây không phải lỗi đóng gói mà là
+    # không có file. Và đó đúng là chuyện đã xảy ra: `0.1.0-rc.2` lên npm với
+    # một trang trống, thứ không nhìn thấy được từ bản dựng tại máy — chỉ thấy
+    # khi mở trang gói trên npmjs.com. Khai tên nó trong `files` là để người đọc
+    # `package.json` thấy nó được tính đến, không phải để npm biết.
+    readme = PKG / "README.md"
+    if not readme.is_file():
+        errors.append("thiếu README.md — trang gói trên npm sẽ trống")
+    elif len(readme.read_text(encoding="utf-8").split()) < 50:
+        errors.append("README.md ngắn bất thường — nhiều khả năng là bản chưa viết")
+    elif "README.md" not in pkg.get("files", []):
+        errors.append(
+            "README.md không nằm trong `files`. npm vẫn đóng gói nó, nên đây không "
+            "phải lỗi phát hành — nhưng khai thẳng ra thì ai đọc `package.json` cũng "
+            "thấy nó được tính đến"
+        )
+
     exports = pkg.get("exports", {}).get(".", {})
     node = exports.get("node", {})
     default = exports.get("default", {})
