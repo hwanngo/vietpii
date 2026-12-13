@@ -41,6 +41,24 @@ for (const f of analyze(text)) {
 // PHONE 23 33 0912345678 1.00
 ```
 
+### Trong Node thì `await init()` trần KHÔNG chạy
+
+`--target web` sinh ra một `init()` đi `fetch` file `.wasm` theo một URL tương
+đối. Trình duyệt và bundler lo được việc đó; Node chạy thẳng thì không, và lỗi
+báo về `fetch` chứ không nói gì tới wasm. Tự đọc byte rồi đưa vào — `InitInput`
+đã nhận `BufferSource`:
+
+```js
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import init, { analyze } from "vietpii-wasm";
+
+const require = createRequire(import.meta.url);
+await init({ module_or_path: await readFile(require.resolve("vietpii-wasm/vietpii_bg.wasm")) });
+```
+
+Đã chạy thật trên Node 26 với gói lấy từ npm.
+
 ### Dùng `charStart`/`charEnd`, đừng dùng `start`/`end`
 
 Mỗi `Finding` mang **hai hệ toạ độ**, và chọn nhầm là hỏng âm thầm với mọi chữ

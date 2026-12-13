@@ -40,6 +40,23 @@ thuộc vào `.so`/`.dylib` nào ở máy đích. Đổi lại binary to thêm k
 Đó là đánh đổi đúng cho một thư viện: người dùng package này không phải đi
 dựng `LD_LIBRARY_PATH` trong container của họ.
 
+### Nếu bạn `go get` chứ không clone kho
+
+`build.sh` chép thư viện vào `bindings/go/lib`, nhưng khi module đến từ
+`go get` thì nó nằm trong module cache — **chỉ đọc**, nên không chép vào đó
+được. Dựng thư viện ở bất kỳ bản sao nào của kho rồi trỏ `CGO_LDFLAGS` vào:
+
+```bash
+git clone https://github.com/hwanngo/vietpii && cd vietpii
+cargo build --release -p vietpii-ffi
+
+cd /duong/dan/toi/du-an-cua-ban
+CGO_LDFLAGS="-L/duong/dan/toi/vietpii/target/release" go build ./...
+```
+
+Linker sẽ cảnh báo rằng thư mục `lib` trong module cache không tồn tại. Cảnh
+báo đó vô hại: đường dẫn `-L` của bạn đứng trước và tìm thấy thư viện.
+
 Nếu muốn link động, sửa `LDFLAGS` trong [`vietpii.go`](vietpii.go) thành
 `-lvietpii_ffi` trỏ tới `libvietpii_ffi.dylib`/`.so` và tự lo đường dẫn tìm
 thư viện lúc chạy (`install_name_tool` trên macOS, `-rpath` trên Linux).
