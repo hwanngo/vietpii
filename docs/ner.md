@@ -133,6 +133,19 @@ python export_onnx.py --model out/ --out ../../models/vietpii-ner
 câu rồi so nhãn, và dừng nếu lệch. Xuất sai mô hình là kiểu lỗi không lộ ra cho
 tới khi chất lượng tụt mà không ai hiểu vì sao.
 
+**Thư mục xuất ra có BỐN file, không phải ba.** Trọng số của một mô hình cỡ BERT
+vượt giới hạn 2 GB của protobuf nên ONNX tách chúng ra ngoài:
+
+```
+model.onnx        108 KB   chỉ đồ thị
+model.onnx.data   438 MB   trọng số, `model.onnx` trỏ vào đây
+tokenizer.json    837 KB
+labels.txt         40 B
+```
+
+Chép thiếu `model.onnx.data` thì `model.onnx` vô dụng. Và `.gitignore` phải chặn
+nó riêng: luật `/models/*.onnx` **không** khớp `model.onnx.data`.
+
 Mô hình chỉ học `PERSON` và `ADDRESS`. 15 thực thể còn lại đã được luật xử lý
 chính xác hơn và chắc chắn hơn; thêm chúng vào mô hình chỉ làm nhiễu.
 
@@ -170,6 +183,33 @@ ORT_DYLIB_PATH=... cargo run --release -p vietpii-eval --features ner -- \
 Dùng **chính bộ đo của chế độ chỉ-luật**, nên hai con số đặt cạnh nhau được.
 Nếu mô hình không nâng được recall của `PERSON`/`ADDRESS` thì **không đáng đưa
 vào**: nó đánh đổi 400 MB phụ thuộc và khả năng chạy trong WASM.
+
+**Đo trên `--external`, không phải trên dữ liệu sinh.** Mô hình huấn luyện từ
+`vietpii-gen` rồi chấm trên `vietpii-gen` là chấm khả năng thuộc lòng khuôn mẫu
+của chính bộ sinh. Lần chạy thử đầu tiên (2026-12-13, 3 000 câu, 1 epoch, nền
+`undertheseanlp/vietnamese-ner-v1.4.0a2`) cho thấy khoảng cách đó rõ đến mức
+không thể bỏ qua:
+
+| | dữ liệu sinh |  | bộ viết tay |  |
+|---|---:|---:|---:|---:|
+| | chỉ luật | có NER | chỉ luật | có NER |
+| micro precision | 0,974 | 0,972 | **0,954** | **0,778** |
+| micro recall | 0,971 | 0,986 | 0,854 | 0,856 |
+| `PERSON` F1 | 0,943 | 0,963 | **0,939** | **0,776** |
+| `ADDRESS` F1 | 0,944 | 0,945 | **0,921** | **0,672** |
+
+Trên dữ liệu sinh mô hình trông như một cải thiện. Trên bộ viết tay nó **đổi 0,2
+điểm recall lấy 17,6 điểm precision**. Nặng nhất là
+`01-hard-negatives.txt` — 96 dòng không chứa PII nào — tụt precision từ **1,000
+xuống 0,000**: nó bắt đầu báo bừa trên văn bản sạch. Với một công cụ PII thì báo
+thừa trên văn bản sạch tệ hơn bỏ sót.
+
+Mô hình thử ấy quá nhỏ để kết luận về cách tiếp cận, nhưng nó đủ để kết luận về
+cách **đo**: một mô hình chỉ được xét khi nó giữ được precision trên
+`eval/external`.
+
+Giá phải trả về tốc độ cũng đáng ghi: cùng 300 mẫu, chỉ-luật mất **7 ms**, có
+NER mất **27 169 ms**.
 
 ## Những chỗ đã lường trước
 

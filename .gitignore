@@ -54,3 +54,15 @@ bindings/ruby/*.gem
 # Bản dựng phát hành nhúng thư viện native vào đây, một file cho mỗi gem
 # platform. Không bao giờ được commit.
 bindings/ruby/vendor/
+
+# Vật liệu huấn luyện NER. Không thứ nào ở đây được commit:
+#
+# - `data/*.jsonl`: `vietpii-gen --bio` sinh lại từ `--seed`, nên hạt giống là
+#   thứ đáng lưu, không phải 200k dòng JSONL.
+# - `out/` dưới python/ner-train: checkpoint của transformers, hàng trăm MB.
+#   `/out` ở trên chỉ chặn thư mục gốc.
+# - `models/vietpii-ner/`: `*.onnx` đã bị chặn ở trên, nhưng tokenizer.json và
+#   labels.txt đi kèm thì chưa — mà chúng vô nghĩa nếu thiếu file .onnx.
+/data/
+/python/ner-train/out/
+/models/vietpii-ner/

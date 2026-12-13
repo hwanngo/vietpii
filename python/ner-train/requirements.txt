@@ -5,5 +5,9 @@ accelerate>=0.33
 seqeval>=1.2.2
 onnx>=1.16
 onnxruntime>=1.18
+# torch >= 2.6 định tuyến `torch.onnx.export` qua dynamo, vốn import onnxscript.
+# Thiếu nó thì export_onnx.py chết với ModuleNotFoundError SAU KHI huấn luyện
+# xong — tức mất cả lượt train. torch không khai nó là phụ thuộc bắt buộc.
+onnxscript>=0.1
 # Tách từ cho PhoBERT (tùy chọn, cần Java)
 # py_vncorenlp>=0.1.4
