@@ -22,9 +22,17 @@ fmt:
 
 # CI: ci.yml → job `fmt + clippy`
 # fmt + clippy, đúng bộ cờ CI dùng.
+# `RUSTFLAGS` phải khớp `env` của ci.yml. Thiếu nó thì recipe này CHẠY ĐÚNG LỆNH
+# của CI mà vẫn xanh trong khi CI đỏ: clippy hạ `items_after_test_module` xuống
+# warning, recipe thoát 0, còn CI có `-D warnings` nên thoát 1. Đã mất một lượt
+# CI vì đúng chuyện này (92683a6).
+#
+# Dòng `ner` lặp lại job `build feature ner`: feature ấy không nằm trong lệnh
+# trên, nên mã chỉ biên dịch khi bật `ner` không được gác ở đây.
 lint:
     cargo fmt --all --check
-    cargo clippy --workspace --all-targets --features vietpii/serde,vietpii/parallel
+    RUSTFLAGS="-D warnings" cargo clippy --workspace --all-targets --features vietpii/serde,vietpii/parallel
+    RUSTFLAGS="-D warnings" cargo clippy -p vietpii --features ner --all-targets
 
 # CI: ci.yml → job `test` (3 hệ điều hành)
 # Test toàn workspace (CI dùng nextest, cùng tập test).

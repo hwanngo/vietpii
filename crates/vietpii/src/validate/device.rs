@@ -64,42 +64,6 @@ pub fn is_mac_address(s: &str) -> bool {
     true
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn imei_needs_a_valid_check_digit() {
-        assert!(is_imei("490154203237518"));
-        assert!(is_imei("356938035643809"));
-        for bad in ["490154203237510", "", "4901542032375", "49015420323751a"] {
-            assert!(!is_imei(bad), "{bad}");
-        }
-    }
-
-    #[test]
-    fn imeisv_is_not_accepted() {
-        // 16 chữ số: để BANK_CARD lo, vì nhầm thẻ thành thiết bị tệ hơn.
-        assert!(!is_imei("4901542032375180"));
-    }
-
-    #[test]
-    fn mac_shapes() {
-        assert!(is_mac_address("FF:FF:FF:FF:FF:FF"));
-        assert!(is_mac_address("00-00-00-00-00-00"));
-        for bad in [
-            "00:1A:2B:3C:4D",
-            "00:1A:2B:3C:4D:5E:6F",
-            "001A2B3C4D5E",
-            "aabb.ccdd.eeff",
-            "00:1A-2B:3C:4D:5E",
-            "",
-        ] {
-            assert!(!is_mac_address(bad), "{bad}");
-        }
-    }
-}
-
 /// Chuỗi này có phải một địa chỉ IPv6 **đáng coi là địa chỉ** không.
 ///
 /// Phép phân tích để `std::net::Ipv6Addr` lo, vì viết tay một bộ phân tích IPv6
@@ -135,4 +99,40 @@ pub fn is_ipv6_address(s: &str) -> bool {
         return false;
     }
     s.parse::<std::net::Ipv6Addr>().is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imei_needs_a_valid_check_digit() {
+        assert!(is_imei("490154203237518"));
+        assert!(is_imei("356938035643809"));
+        for bad in ["490154203237510", "", "4901542032375", "49015420323751a"] {
+            assert!(!is_imei(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn imeisv_is_not_accepted() {
+        // 16 chữ số: để BANK_CARD lo, vì nhầm thẻ thành thiết bị tệ hơn.
+        assert!(!is_imei("4901542032375180"));
+    }
+
+    #[test]
+    fn mac_shapes() {
+        assert!(is_mac_address("FF:FF:FF:FF:FF:FF"));
+        assert!(is_mac_address("00-00-00-00-00-00"));
+        for bad in [
+            "00:1A:2B:3C:4D",
+            "00:1A:2B:3C:4D:5E:6F",
+            "001A2B3C4D5E",
+            "aabb.ccdd.eeff",
+            "00:1A-2B:3C:4D:5E",
+            "",
+        ] {
+            assert!(!is_mac_address(bad), "{bad}");
+        }
+    }
 }
