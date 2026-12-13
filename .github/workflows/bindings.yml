@@ -241,11 +241,11 @@ jobs:
         working-directory: bindings/java
       - name: mvn test
         shell: bash
-        run: mvn -B test
+        run: ci/mvn_retry.sh test
         working-directory: bindings/java
       - name: chạy ví dụ
         shell: bash
-        run: mvn -B -q test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java
+        run: ci/mvn_retry.sh -q test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java
         working-directory: bindings/java
 
   dotnet:
@@ -375,7 +375,7 @@ jobs:
           done
       # Test lại với jar đã nhúng: đường tìm thư viện qua classpath là đường mà
       # người dùng artifact thật sự đi, nên nó phải được chạy ít nhất một lần.
-      - run: mvn -B package
+      - run: ci/mvn_retry.sh package
         working-directory: bindings/java
       - uses: actions/upload-artifact@v7
         with:

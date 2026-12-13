@@ -75,7 +75,7 @@ wasm-test:
 # CI: bindings.yml → job `java`
 # Dựng và test binding Java (tự đặt JAVA_HOME của brew).
 java:
-    cd bindings/java && JAVA_HOME="{{java_home}}" PATH="{{java_home}}/bin:$PATH" mvn -B package
+    cd bindings/java && JAVA_HOME="{{java_home}}" PATH="{{java_home}}/bin:$PATH" ci/mvn_retry.sh package
 
 # CI: bindings.yml → job `go`
 # Dựng thư viện tĩnh rồi test binding Go (`-count=1`: go cache kết quả).

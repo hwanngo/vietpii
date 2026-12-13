@@ -14,6 +14,15 @@ import glob
 import sys
 import zipfile
 
+# Windows mặc định cho stdout là cp1252, vốn không mã hoá nổi `đ`, `ư`, `ế`…
+# Thông điệp trước đây sống sót là NHỜ MAY: nó chỉ dùng chữ có dấu nằm trong
+# cp1252 (`ó`, `ô`), nên đổi một câu thông báo là đủ làm job Windows chết bằng
+# UnicodeEncodeError — đã xảy ra đúng như vậy. Ép UTF-8 ở đây, chứ không đặt
+# PYTHONIOENCODING trong workflow, để script chạy tay trên Windows cũng đúng.
+for stream in (sys.stdout, sys.stderr):
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8")
+
 
 def main(argv: list[str]) -> int:
     if len(argv) < 3:

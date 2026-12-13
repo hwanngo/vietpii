@@ -575,21 +575,12 @@ jobs:
       # Ở CI thường thì chỉ cần bấm chạy lại; ở đây thì không, vì các job
       # publish đứng sau cùng một cổng duyệt và một lần phát hành nửa vời không
       # rút lại được.
+      # Thử lại CHỈ khi Central không cho tải. Vòng lặp đầu tiên tôi viết ở
+      # đây thử lại mọi lỗi, kể cả test hỏng — tức 90 giây chờ vô ích trước
+      # khi báo đúng cái lỗi đã biết ngay từ lần đầu. Script lọc theo dấu
+      # hiệu tầng mạng và trả về ngay với mọi lỗi khác.
       - name: dựng jar (thử lại nếu Central chặn)
-        run: |
-          set -uo pipefail
-          for attempt in 1 2 3; do
-            if mvn -B -Dmaven.wagon.http.retryHandler.count=3 package; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              wait=$((attempt * 30))
-              echo "::warning::mvn hỏng lần $attempt, đợi ${wait}s rồi thử lại"
-              sleep "$wait"
-            fi
-          done
-          echo "::error::mvn package hỏng cả 3 lần"
-          exit 1
+        run: ci/mvn_retry.sh package
         working-directory: bindings/java
       - name: gom jar
         run: |
