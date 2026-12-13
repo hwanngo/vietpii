@@ -6,7 +6,7 @@
 
   <groupId>io.github.hwanngo</groupId>
   <artifactId>vietpii</artifactId>
-  <version>0.1.0-rc.2</version>
+  <version>0.1.0-rc.3</version>
   <packaging>jar</packaging>
 
   <name>vietpii</name>

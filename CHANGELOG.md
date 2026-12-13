@@ -9,7 +9,47 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ## [Chưa phát hành]
 
-Chưa có gì sau 0.1.0-rc.2.
+Chưa có gì sau 0.1.0-rc.3.
+
+## [0.1.0-rc.3]
+
+Hai binding mới và một gói Python mới, nên vẫn là `rc`: đường ống phát hành
+chưa từng đẩy `vietpii-llm` lên PyPI lần nào, và cách đóng gói npm vừa đổi.
+
+### Thêm
+
+- **Binding Ruby** qua C ABI (gem `ffi`): phát hiện, che, khôi phục. Layout
+  struct được kiểm ngay lúc `require`, không đợi tới lời gọi đầu tiên.
+- **Binding .NET** qua C ABI (P/Invoke, .NET 8+): offset UTF-16, hàng rào
+  layout chạy trước lời gọi native đầu tiên, có `redact`/`restore`.
+- **`vietpii-llm` thành gói PyPI riêng**, tách khỏi `vietpii`.
+- `smoke/` — bốn project tiêu thụ chạy đúng lệnh cài mà README ghi, để kiểm
+  thứ người dùng tải về chứ không phải cây mã nguồn (`just smoke`).
+
+### Sửa
+
+- **Gói npm chạy được trong Node.** `--target web` giải file wasm thành URL
+  `file:` rồi `fetch`, mà undici từ chối với `Error: not implemented... yet...`
+  — kể cả trên Node 26, và lỗi nói về `fetch` chứ không nhắc gì tới wasm. Gói
+  giờ có `node.mjs` sau một nhánh `exports`, đọc byte bằng `fs`. Trình duyệt và
+  bundler vẫn đi nhánh cũ.
+- **TypeScript kiểm kiểu thật.** `analyze`, `redact`, `describeEntities` và
+  `restore` từng trả `any`, nên `Finding` và `Redaction` chỉ để đọc cho vui:
+  `tsc --strict` nuốt gọn cả tên trường sai lẫn `f.entity.toFixed(2)` trên một
+  `string`. Giờ chúng mang kiểu thật.
+- Lệnh dựng gói npm từng bị chép ra bốn nơi (`build.sh`, `justfile`, `ci.yml`,
+  `release.yml`). Khi `build.sh` học thêm việc, ba nơi kia lặng lẽ dựng ra gói
+  thiếu — và `release.yml` là nơi phát hành. Cả bốn gọi chung một script, cộng
+  hai hàng rào kiểm lại kết quả.
+- `restore_in("")` trong binding .NET từng trả về nguyên văn bản gốc kèm PII
+  thật: tầng C coi `text_len == 0` là sentinel "khôi phục chính văn bản đã
+  che". Go đã chặn từ trước; **Ruby thì chưa** (xem `docs/bindings.md`).
+
+### Tài liệu
+
+- README có mục dùng cho Ruby và .NET; trước đó cả hai có trong sơ đồ nhưng
+  không có ví dụ nào.
+- Rustdoc công khai dẫn bằng tiếng Anh, tiếng Việt nằm dưới.
 
 ## [0.1.0-rc.2]
 

@@ -81,12 +81,12 @@ LLM cũng chưa lên PyPI; nó nằm ở
 
 ### Trong lúc còn là bản thử
 
-Phiên bản duy nhất đang công khai là prerelease (`0.1.0-rc.2`). Hầu hết công cụ
+Phiên bản duy nhất đang công khai là prerelease (`0.1.0-rc.3`). Hầu hết công cụ
 phục vụ prerelease khi chưa có bản ổn định nào, nên các lệnh trên chạy đúng như
 đã ghi — **trừ `cargo install`**, vì nó giải theo `*` và `*` loại prerelease:
 
 ```bash
-cargo install vietpii-cli --version 0.1.0-rc.2
+cargo install vietpii-cli --version 0.1.0-rc.3
 ```
 
 Cũng vì vậy, đừng viết tay `vietpii = "0.1"` vào `Cargo.toml`: dải đó không khớp
@@ -120,7 +120,7 @@ assert_eq!(out.restore(), "Gọi 0912345678 cho anh An");
 ### CLI
 
 ```bash
-cargo install vietpii-cli --version 0.1.0-rc.2   # xem mục Cài đặt
+cargo install vietpii-cli --version 0.1.0-rc.3   # xem mục Cài đặt
 
 echo "SĐT 0912345678" | vietpii analyze
 vietpii redact --operator pseudonymize --mapping map.json ho-so.txt
@@ -407,7 +407,7 @@ thử nghiệm do chính tổ chức thẻ công bố.
   theo dạng mẫu không bắt ([`docs/evaluation.md`](docs/evaluation.md)).
 - Một số bảng tra cứu chưa đối chiếu văn bản gốc
   ([`docs/verification.md`](docs/verification.md)).
-- Đã phát hành `0.1.0-rc.2` lên crates.io (`vietpii`, `vietpii-cli`,
+- Đã phát hành `0.1.0-rc.3` lên crates.io (`vietpii`, `vietpii-cli`,
   `vietpii-llm`), PyPI (`vietpii`) và npm (`vietpii-wasm`). **Chưa** lên Maven
   Central, RubyGems, NuGet, và `vietpii-llm` chưa lên PyPI.
 - Thông lượng còn thiếu khoảng 1,5 lần so với mục tiêu.
