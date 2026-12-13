@@ -70,23 +70,33 @@ Trên bộ test tổng hợp 400 mẫu, cả ba cấu hình chịu cùng điều
 | `vietpii-cli` | [crates.io](https://crates.io/crates/vietpii-cli) | `cargo install vietpii-cli` |
 | `vietpii-llm` | [crates.io](https://crates.io/crates/vietpii-llm) · [docs.rs](https://docs.rs/vietpii-llm) | `cargo add vietpii-llm` |
 | `vietpii` (Python) | [PyPI](https://pypi.org/project/vietpii/) | `pip install vietpii` |
+| `vietpii-llm` (Python) | [PyPI](https://pypi.org/project/vietpii-llm/) | `pip install vietpii-llm` |
 | `vietpii-wasm` | [npm](https://www.npmjs.com/package/vietpii-wasm) | `npm install vietpii-wasm` |
+| `vietpii` (gem) | [RubyGems](https://rubygems.org/gems/vietpii) | `gem install vietpii --pre` |
 | Go | theo kho | `go get github.com/hwanngo/vietpii/bindings/go` |
 
-Ruby, Java và .NET chưa lên chợ nào: gem nằm ở [`bindings/ruby`](bindings/ruby),
-gói NuGet ở [`bindings/dotnet`](bindings/dotnet), còn jar có sẵn ở
-[Releases](https://github.com/hwanngo/vietpii/releases). Gói Python cho nguồn
-LLM cũng chưa lên PyPI; nó nằm ở
-[`crates/vietpii-llm-py`](crates/vietpii-llm-py).
+Gem có bản dựng sẵn cho năm nền tảng (linux và macOS trên x86-64 lẫn arm64,
+Windows x64); ngoài danh sách đó thì `gem install` lấy bản không nhúng thư viện
+và bạn tự trỏ `VIETPII_LIBRARY`.
+
+Java và .NET chưa lên chợ nào. Gói NuGet và jar đều đính sẵn ở
+[Releases](https://github.com/hwanngo/vietpii/releases), nên không cần dựng lại
+từ kho; nguồn nằm ở [`bindings/dotnet`](bindings/dotnet) và
+[`bindings/java`](bindings/java).
 
 ### Trong lúc còn là bản thử
 
 Phiên bản duy nhất đang công khai là prerelease (`0.1.0-rc.3`). Hầu hết công cụ
 phục vụ prerelease khi chưa có bản ổn định nào, nên các lệnh trên chạy đúng như
-đã ghi — **trừ `cargo install`**, vì nó giải theo `*` và `*` loại prerelease:
+đã ghi — **trừ `cargo install` và `gem install`**, vì cả hai loại prerelease ra
+khỏi phép giải mặc định:
 
 ```bash
 cargo install vietpii-cli --version 0.1.0-rc.3
+```
+
+```bash
+gem install vietpii --pre
 ```
 
 Cũng vì vậy, đừng viết tay `vietpii = "0.1"` vào `Cargo.toml`: dải đó không khớp
@@ -250,7 +260,7 @@ engine.analyze(text).each do |f|
 end
 ```
 
-[`bindings/ruby`](bindings/ruby) — gem Ruby thuần qua `ffi`, chưa lên RubyGems.
+[`bindings/ruby`](bindings/ruby) — gem Ruby thuần qua `ffi`, trên RubyGems.
 Layout struct được kiểm ngay lúc `require`.
 
 ### .NET / C#
@@ -275,8 +285,10 @@ Console.WriteLine(r.Text);       // Anh <PERSON_1>, SĐT <PHONE_1>
 Console.WriteLine(r.Restore());  // Anh Nguyễn Văn An, SĐT 0912345678
 ```
 
-[`bindings/dotnet`](bindings/dotnet) — .NET 8+, P/Invoke, chưa lên NuGet. Layout
-struct được kiểm trước lời gọi native đầu tiên.
+[`bindings/dotnet`](bindings/dotnet) — .NET 8+, P/Invoke. Chưa lên NuGet; lấy
+`.nupkg` ở [Releases](https://github.com/hwanngo/vietpii/releases), nó mang sẵn
+thư viện native cho cả năm RID. Layout struct được kiểm trước lời gọi native
+đầu tiên.
 
 ## Che như thế nào
 
@@ -408,8 +420,9 @@ thử nghiệm do chính tổ chức thẻ công bố.
 - Một số bảng tra cứu chưa đối chiếu văn bản gốc
   ([`docs/verification.md`](docs/verification.md)).
 - Đã phát hành `0.1.0-rc.3` lên crates.io (`vietpii`, `vietpii-cli`,
-  `vietpii-llm`), PyPI (`vietpii`) và npm (`vietpii-wasm`). **Chưa** lên Maven
-  Central, RubyGems, NuGet, và `vietpii-llm` chưa lên PyPI.
+  `vietpii-llm`), PyPI (`vietpii`, `vietpii-llm`), npm (`vietpii-wasm`) và
+  RubyGems (`vietpii`, năm bản platform cộng một bản chung). **Chưa** lên Maven
+  Central và NuGet; cả hai gói ấy đính kèm ở Releases.
 - Thông lượng còn thiếu khoảng 1,5 lần so với mục tiêu.
 - Đỉnh bộ nhớ 40× đầu vào; còn hai hướng hạ nữa chưa thử.
 - `decode_percent_encoding` chỉ có ở lõi Rust và CLI, **chưa lộ ra binding nào**.

@@ -23,6 +23,14 @@ chưa từng đẩy `vietpii-llm` lên PyPI lần nào, và cách đóng gói np
 - **Binding .NET** qua C ABI (P/Invoke, .NET 8+): offset UTF-16, hàng rào
   layout chạy trước lời gọi native đầu tiên, có `redact`/`restore`.
 - **`vietpii-llm` thành gói PyPI riêng**, tách khỏi `vietpii`.
+- **Gem lên RubyGems**, năm bản platform (linux và macOS trên x86-64 lẫn arm64,
+  Windows x64) cộng một bản chung không nhúng thư viện, cho nền tảng ngoài danh
+  sách. Phải nhiều gem vì gem tìm `vendor/` ở một đường dẫn cố định không có
+  hậu tố kiến trúc, nên một gem không mang nổi năm thư viện.
+- `.nupkg` đính kèm ở Releases, mang thư viện cho cả năm RID. **Chưa** lên
+  NuGet: tài liệu của NuGet không khẳng định trusted publishing tạo được một
+  package ID chưa tồn tại, và đó là thứ duy nhất chưa dựng xong — không để nó
+  chặn sáu chợ còn lại.
 - `smoke/` — bốn project tiêu thụ chạy đúng lệnh cài mà README ghi, để kiểm
   thứ người dùng tải về chứ không phải cây mã nguồn (`just smoke`).
 

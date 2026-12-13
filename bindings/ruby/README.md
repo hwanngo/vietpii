@@ -8,6 +8,23 @@ Ruby bindings over the Rust core through its C ABI. The default engine
 **loads no model and reads no file** — it recognises 19 entity kinds,
 17 of them redacted by default, using rules alone.
 
+## Install
+
+```bash
+gem install vietpii --pre
+```
+
+`--pre` is needed while the only published versions are prereleases: RubyGems
+leaves those out of the default resolution.
+
+Prebuilt gems ship for five platforms — Linux and macOS on both x86-64 and
+arm64, plus Windows x64 — each embedding its own native library. On anything
+else `gem install` gets the plain gem, which embeds none, and you point
+`VIETPII_LIBRARY` at a build of your own. See
+[Finding the native library](#finding-the-native-library).
+
+## Use
+
 ```ruby
 require "vietpii"
 

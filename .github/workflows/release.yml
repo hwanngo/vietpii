@@ -402,33 +402,21 @@ jobs:
       # giữa chừng không để lại trạng thái tệ nhất.
       - run: bindings/ruby/ci/push_gems.sh gems
 
-  publish-nuget:
-    name: NuGet
-    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg]
-    if: github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    environment: release
-    permissions:
-      id-token: write
-      contents: read
-    steps:
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: "8.0.x"
-      - uses: actions/download-artifact@v8
-        with:
-          name: nupkg
-          path: nupkg
-      # Đổi OIDC token lấy một API key sống 1 giờ, dùng được đúng một lần.
-      # `user` là username trên nuget.org, không phải email.
-      - uses: NuGet/login@v1
-        id: login
-        with:
-          user: ${{ secrets.NUGET_USER }}
-      - run: >-
-          dotnet nuget push nupkg/*.nupkg
-          --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
-          --source https://api.nuget.org/v3/index.json
+  # KHÔNG có job publish-nuget ở đây, và đó là chủ ý của rc.3.
+  #
+  # NuGet là đích duy nhất chưa dựng xong: cần tài khoản nuget.org, một trusted
+  # publishing policy có scope cho phép publish gói MỚI, và secret NUGET_USER.
+  # Tài liệu của NuGet cũng không khẳng định thẳng rằng trusted publishing tạo
+  # được một package ID chưa tồn tại — chỉ ngụ ý qua scope ấy.
+  #
+  # Sáu job publish chạy SONG SONG sau cùng một cổng duyệt, nên không thể để
+  # một cái hỏng mà không kéo theo: `github-release` needs tất cả, nên một
+  # publish-nuget hỏng nghĩa là sáu chợ đã lên còn Release thì không — không
+  # jar, không thư viện native để tải.
+  #
+  # Job `nupkg` thì GIỮ NGUYÊN: gói vẫn được dựng, vẫn kiểm đủ năm RID, và vẫn
+  # đính vào GitHub Release để tải tay. Nên .NET vẫn có bản phát hành, chỉ chưa
+  # qua NuGet.
 
   native-libs:
     name: native lib · thư viện native (${{ matrix.platform }})
@@ -618,7 +606,7 @@ jobs:
   github-release:
     name: GitHub Release
     needs: [publish-crates, publish-pypi, publish-pypi-llm, publish-npm,
-            publish-rubygems, publish-nuget, java-jar]
+            publish-rubygems, java-jar]
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:

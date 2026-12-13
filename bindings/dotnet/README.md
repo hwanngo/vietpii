@@ -5,7 +5,15 @@ phát hiện và che dữ liệu cá nhân trong văn bản tiếng Việt.
 
 ## Cài
 
-Gói **chưa lên NuGet**. Hiện tại phải dựng từ kho:
+Gói **chưa lên NuGet**. Bản dựng sẵn đính kèm ở
+[Releases](https://github.com/hwanngo/vietpii/releases) — `.nupkg` ở đó mang
+thư viện native cho cả năm RID, nên cài thẳng được:
+
+```bash
+dotnet add package Vietpii --source /duong/dan/toi/thu-muc-chua-nupkg --prerelease
+```
+
+Hoặc dựng từ kho:
 
 ```bash
 cargo build --release -p vietpii-ffi

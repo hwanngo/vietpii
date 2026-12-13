@@ -11,8 +11,8 @@ offset nào có thể xảy ra, và thư viện có chạy được ở đâu.
 | JavaScript / TypeScript | **WASM** | `crates/vietpii-wasm` | `npm install vietpii-wasm` |
 | Go | **C ABI** + cgo | `crates/vietpii-ffi` → `bindings/go` | Rust toolchain, tự dựng |
 | Java | **C ABI** + Panama | `crates/vietpii-ffi` → `bindings/java` | JDK 22+, thư viện nhúng trong jar |
-| Ruby | **C ABI** + gem `ffi` | `crates/vietpii-ffi` → `bindings/ruby` | chưa lên RubyGems; dựng từ kho |
-| .NET / C# | **C ABI** + P/Invoke | `crates/vietpii-ffi` → `bindings/dotnet` | chưa lên NuGet; dựng từ kho |
+| Ruby | **C ABI** + gem `ffi` | `crates/vietpii-ffi` → `bindings/ruby` | RubyGems, gem riêng cho từng nền tảng |
+| .NET / C# | **C ABI** + P/Invoke | `crates/vietpii-ffi` → `bindings/dotnet` | chưa lên NuGet; `.nupkg` ở Releases |
 | C / C++ | **C ABI** trực tiếp | `crates/vietpii-ffi` | header + thư viện |
 
 ## Vì sao Python đi PyO3
