@@ -377,3 +377,26 @@ fn a_key_value_row_still_reads_the_label_beside_it() {
         vec!["0309887766"]
     );
 }
+
+// ---------------------------------------------------------------------------
+// 6. Một span địa chỉ tham lam nuốt mất ba nhãn
+// ---------------------------------------------------------------------------
+
+/// Một dòng biểu mẫu đủ bốn trường phải ra bốn thực thể, không phải một.
+///
+/// Trước đây cả dòng này ra **đúng một** `ADDRESS` trải từ chữ đầu đến chữ cuối:
+/// nới trái lấy mọi token viết hoa nên nó trèo qua cả họ tên, còn nới phải thì
+/// không chặn dãy số dài nào cả. Hậu quả không phải một span xấu mà là ba nhãn
+/// biến mất — `PERSON`, `PHONE`, `PERSONAL_TAX_ID` — và cái nuốt chúng mang nhãn
+/// sai. Đây là nguồn lỗi đắt nhất trong bộ viết tay: ba bỏ sót từ một mẫu.
+#[test]
+fn an_address_span_does_not_eat_its_neighbours() {
+    let line =
+        "Nguyễn Hoàng Nghĩa, 25/7 Tân Thịnh, P.12, Q.Bình Thạnh, TP.HCM, 0987654321, 8123456789";
+    assert_eq!(values_of(line, Entity::Person), vec!["Nguyễn Hoàng Nghĩa"]);
+    assert_eq!(values_of(line, Entity::Phone), vec!["0987654321"]);
+    let addr = values_of(line, Entity::Address);
+    assert_eq!(addr.len(), 1, "{addr:?}");
+    assert!(addr[0].starts_with("25/7"), "{addr:?}");
+    assert!(addr[0].ends_with("TP.HCM"), "{addr:?}");
+}

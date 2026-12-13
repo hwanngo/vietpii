@@ -1993,3 +1993,160 @@ pytest / Java / Go           29 · 32 · ok (sau khi dựng lại .so và lib na
 
 verified: YES (ba bảng từ `vietpii-eval` chạy sau lần vá; test mục chết đã kiểm cả hai chiều đỏ/xanh; rủi ro của `org_fillers` ghi rõ là không đo được bằng ba bộ hiện có, nên tránh chứ không phải đã loại trừ)
 
+
+---
+
+## 29. Một span địa chỉ tham lam làm mất ba nhãn trong cùng một dòng (2026-12-13)
+
+**Câu hỏi**: `PERSON` precision trên bộ viết tay là bao nhiêu, và bốn báo thừa
+chữ in hoa (`HỒ SƠ SỐ`, `LƯU Ý`, `KHONG DE LAI GHI CHU`, `Đăk R'lấp`) có vá được
+bằng luật không?
+
+**Trả lời**: precision là **0,944**, không phải 0,637 như một ghi chú cũ còn
+chép. Ba trong bốn báo thừa ấy **không** vá được bằng luật, và đi tìm thì lại lòi
+ra một lỗi khác đắt hơn hẳn.
+
+### Vì sao ba báo thừa in hoa không vá được bằng luật
+
+Truy từng ca bằng `explanation` của chính `Finding`:
+
+| ca | điểm | bằng chứng engine dựa vào |
+|---|---:|---|
+| `HỒ SƠ SỐ` | 0,48 | `HỒ` là họ Hồ · `SƠ`, `SỐ` đúng dạng âm tiết tiếng Việt |
+| `KHONG DE LAI GHI CHU` | 0,58 | văn bản không dấu nên **4/5** token khớp từ điển |
+| `LƯU Ý` | 0,67 | `Lưu` là họ, `Ý` là tên gọi — **dấu khớp đúng cả hai** |
+
+Cả ba đều là bằng chứng *đúng*: từ điển thật sự chứa những token ấy, dấu thật sự
+khớp. Thứ phân biệt chúng với một cái tên là **nghĩa của cụm từ**, mà luật không
+có. Và trong câu toàn chữ hoa, hai tín hiệu còn lại — dấu và tương phản
+hoa/thường — đều mất.
+
+Đã thử một bản vá cấu trúc và **gỡ bỏ**: cho vòng cắt từ dẫn đi tiếp qua cả token
+có trong từ điển khi dãy vượt `MAX_TOKENS`, để cứu `ĐOÀN MINH KHOÁT` trong
+"XE BIỂN 51H-123.45 ĐÃ VÀO CỔNG, TÀI XẾ TÊN ĐOÀN MINH KHOÁT" (dãy sáu token nên
+bị vứt cả, vì `Tài` là một tên gọi có thật và vòng cắt dừng ngay ở nó).
+
+| | trước | sau |
+|---|---:|---:|
+| PERSON recall | 0,934 | 0,939 |
+| PERSON precision | **0,944** | **0,934** |
+| PERSON F1 | **0,939** | **0,937** |
+
+Được một nhãn, mất hai: hiện thêm `LẠI CÁC MÃ ĐƠN` (0,76) và `MÃ VẬN ĐƠN`
+(0,82). Đó là cùng một nguyên nhân gốc với ba báo thừa trên — nới cấu trúc trong
+vùng chữ in hoa chỉ đổi lỗi này lấy lỗi kia. **Bỏ bản vá.** Vùng này là việc của
+mô hình NER, đúng như `person.rs` đã ghi ở dòng đầu.
+
+### Lỗi thật tìm thấy trên đường đi
+
+Mẫu `Nguyễn Hoàng Nghĩa, 25/7 Tân Thịnh, P.12, Q.Bình Thạnh, TP.HCM, 0987654321,
+8123456789` ra **đúng một** finding: một `ADDRESS` trải từ chữ đầu đến chữ cuối.
+Nó xuất hiện **ba lần** trong danh sách bỏ sót của bộ viết tay, dưới ba nhãn khác
+nhau — `PERSON`, `PHONE`, `PERSONAL_TAX_ID` — và tôi đã đọc qua chúng như ba lỗi
+rời.
+
+Hai khuyết điểm, mỗi đầu một cái:
+
+- **`extend_right` không chặn dãy số dài.** `extend_left` có chặn, với lý do ghi
+  ngay tại chỗ: "số nhà có 1-4 chữ số, một dãy dài hơn là số giấy tờ hoặc mã đơn,
+  và nó thuộc về recognizer khác". Lẽ ấy đúng ở cả hai phía; bên phải chỉ là
+  trước nay thiếu.
+- **`extend_left` lấy mọi token viết hoa.** Cố ý, vì `Tân Thịnh` trong
+  "25/7 Tân Thịnh" là tên khu phố. Nhưng một tên người viết hoa y như thế. Mốc
+  đúng là **số nhà**: trong địa chỉ Việt Nam nó đứng đầu, nên khi đã nuốt được
+  một con số thì bên trái chỉ còn có thể là từ chỉ loại (`Số`, `Lô`, `Tổ`), một từ
+  khóa cấu trúc (`Ngõ`, `Đường`) hoặc ký hiệu lô.
+
+Vế cuối là một cái bẫy đã sập một lần: bản đầu làm
+`lô C-07, Khu đô thị Bình Minh, TP. Thủ Đức` co lại thành `07, Khu đô thị…`, vì
+tokenizer tách `C` khỏi `07` ở dấu gạch và một chữ cái đơn không qua được mốc.
+02-formats tụt 0,914 → 0,901 trong khi danh sách lỗi **không đổi một dòng** — lỗi
+nằm ở cột khớp-chặt của `ADDRESS` (1,000 → 0,833), nơi `--show-mistakes` không
+in. Cho chữ cái đơn đi qua thì xong: không ai mang tên một ký tự.
+
+### Kết quả — bộ viết tay
+
+| | trước | sau |
+|---|---:|---:|
+| `ADDRESS` F1 | 0,921 | **0,944** |
+| `ADDRESS` precision | 0,932 | **0,955** |
+| `ADDRESS` recall | 0,911 | **0,933** |
+| `PHONE` F1 | 0,945 | **0,951** |
+| `PERSON` F1 | 0,939 | **0,942** |
+| 04-dense F1 | 0,828 | **0,844** |
+| micro F1 | 0,916 | **0,920** |
+| macro F1 | 0,885 | **0,887** |
+
+Không một thực thể nào tụt, không một file nào tụt.
+
+### Kết quả — dữ liệu sinh
+
+| | trước | sau |
+|---|---:|---:|
+| `PHONE` tp / fn | 7 455 / 16 | **7 460 / 11** |
+| `PHONE` fp | 5 | **5** (không đổi) |
+| `PERSON`, `ADDRESS` | — | **không đổi một ca nào** |
+| micro tp | 44 028 | **44 033** |
+
+Khác hẳn hình dạng của năm bản vá trước trong tháng này: chúng đều để cột dữ liệu
+sinh đứng im, vì chúng sửa những thứ bộ sinh không biết viết. Bản này nhúc nhích
+cả hai cột, và đó là dấu hiệu đúng — lỗi **ranh giới span** thì bộ sinh cũng tạo
+ra được, nó chỉ không bao giờ đặt một cái tên ngay trước số nhà.
+
+### Kiểm hai chiều
+
+Gỡ từng vế, chạy lại, xem test nào đỏ:
+
+```
+gỡ chặn số dài bên phải   -> the_span_stops_before_a_document_number            FAILED
+gỡ mốc số nhà bên trái    -> the_span_starts_at_the_house_number_not_at_a_name  FAILED
+gỡ ngoại lệ ký hiệu lô    -> a_lot_letter_still_belongs_to_the_span             FAILED
+khôi phục cả ba           -> 8/8 bộ test xanh
+```
+
+Mỗi vế có đúng một test gác nó. Thêm `an_address_span_does_not_eat_its_neighbours`
+trong `blind_eval_gaps.rs` ghim chính dòng của bộ viết tay: bốn trường phải ra
+bốn thực thể, không phải một.
+
+### Hiệu năng
+
+Lượt bench đầu chạy **song song** với `just lint`, `cargo test` và `vietpii-eval`
+nên vô giá trị: nó báo `analyze/dense_2mb` chậm đi 4,8% với khoảng tin cậy
+[163,10 ms, 169,27 ms], rộng gấp mười lần thường ngày. Đo lại A/B trên máy im
+(bản gốc tạo nền, rồi bản vá):
+
+```
+analyze/dense_2mb   158,24–158,94 ms   -0,31% … +0,35%   p = 0,90   không đổi
+analyze/sparse_2mb   73,37–73,57 ms    -0,07% … +0,29%   p = 0,23   không đổi
+stages/normalize      6,85–6,86 ms                      p = 0,57   không đổi
+redact/pseudonymize  46,77–46,88 ms                     p = 0,28   không đổi
+latency/build_engine    454–461 ns                      p = 0,62   không đổi
+stages/fold           4,09–4,10 ms     -0,38% … -0,04%   p = 0,02   NHANH hơn 0,2%
+redact/hash          64,72–64,87 ms    +0,23% … +0,53%   p = 0,00   chậm 0,4%
+latency/one_message  10,26–10,34 µs    +0,33% … +3,64%   p = 0,03   chậm 1,8%
+```
+
+Ba mục cuối "có ý nghĩa thống kê" nhưng **`stages/fold` không đi qua một dòng nào
+của bản vá** — nó chỉ bỏ dấu một chuỗi — nên 0,2% nhanh hơn ở đó là nhiễu nền,
+không phải tác động. Điều đó đặt cả ba vào cùng một hạng. `latency/one_message`
+là mục đáng ngờ nhất (+1,8% trên một phép đo 10 µs), nhưng `analyze/dense_2mb`
+chạy **cùng đường mã** với khối lượng lớn hơn hàng vạn lần và đứng im ở p = 0,90;
+nếu hai điều kiện thêm trong vòng `extend` có giá thật thì nó phải hiện ở đó
+trước. Kết luận: bản vá miễn phí trong giới hạn bộ bench này đo được.
+
+### Kiểm
+
+```
+cargo fmt --all --check      sạch
+just lint                    0 cảnh báo (cả hai lượt clippy, kể cả --features ner)
+cargo test -q --workspace    318 passed (314 trước phiên + 4 mới)
+bộ viết tay                  micro F1 0,920 · không thực thể nào tụt
+dữ liệu sinh 20 000 mẫu      cổng recall xanh · micro tp 44 028 → 44 033
+cargo bench                  analyze/* không đổi (p = 0,90 và 0,23)
+```
+
+verified: YES (mọi số lấy từ `vietpii-eval` chạy sau lần vá cuối; ba vế vá đều đã
+kiểm cả hai chiều đỏ/xanh; bench đo lại trên máy im sau khi phát hiện lượt đầu bị
+nhiễu. KHÔNG kiểm chứng được: ba báo thừa chữ in hoa còn nguyên và tôi tuyên bố
+chúng cần mô hình — đó là kết luận từ một bản vá thất bại, không phải từ một phép
+chứng minh.)

@@ -327,6 +327,16 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
                 break;
             }
         }
+        // Cùng một lẽ với `extend_left`, chỉ là bên này trước nay thiếu: số nhà,
+        // số phường, số quận đều ngắn, nên một dãy dài hơn là số giấy tờ hoặc mã
+        // đơn và nó thuộc về recognizer khác. Thiếu vế này thì
+        // "Nguyễn Hoàng Nghĩa, 25/7 Tân Thịnh, P.12, Q.Bình Thạnh, TP.HCM,
+        // 0987654321, 8123456789" ra MỘT span địa chỉ nuốt trọn cả số điện
+        // thoại lẫn mã số thuế — hai thực thể biến mất khỏi kết quả, và cái
+        // nuốt chúng thì mang nhãn sai.
+        if w.has_digit && w.folded.chars().count() > 5 {
+            break;
+        }
         let keep = w.capitalized
             || w.all_caps
             || w.has_digit
@@ -350,6 +360,19 @@ fn extend_left(doc: &Doc<'_>, from: usize) -> usize {
     let limit = from.saturating_sub(MAX_EXTEND);
     let mut first = from;
     let mut next_start = from;
+    // Đã vượt qua số nhà rồi hay chưa.
+    //
+    // Trong địa chỉ Việt Nam số nhà đứng ĐẦU, nên khi đã nuốt được một con số
+    // thì bên trái nó chỉ còn có thể là từ chỉ loại (`Số`, `Lô`, `Tổ`), một từ
+    // khóa cấu trúc (`Ngõ`, `Đường`) hoặc ký hiệu lô — không phải một cái tên.
+    //
+    // `keep` ở dưới lấy mọi token viết hoa, và đó là cố ý: `Tân Thịnh` trong
+    // "25/7 Tân Thịnh" là tên khu phố, phải thuộc span. Nhưng một tên người
+    // viết hoa y như vậy, nên không có mốc này thì
+    // "Nguyễn Hoàng Nghĩa, 25/7 Tân Thịnh, P.12, …" ra một span địa chỉ mở đầu
+    // bằng họ tên, và cái tên biến mất khỏi kết quả — cùng với số điện thoại và
+    // mã số thuế ở cuối, vì một span nuốt hết thì ba nhãn chỉ còn một.
+    let mut past_house_number = false;
     // Token không chồng lấn nhau nên `end` cũng tăng dần: tìm nhị phân được.
     let end_at = doc.words.partition_point(|w| w.end <= from);
     for w in doc.words[..end_at].iter().rev() {
@@ -378,14 +401,28 @@ fn extend_left(doc: &Doc<'_>, from: usize) -> usize {
         if w.has_digit && w.folded.chars().count() > 5 {
             break;
         }
+        let structural = STRUCTURAL.iter().any(|c| c.folded == w.folded);
+        // Một dãy số nhà có thể vỡ thành nhiều token ("25/7"), nên `has_digit`
+        // cũng đi qua được mốc — nếu không thì "25" bị bỏ lại ngoài span.
+        //
+        // Một chữ cái đứng riêng cũng đi qua: nó là ký hiệu lô hoặc block
+        // ("lô C-07", "block B-12"), mà tokenizer tách khỏi con số vì dấu gạch.
+        // Không ai mang tên một ký tự, nên vế này không mở đường cho tên người.
+        let lot_letter = w.folded.chars().count() == 1 && (w.capitalized || w.all_caps);
+        if past_house_number
+            && !(w.has_digit || structural || lot_letter || LEFT_EXTRAS.contains(&w.folded))
+        {
+            break;
+        }
         let keep = w.has_digit
             || w.capitalized
             || w.all_caps
-            || STRUCTURAL.iter().any(|c| c.folded == w.folded)
+            || structural
             || LEFT_EXTRAS.contains(&w.folded);
         if !keep {
             break;
         }
+        past_house_number |= w.has_digit;
         first = w.start;
         next_start = w.start;
     }
@@ -700,5 +737,35 @@ mod tests {
         let got = addresses("Nhà ở xã Tân Hội, huyện Đan Phượng. Hôm Qua Trời Mưa.");
         assert_eq!(got.len(), 1, "{got:?}");
         assert!(!got[0].contains("Hôm Qua"), "{got:?}");
+    }
+
+    #[test]
+    fn the_span_starts_at_the_house_number_not_at_a_name() {
+        // Tên người viết hoa y như tên khu phố, nên nới trái không phân biệt
+        // được hai thứ ấy bằng dạng viết — nó dừng ở số nhà.
+        let got = addresses("Nguyễn Hoàng Nghĩa, 25/7 Tân Thịnh, P.12, Q.Bình Thạnh, TP.HCM");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].starts_with("25/7"), "{got:?}");
+        assert!(got[0].ends_with("TP.HCM"), "{got:?}");
+    }
+
+    #[test]
+    fn a_lot_letter_still_belongs_to_the_span() {
+        // Mốc "dừng ở số nhà" không được cắt mất ký hiệu lô: tokenizer tách `C`
+        // khỏi `07` vì dấu gạch, nên nếu một chữ cái đơn không qua được mốc thì
+        // span mở đầu bằng `07`.
+        let got = addresses("Nơi ở hiện tại lô C-07, Khu đô thị Bình Minh, TP. Thủ Đức");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].contains("C-07"), "{got:?}");
+    }
+
+    #[test]
+    fn the_span_stops_before_a_document_number() {
+        // Nới phải trước đây không chặn dãy số dài, nên một span địa chỉ nuốt cả
+        // số điện thoại lẫn mã số thuế đứng sau nó.
+        let got = addresses("25/7 Tân Thịnh, P.12, Q.Bình Thạnh, TP.HCM, 0987654321, 8123456789");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(!got[0].contains("0987654321"), "{got:?}");
+        assert!(!got[0].contains("8123456789"), "{got:?}");
     }
 }

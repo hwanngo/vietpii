@@ -16,7 +16,7 @@ làm kết quả nhiễu hơn, chứ không làm mất những gì luật đã b
 
 ## Vì sao cả hai đều là tùy chọn, không phải mặc định
 
-Chế độ chỉ-luật đạt F1 **0,939** cho `PERSON` và **0,921** cho `ADDRESS` trên bộ
+Chế độ chỉ-luật đạt F1 **0,942** cho `PERSON` và **0,944** cho `ADDRESS` trên bộ
 viết tay (0,957 / 0,931 trên dữ liệu sinh) — vượt mục tiêu thiết kế 0,80. Và
 nó:
 
@@ -196,6 +196,10 @@ của chính bộ sinh. Hai lượt chạy (2026-12-13, nền
 | 200 000 câu · epoch 1 | 0,9999 | 0,749 | 0,822 | 0,784 | 0,732 | 0,541 |
 | 200 000 câu · epoch 2 ← **được chọn** | 1,0000 | 0,686 | 0,827 | 0,750 | 0,664 | 0,536 |
 | 200 000 câu · epoch 3 | 1,0000 | 0,737 | 0,845 | 0,787 | 0,722 | 0,605 |
+
+Hàng "chỉ luật" là **ảnh chụp tại lượt chạy ấy**, cố ý không cập nhật: so sánh
+chỉ có nghĩa khi cả bảng đo trên cùng một bản engine. Số chỉ-luật hiện tại nằm ở
+`docs/evaluation.md`.
 
 Hai cột `dev F1` và `ext F1` đi **ngược chiều nhau**. Gấp 67 lần dữ liệu đẩy dev
 từ 0,9946 lên 1,0000 tuyệt đối và kéo bộ viết tay từ 0,815 xuống 0,784.

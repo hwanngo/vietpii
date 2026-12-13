@@ -320,11 +320,11 @@ viết tay**:
 
 | | dữ liệu sinh (45 198 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,976 | **0,916** |
-| micro precision | 0,978 | 0,955 |
-| micro recall | 0,974 | **0,881** |
-| `PERSON` F1 | 0,957 | **0,939** |
-| `ADDRESS` F1 | 0,931 | **0,921** |
+| micro F1 | 0,976 | **0,920** |
+| micro precision | 0,978 | 0,957 |
+| micro recall | 0,974 | **0,886** |
+| `PERSON` F1 | 0,957 | **0,942** |
+| `ADDRESS` F1 | 0,931 | **0,944** |
 | thực thể có cấu trúc | 1,000 | **0,769–0,984** |
 
 `PERSON` và `ADDRESS` vượt mục tiêu thiết kế 0,80 trên **cả hai** bộ, chưa
@@ -347,6 +347,17 @@ khớp độ dài, sửa nhãn vàng MST 13 số, đọc tiêu đề cột của
 từ 0,901 lên 0,916 còn dữ liệu sinh đứng nguyên 0,976. Bộ sinh không thấy được
 những lỗi ấy vì nó dùng chung giả định với bộ nhận: nó không viết PII vào query string, không viết IPv6,
 không đặt số cố định cạnh chữ "chi nhánh".
+
+**Bản vá ranh giới span địa chỉ là ngoại lệ duy nhất: nó nhúc nhích cả hai cột.**
+Nới span sang trái lấy mọi token viết hoa, mà tên người viết hoa y như tên khu
+phố; nới sang phải thì không chặn dãy số dài nào. Nên dòng biểu mẫu
+"Nguyễn Hoàng Nghĩa, 25/7 Tân Thịnh, P.12, Q.Bình Thạnh, TP.HCM, 0987654321,
+8123456789" ra **đúng một** `ADDRESS` trải từ chữ đầu đến chữ cuối. Hại không
+nằm ở span xấu mà ở chỗ ba nhãn biến mất cùng lúc — `PERSON`, `PHONE`,
+`PERSONAL_TAX_ID` — và cái nuốt chúng thì mang nhãn sai. Vá xong: `ADDRESS` F1
+0,921 → **0,944**, `PHONE` 0,945 → 0,951, `PERSON` 0,939 → 0,942, micro 0,916 →
+0,920; trên dữ liệu sinh `PHONE` được thêm 5 nhãn và không thực thể nào tụt. Đây
+là lỗi **ranh giới**, không phải lỗi từ vựng, nên cả hai bộ đo đều thấy.
 
 **Một phần mức tăng là của bộ đo, không phải của bộ nhận, và hai thứ ấy phải
 tách bạch.** Bộ đo cắt mỗi dòng một mẫu, nên một cái bảng bị xé thành những hàng

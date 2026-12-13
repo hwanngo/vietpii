@@ -87,7 +87,7 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | PERSONAL_TAX_ID | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
 | OLD_ID_CARD | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
 | PASSPORT | 9 | 1,000 | **0,778** | 0,875 | 0,875 |
-| PHONE | 83 | 0,963 | **0,928** | 0,945 | 0,945 |
+| PHONE | 83 | 0,963 | **0,940** | 0,951 | 0,951 |
 | EMAIL | 32 | 1,000 | **0,969** | 0,984 | 0,984 |
 | IP_ADDRESS | 11 | 0,917 | **1,000** | 0,957 | 0,957 |
 | BANK_CARD | 10 | 0,900 | **0,900** | 0,900 | 0,900 |
@@ -98,47 +98,47 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | SOCIAL_INSURANCE | 13 | 1,000 | **0,769** | 0,870 | 0,870 |
 | HEALTH_INSURANCE | 10 | 1,000 | **0,900** | 0,947 | 0,947 |
 | LICENSE_PLATE | 24 | 0,917 | **0,917** | 0,917 | 0,917 |
-| PERSON | 181 | 0,944 | **0,934** | 0,939 | 0,972 |
-| ADDRESS | 45 | 0,932 | **0,911** | 0,921 | 0,989 |
-| **micro** | **553** | **0,955** | **0,881** | **0,916** | **0,933** |
+| PERSON | 181 | 0,944 | **0,939** | 0,942 | 0,975 |
+| ADDRESS | 45 | 0,955 | **0,933** | 0,944 | 0,989 |
+| **micro** | **553** | **0,957** | **0,886** | **0,920** | **0,935** |
 
-macro F1 0,885 · macro recall 0,826
+macro F1 0,887 · macro recall 0,829
 
 ### Hai bảng nói hai chuyện khác nhau
 
 | | dữ liệu sinh | bộ viết tay |
 |---|---|---|
-| PERSON F1 | 0,957 | **0,939** |
-| ADDRESS F1 | 0,931 | **0,921** |
-| micro F1 | 0,976 | **0,916** |
-| macro F1 | 0,993 | **0,885** |
-| precision micro | 0,978 | 0,955 |
-| recall micro | 0,974 | **0,881** |
+| PERSON F1 | 0,957 | **0,942** |
+| ADDRESS F1 | 0,931 | **0,944** |
+| micro F1 | 0,976 | **0,920** |
+| macro F1 | 0,993 | **0,887** |
+| precision micro | 0,978 | 0,957 |
+| recall micro | 0,974 | **0,886** |
 
 Dữ liệu sinh nói **tốt hơn thực tế**, vì bộ sinh bốc tên, địa danh và định dạng
 từ **chính những từ điển mà bộ nhận dùng** — nó không thấy được thứ nó không
-biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,881): văn bản thật có
+biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,886): văn bản thật có
 những dạng bộ sinh không tạo ra — viết hoa toàn bộ, hoa-thường lẫn, mã hóa URL,
 tên dán liền địa chỉ do lỗi ghép cột. Precision thì gần nhau và file mẫu âm đạt
 1,000, tức **không báo thừa**.
 
 **Điều dễ bị bỏ qua: thực thể có cấu trúc cũng tụt, và tụt mạnh hơn PERSON.** Trên
 dữ liệu sinh chúng đạt 1,000 vì bộ sinh viết chúng đúng khuôn. Trên bộ viết tay,
-`PERSONAL_TAX_ID` recall **0,455**, `SOCIAL_INSURANCE` **0,538**, `DRIVER_LICENSE`
-**0,571**, `OLD_ID_CARD` **0,625** — vì văn bản thật viết chúng theo những
+`PERSONAL_TAX_ID` recall **0,625**, `OLD_ID_CARD` **0,625**, `BANK_ACCOUNT`
+**0,714**, `DATE_OF_BIRTH` **0,724** — vì văn bản thật viết chúng theo những
 cách mẫu không bắt: dán liền số khác, thiếu từ khóa ngữ cảnh, định dạng lạ.
 Precision của chúng vẫn ~1,000, nên **chúng bỏ sót chứ không báo bừa**. Đừng trích
 con số 0,999–1,000 mà không nói nó là trên dữ liệu sinh.
 
 Khi đọc kết quả, lấy bộ viết tay làm mốc; dữ liệu sinh dùng để chặn hồi quy trên
-diện rộng, vì nó có 45 198 nhãn so với 556.
+diện rộng, vì nó có 45 198 nhãn so với 553.
 
 ### So với mục tiêu thiết kế cho 0.1
 
 | Mục tiêu | Đích | Đo được | |
 |---|---|---|---|
-| F1 thực thể có cấu trúc | ≥ 0,95 | 1,000 sinh · **0,625–0,968 viết tay** | ⚠️ đạt trên dữ liệu sinh, chưa đạt trên bộ viết tay |
-| F1 tên người và địa chỉ | ≥ 0,80 | 0,957 / 0,931 sinh · 0,939 / 0,921 viết tay | ✅ (chưa cần mô hình) |
+| F1 thực thể có cấu trúc | ≥ 0,95 | 1,000 sinh · **0,769–0,984 viết tay** | ⚠️ đạt trên dữ liệu sinh, chưa đạt trên bộ viết tay |
+| F1 tên người và địa chỉ | ≥ 0,80 | 0,957 / 0,931 sinh · 0,942 / 0,944 viết tay | ✅ (chưa cần mô hình) |
 | Thông lượng, chỉ-luật | ≥ 50 MB/s mỗi nhân | xem `docs/performance.md` | ❌ |
 
 ## Cách tính
@@ -147,7 +147,7 @@ diện rộng, vì nó có 45 198 nhãn so với 556.
 nhau. Hai con số được báo riêng, không trộn.
 
 Khoảng cách giữa hai cột nói lên điều gì đó. Trên bộ viết tay, `ADDRESS` có F1
-khớp chặt **0,921** nhưng khớp phần **0,989**, và `PERSON` 0,939 so với 0,972 —
+khớp chặt **0,944** nhưng khớp phần **0,989**, và `PERSON` 0,942 so với 0,975 —
 nghĩa là engine gần như luôn *tìm thấy* thực thể, chỉ đôi khi lấy biên hơi rộng
 hoặc hơi hẹp. Với việc che PII thì sai biên ít nguy hiểm hơn bỏ sót, nên đây là
 kiểu sai chấp nhận được.

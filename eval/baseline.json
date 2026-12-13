@@ -62,14 +62,14 @@
     {
       "entity": "PHONE",
       "strict": {
-        "tp": 7455,
+        "tp": 7460,
         "fp": 5,
-        "fn_": 16
+        "fn_": 11
       },
       "partial": {
-        "tp": 7455,
+        "tp": 7460,
         "fp": 5,
-        "fn_": 16
+        "fn_": 11
       }
     },
     {
@@ -230,15 +230,15 @@
     }
   ],
   "micro_strict": {
-    "tp": 44028,
+    "tp": 44033,
     "fp": 1013,
-    "fn_": 1170
+    "fn_": 1165
   },
   "micro_partial": {
-    "tp": 45016,
+    "tp": 45021,
     "fp": 25,
-    "fn_": 182
+    "fn_": 177
   },
-  "macro_f1_strict": 0.9933272863755283,
-  "macro_recall_strict": 0.9929228680763463
+  "macro_f1_strict": 0.9933470059332836,
+  "macro_recall_strict": 0.9929622359852018
 }
