@@ -9,8 +9,78 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ## [Chưa phát hành]
 
+## [0.1.0-rc.4]
+
+Gần như chỉ một chuyện: **độ chính xác trên dữ liệu thật**. Trên bộ viết tay,
+micro F1 đi từ 0,901 lên **0,936**, recall từ 0,854 lên **0,913**, macro F1 từ
+0,848 lên **0,908**. Và không phải đổi precision lấy recall: micro precision còn
+nhích lên 0,954 → **0,960**, còn `01-hard-negatives.txt` — 96 dòng không chứa
+PII nào — vẫn ở precision **1,000**, đúng như ở rc.3.
+
+Đọc con số ấy cho đúng. Trong 0,059 điểm recall tăng thêm, **0,005 là nhờ sửa ba
+nhãn vàng sai**, phần còn lại mới là engine. Và một ô trong bảng không phải tiến
+bộ gì cả: `PERSONAL_TAX_ID` recall 0,455 → 0,625 là **hoàn toàn** do ba nhãn ấy
+được sửa — engine tìm đúng 5 ca cả trước lẫn sau. Ai đọc bảng per-entity nên
+biết điều đó.
+
+Dữ liệu sinh đứng nguyên 0,976 suốt. Đó là chủ ý chứ không phải trì trệ: bộ sinh
+dùng chính từ điển của bộ nhận, nên nó không thấy được những gì bộ viết tay thấy.
+
+### Thêm
+
+- **Nhận địa chỉ IPv6.** Trước đây không có đường nào tới: IPv4 đi qua `DigitRun`
+  vốn chỉ nối chữ số với dấu phân cách, nên một địa chỉ có dấu hai chấm và chữ
+  hex không bao giờ thành một dãy. Phân tích giao cho `std::net::Ipv6Addr` —
+  viết tay bộ phân tích IPv6 với tám nhóm, phép lược `::` và đuôi IPv4 nhúng là
+  một lò đẻ bug. Phần việc thật nằm ở chỗ **siết lại cái gì được đưa cho nó**:
+  `d::` vừa là `000d::` hợp lệ vừa là khúc giữa của `std::net` trong bất kỳ đoạn
+  mã Rust nào, nên một ứng viên phải có hai dấu hai chấm và bốn chữ số hex. `::1`
+  nằm ngoài ngưỡng ấy và không được nhận — đổi có lợi, vì một địa chỉ loopback
+  không định danh ai.
+- **Tách hai thực thể bị dán liền thành một dãy số.** Nối hai cột khi xuất file
+  biến `079123456789` + `0912345678` thành một dãy 22 chữ số mà không recognizer
+  nào nhận — mất trắng hai nhãn chứ không phải sai biên. Dấu phân cách, thứ duy
+  nhất chứng minh được ranh giới, chính là thứ bị xóa; nên điều kiện là **cả hai
+  nửa cùng qua phép kiểm cấu trúc của riêng nó** (số định danh 12 số, hoặc số
+  điện thoại có đầu số trong quy hoạch kho số) và **chỉ tách được đúng một
+  cách**. Thực thể chỉ sống bằng từ khóa không được dự phần. Đo trên 200 000 dãy
+  chữ số đều mỗi độ dài: tách được 0,36 % ở 20 số, 0,03 % ở 24 số.
+- **Thẻ American Express 15 số**, khi có nhãn thẻ trong ngữ cảnh. Cổng từ khóa
+  là bắt buộc: bỏ nó ra thì mọi IMEI mở đầu 34/37 thành thẻ ngân hàng, và bộ dữ
+  liệu sinh có đúng hai cái như vậy.
+- **Thẻ BHYT in cách nhóm** (`HC4 79 0123456789`), dạng in thật trên thẻ.
+- **Email viết tránh bot** (`ten (at) vi du (dot) com`). Địa chỉ dựng lại phải
+  khớp trọn vẹn regex email thì mới nhận, và `normalized` mang bản đã gỡ ngụy
+  trang.
+- **Mã vùng đặt trong ngoặc** nối được với phần số theo sau: `(028) 3812 4477`.
+- **Số sổ tiết kiệm** đọc như số tài khoản.
+- **Ngày sinh đọc được tiêu đề cột**, như mười luật số khác vẫn làm.
+- **Bộ đo cho phép một mẫu trải nhiều dòng** (`<<<` … `>>>`), nên một bảng tới
+  engine dưới dạng một bảng. Trước đó `external.rs` tách mỗi dòng thành một mẫu,
+  nên nhãn vàng hỏi "cột thứ tư là thực thể gì" trong khi trao cho engine một
+  mẫu không mang nổi câu trả lời.
+
 ### Sửa
 
+- **Nhãn `URL` không còn nuốt PII nằm trong nó.** Bỏ `Entity::Url` khỏi
+  `drop_contained` mới là một nửa: `Url` vẫn đấu điểm trong `keep_best_of_overlaps`
+  với số điểm cố định 0,70, nên PII dưới 0,70 trong một URL vẫn biến mất —
+  `Person` 0,67 thua 0,03, rồi chính cái `Url` thắng nó lại bị lọc khỏi bộ mặc
+  định, để lại con số không. `PHONE` 1,00, `EMAIL` 0,85 và `NATIONAL_ID` 0,95
+  đều trên 0,70, nên bản vá đầu trông như đã xong. URL là một **chú thích**, không
+  phải một khẳng định, nên nay nó xếp cuối bất kể điểm.
+- **Từ khóa trong một ô bảng không còn rò sang ô bên cạnh.** Cửa sổ ngữ cảnh 56
+  byte vượt qua vách ô như thể không có vách: với `| Nhân viên | BHXH | Ghi chú |`
+  trên `| Đinh Nhâm | 0122334455 | 0987654321 |`, chữ BHXH cách số ở cột ghi chú
+  chừng 40 byte, nên số ấy cũng bị đọc thành mã BHXH. Cửa sổ nay bị kẹp trong ô
+  của chính nó, và **chỉ hẹp lại, không bao giờ nới ra**.
+- **Một đối thủ không thể khớp dãy số thì không được phủ quyết cách đọc số điện
+  thoại.** `028 3812 4477` là số cố định 11 chữ số: `company_tax` thoát sớm với
+  mọi độ dài khác 10 và 13, `looks_like_social_id` đòi đúng 10, nhánh cá nhân
+  cũng đòi 10 — không đối thủ nào trong danh sách đòi nổi dãy này. Vậy mà
+  "chi nhanh" vẫn cộng 0,30 cho `CompanyTaxId`, vượt phần cộng của chính số điện
+  thoại và dìm điểm xuống dưới ngưỡng, nên cả câu trả về không thực thể nào.
+- **Span địa chỉ không còn nuốt tên người và dãy số bên cạnh.**
 - **`restore_in("")` ở gem Ruby không còn nhả ra văn bản gốc.** Tầng C ABI coi
   độ dài 0 là "khôi phục chính văn bản đã che", nên một câu trả lời rỗng của mô
   hình đưa vào `restore_in` sẽ trả về toàn bộ văn bản gốc kèm dữ liệu cá nhân
@@ -24,12 +94,51 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   `build.sh` nay chèn `/// <reference lib="esnext.disposable" />`, và
   `ci/check_package.py` chặn nếu nó biến mất. Lỗi này có trong `0.1.0-rc.3`; chỉ
   lộ ra khi cài gói thật từ npm, bản dựng tại máy không thấy.
+- **Gói npm không thể lên chợ mà thiếu README nữa.** `0.1.0-rc.2` đã lên đúng
+  như vậy và trang gói trên npmjs.com trống trơn. README lọt vào tarball nhờ một
+  luật ngầm của npm — README luôn được đóng gói dù `files` không kể tên nó — nên
+  bản dựng tại máy trông y hệt nhau dù file có hay không, và lỗi chỉ hiện ra sau
+  khi đã phát hành. `ci/check_package.py` nay chặn khi thiếu README và khi README
+  ngắn bất thường. (Thẻ `latest` trên npm vẫn trỏ `0.1.0-rc.2` — xem Trạng thái
+  trong README; đó là việc của `npm dist-tag`, không bản phát hành nào sửa được.)
+- **Tài liệu không còn mang số của bản cũ.** Tám file vẫn trích kết quả rc.3, và
+  nặng nhất là các README của crate — thứ crates.io, PyPI và npm dựng thành
+  trang gói. README của `vietpii-wasm` còn ghi bốn con số **recall của bộ viết
+  tay** mà gọi chúng là "F1 đo trên bộ dữ liệu tự sinh"; trên dữ liệu sinh cả
+  bốn loại ấy đều đúng 1,000.
+- **`just lint` nay chặn đúng những gì CI chặn.** Recipe chạy y nguyên lệnh
+  clippy của CI, từng ký tự một, mà vẫn thoát 0 trong khi CI thoát 1: `ci.yml`
+  đặt `RUSTFLAGS: -D warnings` ở mức workflow còn recipe thì không, nên cùng một
+  lint tới nơi với hai mức nghiêm khác nhau.
+- Job đóng gói Windows và việc thử lại Maven chỉ khi lỗi là lỗi tải về, thay vì
+  thử lại mọi thứ.
 
 ### Đổi
 
 - `smoke/node-app` nay cài `vietpii-wasm@next` và nạp gói bằng một dòng
   `import`. Trước đây nó tự đọc byte .wasm để bù cho bản rc.2 chưa có
   `node.mjs`; rc.3 có rồi, nên cách nạp thủ công không còn đo đúng thứ cần đo.
+- **Ba nhãn vàng đổi từ `PERSONAL_TAX_ID` sang `COMPANY_TAX_ID`.** Chúng là mã
+  số thuế doanh nghiệp bị gán nhầm. `COMPANY_TAX_ID` không nằm trong bộ che mặc
+  định nên không được chấm, vì vậy bộ đo đi từ 556 nhãn xuống 553.
+- **Một nhãn vàng được ghi rõ trong dữ liệu là cần bật tuỳ chọn**, không phải
+  cần luật tốt hơn: nhãn `PERSON` trên `Tran%20Thi%20Mai%20Khuyen` chỉ với tới
+  được khi `decode_percent_encoding(true)`, mà bộ đo chạy cấu hình mặc định nơi
+  nó cố ý tắt — `%` là ký tự bình thường trong văn xuôi ("giảm 20%"), và một
+  công cụ che dữ liệu không nên lặng lẽ viết lại đầu vào của mình. Giữ nhãn lại
+  vì nó ghim đúng cái giá của mặc định ấy.
+
+### Không đưa vào
+
+- **Mô hình NER: đã huấn luyện, đã đo, và quyết định không dùng.** 200 000 câu,
+  ba epoch, 1 giờ 43 phút trên MPS. Dev đạt precision, recall và F1 đúng 1,0000
+  trên 21 447 thực thể — và trên bộ viết tay **mọi checkpoint đều thua chế độ
+  chỉ-luật**, thua cả lượt thử 3 000 câu trước đó: micro F1 0,750–0,787 so với
+  0,901. Hai cột đi ngược chiều nhau: gấp 67 lần dữ liệu đẩy dev lên tuyệt đối
+  và kéo bộ viết tay xuống. Không biến thể nào thắng kể cả ở **recall** — thứ
+  duy nhất biện hộ cho việc có mô hình; nó không đánh đổi precision lấy recall
+  mà **thua cả hai**. Và mọi biến thể đều kéo `01-hard-negatives.txt` từ
+  precision 1,000 xuống **0,000**. Chi tiết trong `docs/ner.md`.
 
 ## [0.1.0-rc.3]
 

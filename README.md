@@ -86,13 +86,13 @@ từ kho; nguồn nằm ở [`bindings/dotnet`](bindings/dotnet) và
 
 ### Trong lúc còn là bản thử
 
-Phiên bản duy nhất đang công khai là prerelease (`0.1.0-rc.3`). Hầu hết công cụ
+Phiên bản duy nhất đang công khai là prerelease (`0.1.0-rc.4`). Hầu hết công cụ
 phục vụ prerelease khi chưa có bản ổn định nào, nên các lệnh trên chạy đúng như
 đã ghi — **trừ `cargo install` và `gem install`**, vì cả hai loại prerelease ra
 khỏi phép giải mặc định:
 
 ```bash
-cargo install vietpii-cli --version 0.1.0-rc.3
+cargo install vietpii-cli --version 0.1.0-rc.4
 ```
 
 ```bash
@@ -139,7 +139,7 @@ assert_eq!(out.restore(), "Gọi 0912345678 cho anh An");
 ### CLI
 
 ```bash
-cargo install vietpii-cli --version 0.1.0-rc.3   # xem mục Cài đặt
+cargo install vietpii-cli --version 0.1.0-rc.4   # xem mục Cài đặt
 
 echo "SĐT 0912345678" | vietpii analyze
 vietpii redact --operator pseudonymize --mapping map.json ho-so.txt
@@ -512,6 +512,12 @@ thử nghiệm do chính tổ chức thẻ công bố.
   `vietpii-llm`), PyPI (`vietpii`, `vietpii-llm`), npm (`vietpii-wasm`, dưới thẻ
   `next`) và RubyGems (`vietpii`, năm bản platform cộng một bản chung). **Chưa**
   lên Maven Central và NuGet; cả hai gói ấy đính kèm ở Releases.
+- **Trên npm, thẻ `latest` vẫn trỏ `0.1.0-rc.2`**, nên `npm install vietpii-wasm`
+  không kèm phiên bản sẽ lấy về bản ấy — bản không chạy được trong Node và không
+  có README. rc.2 chiếm thẻ ấy từ trước khi đường ống phát hành biết rằng một
+  prerelease không được chiếm `latest`; từ rc.3 trở đi mọi bản đều vào thẻ `next`.
+  Không bản phát hành nào sửa được chỗ này, chỉ `npm dist-tag` sửa được. Trong
+  lúc chờ, hãy cài `vietpii-wasm@next`.
 - Thông lượng còn thiếu khoảng 1,5 lần so với mục tiêu.
 - Đỉnh bộ nhớ 40× đầu vào; còn hai hướng hạ nữa chưa thử.
 - `decode_percent_encoding` chỉ có ở lõi Rust và CLI, **chưa lộ ra binding nào**.
