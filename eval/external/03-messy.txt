@@ -13,6 +13,18 @@ Số tHẻ bHyT: [[HEALTH_INSURANCE|DN4791234567890]] — nhập từ máy quét
 Anh  [[PERSON|Bùi  Quang  Thản]]  hẹn  gặp  lúc  9  giờ  ở  quán  cũ
 Số điện thoại   [[PHONE|0912345678]]   ghi cách nhau nhiều khoảng trắng trong tệp xuất
 Địa chỉ:    [[ADDRESS|144B Ngõ 32 Đường Số 7, P. Hòa Thạnh, Q. Tân Phú]]	Ghi chú: giao giờ hành chính
+# Mỗi dòng là một mẫu, trừ những khối bọc giữa `<<<` và `>>>`.
+#
+# Hai khối dưới đây phải được bọc: chúng là **một** biểu mẫu xuống dòng, nơi
+# nhãn của mỗi trường nằm ở dòng trên giá trị, và dòng "Số tài khoản ghi ở dòng
+# dưới" nói thẳng ra điều ấy. Cắt mỗi dòng một mẫu thì `048901234567`,
+# `02/09/2001` và `19036886612013` đứng trơ không kèm dấu hiệu nào — nhãn vàng
+# đòi thứ mà chính mẫu không mang, và không bộ nhận nào đạt được, dù đúng đến
+# đâu. Bọc lại là trả lại ngữ cảnh vốn có sẵn trong file; số nhãn không đổi.
+#
+# Ngược lại, các ca "bản fax làm số căn cước đứt thành …" ở dưới thì **không**
+# được bọc: ở đó mỗi mảnh là một mẫu thật, và việc nó cụt chính là đề bài.
+<<<
 Họ tên:
 [[PERSON|Phạm Thị Kim Huyến]]
 Số căn cước:
@@ -25,8 +37,11 @@ Ngày sinh:
 [[ADDRESS|số 9 đường Vĩnh Thạnh, khu phố 3, phường An Bình, Dĩ An, Bình Dương]]
 Email:
 [[EMAIL|kim.huyen.pham@example.vn]]
+>>>
+<<<
 Số tài khoản ghi ở dòng dưới
 [[BANK_ACCOUNT|19036886612013]]
+>>>
 Khi in phiếu, số máy bị xuống dòng thành [[PHONE|0912345-678]] rất khó đối chiếu
 Bản fax làm số căn cước đứt thành [[NATIONAL_ID|0791]]
 [[NATIONAL_ID|23456789]] nên nhân viên phải gọi xác nhận lại

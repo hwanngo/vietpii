@@ -2150,3 +2150,154 @@ kiểm cả hai chiều đỏ/xanh; bench đo lại trên máy im sau khi phát 
 nhiễu. KHÔNG kiểm chứng được: ba báo thừa chữ in hoa còn nguyên và tôi tuyên bố
 chúng cần mô hình — đó là kết luận từ một bản vá thất bại, không phải từ một phép
 chứng minh.)
+
+---
+
+## 30. Một recognizer số không đọc tiêu đề cột, và một biểu mẫu bị bộ đo xé rời (2026-12-13)
+
+Hai số recall thấp nhất còn có ngữ cảnh rõ: `BANK_ACCOUNT` 0,714 và
+`DATE_OF_BIRTH` 0,724. Đo trước, sửa sau — liệt kê từng ca bỏ sót rồi truy nguyên
+bằng `explanation` của chính `Finding`.
+
+### 14 ca bỏ sót, bốn nguyên nhân khác nhau
+
+| Ca | Nguyên nhân | Vá được bằng luật |
+|---|---|---|
+| 4 × ngày sinh trong bảng `\| … \| Ngày sinh \| BHXH \| GPLX \|` | `date_of_birth` không tra tiêu đề cột | ✅ |
+| `Sổ tiết kiệm số 0481000112233` | bảng từ khóa thiếu `so tiet kiem` | ✅ |
+| `048901234567`, `02/09/2001`, `19036886612013` đứng trơ | bộ đo xé một biểu mẫu thành từng dòng | ✅ (ở bộ đo) |
+| `0071004567890 4111111111111111 cùng xuất hiện trong một ô bảng tính` | mẫu **không chứa** từ khóa nào | ❌ |
+| `Giao dịch 5.000.000 đồng từ 19036886612013 sang 1903 8812 4477 01` | như trên | ❌ |
+| `{"acc":"19036886612013",…}` | khóa JSON `acc` | ❌ xem dưới |
+| `ngay_sinh=1985-03-15` trong query string | từ khóa viết snake_case | ❌ xem dưới |
+
+### Vì sao `date_of_birth` là recognizer số duy nhất mù với bảng
+
+`boost()` trong `numeric.rs` gộp hai nguồn điểm: cửa sổ byte quanh dãy số, và ô
+tiêu đề cùng cột khi dãy số nằm trong hàng gạch đứng. Mười recognizer số gọi nó.
+`date_of_birth` thì không — nó gọi thẳng `Context::boost`, vì nó cần hai thứ
+riêng: span dài hơn dãy số (dãy mở đầu là `15`, span là cả `15/03/1985`) và cửa
+sổ bó vào trong dòng hiện tại (để `sinh năm 1992` ở dòng trên không gắn nhãn cho
+ngày lập hóa đơn ở dòng dưới).
+
+Bằng chứng, cùng một hàng bảng:
+
+```
+| STT | Nhân viên | Ngày sinh | BHXH | GPLX |
+| 1 | Võ Thị Hồng Nhung | 15-3-1985 | 7912345678 | 260987654321 |
+
+trước:  SocialInsurance "7912345678"   ["… tiêu đề cột `bhxh`"]
+        DriverLicense   "260987654321" ["… tiêu đề cột `gplx`"]
+        (không có DateOfBirth)
+sau:    DateOfBirth     "15-3-1985"    ["… tiêu đề cột `ngay sinh`"]
+```
+
+Bản vá tách `boost_in(doc, entity, span, left, right)` nhận span và cửa sổ do bên
+gọi định; `boost()` cũ gọi lại nó với `run.start..run.end` và cửa sổ mặc định,
+nên mười recognizer kia không đổi hành vi một chút nào. Việc bó cửa sổ vào trong
+ô khi bảng có tiêu đề cũng theo span, không theo `run`.
+
+Cổng từ khóa **không** nới ra: một cột ngày tháng tên là "Ngày giao" vẫn không ra
+ngày sinh. Có test riêng cho vế ấy.
+
+### Hai ca cố ý không vá
+
+**Khóa JSON `acc`.** Bảng từ khóa khớp **chuỗi con** trong một cửa sổ byte, nên
+`acc` khớp luôn trong `access`, `accept`, `accuracy`, `accord` — mọi dãy 8–16 số
+gần những từ ấy thành số tài khoản. Cái giá precision không đáng một nhãn.
+
+**`ngay_sinh=1985-03-15`.** Từ khóa trong bảng là `ngay sinh`, còn query string
+viết `ngay_sinh`. Chữa đúng chỗ là cho bước bỏ dấu coi `_` như khoảng trắng —
+nhưng đó là một thay đổi ở lớp dưới cùng, ảnh hưởng mọi thực thể và mọi từ khóa,
+cho đúng một nhãn trong bộ đo. Để lại, ghi ra đây.
+
+### Biểu mẫu xuống dòng: thay đổi ở bộ đo, không ở bộ nhận
+
+`03-messy.txt` có một khối 14 dòng là **một** biểu mẫu — nhãn của mỗi trường nằm
+ở dòng trên giá trị, và một dòng trong đó nói thẳng ra điều ấy ("Số tài khoản ghi
+ở dòng dưới"). Bộ đo cắt mỗi dòng một mẫu, nên `048901234567`, `02/09/2001` và
+`19036886612013` đứng trơ không mang dấu hiệu nào: nhãn vàng đòi thứ mà chính mẫu
+không chứa.
+
+Đây là cùng một lỗi bộ đo đã chữa cho bảng ở mục trước, và cùng một cách chữa
+(`<<<` / `>>>`). Bằng chứng nó là lỗi bộ đo chứ không phải tôi nới đề bài cho dễ:
+`date_of_birth` đã mang sẵn **ngoại lệ dòng nhãn** từ trước — dòng trên kết thúc
+bằng dấu hai chấm thì cửa sổ ngữ cảnh được trèo qua xuống dòng — và ngoại lệ ấy
+chưa từng được bộ đo chạm tới một lần nào, vì file xé rời đúng cái hình dạng nó
+viết ra để phục vụ. **Số nhãn không đổi: vẫn 553.** Số mẫu 456 → 444.
+
+Các ca "bản fax làm số căn cước đứt thành …" trong cùng file thì **không** bọc:
+ở đó mỗi mảnh là một mẫu thật và việc nó cụt chính là đề bài.
+
+### Kết quả — bộ viết tay
+
+Tách hai phần để thấy phần nào của ai:
+
+| | trước | sau vá code | sau cả vá bộ đo |
+|---|---:|---:|---:|
+| `DATE_OF_BIRTH` R | 0,724 | 0,862 | **0,897** |
+| `DATE_OF_BIRTH` F1 | 0,840 | 0,926 | **0,945** |
+| `BANK_ACCOUNT` R | 0,714 | 0,762 | **0,810** |
+| `BANK_ACCOUNT` F1 | 0,811 | 0,842 | **0,872** |
+| `NATIONAL_ID` F1 | 0,889 | 0,889 | **0,904** |
+| micro P | 0,957 | 0,957 | **0,958** |
+| micro R | 0,886 | 0,895 | **0,901** |
+| micro F1 | 0,920 | 0,925 | **0,928** |
+| macro F1 | 0,887 | 0,893 | **0,897** |
+
+Theo file: `02-formats` 0,914 → 0,921 · `03-messy` 0,886 → 0,906 · `04-dense`
+0,844 → 0,861. Ba file còn lại đứng nguyên (`01-hard-negatives` 1,000 ·
+`05-ethnic` 0,964 · `06-realistic` 0,988). **Không file nào tụt, không thực thể
+nào tụt.** `PERSON` và `ADDRESS` không đổi một chữ số.
+
+### Kết quả — dữ liệu sinh
+
+Cổng xanh, và `eval/baseline.json` **không đổi một chữ số nào**: `BANK_ACCOUNT`
+và `DATE_OF_BIRTH` đã 1,000 trên dữ liệu sinh từ trước. Đó chính là điểm mù đã
+biết — bộ sinh viết ngày sinh và số tài khoản đúng khuôn, kèm từ khóa, không bao
+giờ đặt chúng trong một bảng mà nhãn nằm ở dòng tiêu đề.
+
+### Kiểm hai chiều
+
+| Gỡ vế nào | Test đỏ |
+|---|---|
+| `boost_in` → `Context::boost` trong `date_of_birth` | `a_birth_date_column_header_labels_the_whole_column` |
+| từ khóa `so tiet kiem` | `a_savings_passbook_number_is_a_bank_account` |
+
+`a_date_column_without_a_birth_header_stays_unlabelled` gác chiều ngược lại: đọc
+tiêu đề cột không được biến "mọi ngày trong bảng" thành ngày sinh.
+
+### Hiệu năng
+
+A/B sạch (`git stash` → bench nền → `pop` → bench), không chạy gì song song:
+
+| Bench | Thay đổi | p |
+|---|---|---|
+| `analyze/dense_2mb` | −0,35 % | 0,01 |
+| `analyze/sparse_2mb` | −0,24 % | 0,03 |
+| `redact/hash` | −0,27 % | 0,00 |
+| `stages/normalize`, `stages/fold`, `redact/pseudonymize`, `latency/*` | không đổi | > 0,05 |
+
+Ba mục có p < 0,05 đều **nhanh hơn**, và `redact/hash` không đi qua dòng nào của
+bản vá — nên cả ba là nhiễu nền, không phải mức tăng tốc. Kết luận: bản vá không
+tốn gì đo được. Hợp lý: `table_context` chỉ được gọi khi dãy số đã phân tích
+thành một ngày hợp lệ, và nó có sẵn một điều kiện rẻ chặn trước (có dấu `|` trong
+32 byte bên trái không).
+
+### Kiểm
+
+```
+cargo fmt --all --check      sạch
+just lint                    0 cảnh báo (cả hai lượt clippy, kể cả --features ner)
+cargo test -q --workspace    321 passed (318 trước phiên + 3 mới)
+bộ viết tay                  micro F1 0,928 · không thực thể nào tụt
+dữ liệu sinh 20 000 mẫu      cổng recall xanh · baseline.json không đổi
+cargo bench                  không mục nào chậm đi
+```
+
+verified: YES (mọi số lấy từ `vietpii-eval` chạy sau lần vá cuối; hai vế vá code
+đều đã kiểm cả hai chiều đỏ/xanh, kèm một test gác chiều ngược; cột "sau vá code"
+và cột "sau cả vá bộ đo" đo riêng ở hai lượt chạy khác nhau, không suy ra từ
+nhau. KHÔNG kiểm chứng được: tôi tuyên bố `acc` sẽ phá precision nếu thêm vào
+bảng từ khóa — đó là suy luận từ cách Aho-Corasick khớp chuỗi con, tôi không thử
+thêm rồi đo.)

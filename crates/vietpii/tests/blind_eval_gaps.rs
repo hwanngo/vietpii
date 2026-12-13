@@ -400,3 +400,61 @@ fn an_address_span_does_not_eat_its_neighbours() {
     assert!(addr[0].starts_with("25/7"), "{addr:?}");
     assert!(addr[0].ends_with("TP.HCM"), "{addr:?}");
 }
+
+// ---------------------------------------------------------------------------
+// 7. Ngày sinh trong bảng không đọc tiêu đề cột
+// ---------------------------------------------------------------------------
+
+/// Cột `Ngày sinh` của một bảng gạch đứng phải đặt nhãn cho cả cột.
+///
+/// `BHXH` và `GPLX` ở cùng hàng ấy đã đọc được tiêu đề cột từ trước, còn ngày
+/// sinh thì không: nó là recognizer số duy nhất gọi thẳng `Context::boost` thay
+/// vì đi qua helper có tra bảng. Hậu quả là bốn bỏ sót trong một bảng bốn hàng,
+/// trong khi hai cột bên cạnh cùng bảng ấy đều nhận đúng.
+#[test]
+fn a_birth_date_column_header_labels_the_whole_column() {
+    let table = "| STT | Nhân viên | Ngày sinh | BHXH | GPLX |\n\
+                 | 1 | Võ Thị Hồng Nhung | 15-3-1985 | 7912345678 | 260987654321 |\n\
+                 | 2 | Đinh Nhâm | 1985-03-15 | 0122334455 | 790123456789 |\n\
+                 | 3 | Ksor Hniu | 15.03.1985 | 0309887766 | |\n\
+                 | 4 | Nay Phôn | 02/09/2001 | | 820112233445 |\n";
+    let got = values_of(table, Entity::DateOfBirth);
+    for want in ["15-3-1985", "1985-03-15", "15.03.1985", "02/09/2001"] {
+        assert!(got.iter().any(|v| v == want), "thiếu `{want}`: {got:?}");
+    }
+}
+
+/// Một cột ngày tháng **không** tên là ngày sinh thì vẫn không phải ngày sinh.
+///
+/// Cổng từ khóa là thứ duy nhất tách ngày sinh khỏi mọi ngày khác; đọc tiêu đề
+/// cột không được phép nới cổng ấy ra thành "mọi ngày trong bảng".
+#[test]
+fn a_date_column_without_a_birth_header_stays_unlabelled() {
+    let table = "| Mã đơn | Khách | Ngày giao |\n\
+                 | DH-01 | Nguyễn Văn Á | 15/03/1985 |\n\
+                 | DH-02 | Trần Văn Bê | 02/09/2001 |\n";
+    assert!(
+        values_of(table, Entity::DateOfBirth).is_empty(),
+        "{:?}",
+        values_of(table, Entity::DateOfBirth)
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 8. Sổ tiết kiệm cũng mang một số tài khoản
+// ---------------------------------------------------------------------------
+
+/// "Sổ tiết kiệm số …" là một nhãn tài khoản đầy đủ, mà bảng từ khóa bỏ sót.
+#[test]
+fn a_savings_passbook_number_is_a_bank_account() {
+    for text in [
+        "Sổ tiết kiệm số 0481000112233 đã đáo hạn hôm qua.",
+        "Sổ tiết kiệm 0481000112233 mở tại phòng giao dịch gần nhà.",
+    ] {
+        assert_eq!(
+            values_of(text, Entity::BankAccount),
+            vec!["0481000112233"],
+            "trong `{text}`"
+        );
+    }
+}

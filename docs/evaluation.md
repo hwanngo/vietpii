@@ -41,7 +41,7 @@ Ngưỡng 0,40, **chỉ dùng luật** (không có mô hình), 17 thực thể t
 
 macro F1 0,993 · macro recall 0,993
 
-### Bộ viết tay — 456 mẫu, 553 nhãn
+### Bộ viết tay — 444 mẫu, 553 nhãn
 
 `eval/external/` là văn bản viết tay, gồm một file 96 dòng **mẫu âm** (không có
 nhãn nào, chỉ để bắt báo thừa).
@@ -77,13 +77,31 @@ Bọc trong `<<<` và `>>>` thì cả khối thành **một mẫu**:
 nghĩa mọi file sẵn có cùng lúc, còn cách này chỉ đổi chỗ nào bọc. `<<<` không có
 `>>>` đóng lại là lỗi, không phải im lặng bỏ qua.
 
+Cùng một lẽ ấy áp cho **biểu mẫu xuống dòng**, nơi nhãn của mỗi trường nằm ở
+dòng trên giá trị:
+
+```
+Số căn cước:
+048901234567        ← cắt theo dòng thì mẫu này không mang dấu hiệu nào
+```
+
+`03-messy.txt` có một khối như thế, và một dòng trong đó nói thẳng ra điều ấy —
+"Số tài khoản ghi ở dòng dưới". Bọc lại thì ba nhãn vốn không thể đạt được trở
+nên đạt được (`NATIONAL_ID`, `DATE_OF_BIRTH`, `BANK_ACCOUNT`); **số nhãn không
+đổi, vẫn 553**, chỉ số mẫu giảm vì 14 dòng gộp thành 2 khối.
+
+Ngược lại, các ca "bản fax làm số căn cước đứt thành …" trong cùng file thì
+**không** được bọc: ở đó mỗi mảnh là một mẫu thật, và việc nó cụt chính là đề
+bài. Quy tắc phân biệt: bọc khi các dòng là **một** văn bản gốc; để rời khi mỗi
+dòng là một văn bản đã bị cắt.
+
 ```bash
 cargo run --release -p vietpii-eval -- --external eval/external
 ```
 
 | Thực thể | Vàng | P | **R** | F1 | F1 (khớp phần) |
 |---|---:|---:|---:|---:|---:|
-| NATIONAL_ID | 39 | 0,970 | **0,821** | 0,889 | 0,889 |
+| NATIONAL_ID | 39 | 0,971 | **0,846** | 0,904 | 0,904 |
 | PERSONAL_TAX_ID | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
 | OLD_ID_CARD | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
 | PASSPORT | 9 | 1,000 | **0,778** | 0,875 | 0,875 |
@@ -91,18 +109,18 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | EMAIL | 32 | 1,000 | **0,969** | 0,984 | 0,984 |
 | IP_ADDRESS | 11 | 0,917 | **1,000** | 0,957 | 0,957 |
 | BANK_CARD | 10 | 0,900 | **0,900** | 0,900 | 0,900 |
-| BANK_ACCOUNT | 21 | 0,938 | **0,714** | 0,811 | 0,811 |
+| BANK_ACCOUNT | 21 | 0,944 | **0,810** | 0,872 | 0,872 |
 | DRIVER_LICENSE | 14 | 1,000 | **0,786** | 0,880 | 0,880 |
-| DATE_OF_BIRTH | 29 | 1,000 | **0,724** | 0,840 | 0,840 |
+| DATE_OF_BIRTH | 29 | 1,000 | **0,897** | 0,945 | 0,945 |
 | DEVICE_ID | 16 | 0,923 | **0,750** | 0,828 | 0,828 |
 | SOCIAL_INSURANCE | 13 | 1,000 | **0,769** | 0,870 | 0,870 |
 | HEALTH_INSURANCE | 10 | 1,000 | **0,900** | 0,947 | 0,947 |
 | LICENSE_PLATE | 24 | 0,917 | **0,917** | 0,917 | 0,917 |
 | PERSON | 181 | 0,944 | **0,939** | 0,942 | 0,975 |
 | ADDRESS | 45 | 0,955 | **0,933** | 0,944 | 0,989 |
-| **micro** | **553** | **0,957** | **0,886** | **0,920** | **0,935** |
+| **micro** | **553** | **0,958** | **0,901** | **0,928** | **0,943** |
 
-macro F1 0,887 · macro recall 0,829
+macro F1 0,897 · macro recall 0,846
 
 ### Hai bảng nói hai chuyện khác nhau
 
@@ -110,22 +128,22 @@ macro F1 0,887 · macro recall 0,829
 |---|---|---|
 | PERSON F1 | 0,957 | **0,942** |
 | ADDRESS F1 | 0,931 | **0,944** |
-| micro F1 | 0,976 | **0,920** |
-| macro F1 | 0,993 | **0,887** |
-| precision micro | 0,978 | 0,957 |
-| recall micro | 0,974 | **0,886** |
+| micro F1 | 0,976 | **0,928** |
+| macro F1 | 0,993 | **0,897** |
+| precision micro | 0,978 | 0,958 |
+| recall micro | 0,974 | **0,901** |
 
 Dữ liệu sinh nói **tốt hơn thực tế**, vì bộ sinh bốc tên, địa danh và định dạng
 từ **chính những từ điển mà bộ nhận dùng** — nó không thấy được thứ nó không
-biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,886): văn bản thật có
+biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,901): văn bản thật có
 những dạng bộ sinh không tạo ra — viết hoa toàn bộ, hoa-thường lẫn, mã hóa URL,
 tên dán liền địa chỉ do lỗi ghép cột. Precision thì gần nhau và file mẫu âm đạt
 1,000, tức **không báo thừa**.
 
 **Điều dễ bị bỏ qua: thực thể có cấu trúc cũng tụt, và tụt mạnh hơn PERSON.** Trên
 dữ liệu sinh chúng đạt 1,000 vì bộ sinh viết chúng đúng khuôn. Trên bộ viết tay,
-`PERSONAL_TAX_ID` recall **0,625**, `OLD_ID_CARD` **0,625**, `BANK_ACCOUNT`
-**0,714**, `DATE_OF_BIRTH` **0,724** — vì văn bản thật viết chúng theo những
+`PERSONAL_TAX_ID` recall **0,625**, `OLD_ID_CARD` **0,625**, `DEVICE_ID`
+**0,750**, `SOCIAL_INSURANCE` **0,769** — vì văn bản thật viết chúng theo những
 cách mẫu không bắt: dán liền số khác, thiếu từ khóa ngữ cảnh, định dạng lạ.
 Precision của chúng vẫn ~1,000, nên **chúng bỏ sót chứ không báo bừa**. Đừng trích
 con số 0,999–1,000 mà không nói nó là trên dữ liệu sinh.
@@ -152,7 +170,7 @@ nghĩa là engine gần như luôn *tìm thấy* thực thể, chỉ đôi khi l
 hoặc hơi hẹp. Với việc che PII thì sai biên ít nguy hiểm hơn bỏ sót, nên đây là
 kiểu sai chấp nhận được.
 
-Các thực thể có cấu trúc thì hai cột **bằng nhau** (ví dụ `DATE_OF_BIRTH` 0,840 ở
+Các thực thể có cấu trúc thì hai cột **bằng nhau** (ví dụ `DATE_OF_BIRTH` 0,945 ở
 cả hai): chúng không sai biên, chúng **không tìm thấy**. Đó là hai kiểu sai khác
 nhau và cần hai cách chữa khác nhau.
 

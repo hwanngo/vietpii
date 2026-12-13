@@ -88,16 +88,33 @@ impl Recognizer for NumericRecognizer {
 /// khoá–giá trị (`| Số BHXH | 0309887766 |`) không có hàng tiêu đề, và ở đó
 /// nhãn nằm đúng ở ô bên cạnh. Bó hết thì chữa ca này và phá ca kia.
 fn boost(doc: &Doc<'_>, entity: Entity, run: &DigitRun<'_>) -> (f32, Option<String>) {
-    let span = run.start..run.end;
+    boost_in(doc, entity, run.start..run.end, LEFT_WINDOW, RIGHT_WINDOW)
+}
+
+/// Như [`boost`], nhưng cho một span và một cặp cửa sổ do bên gọi định.
+///
+/// Tách ra vì `date_of_birth` cần cả hai: span của nó dài hơn dãy số (`15` mở
+/// đầu, nhưng span là cả `15/03/1985`), và cửa sổ của nó bị bó vào trong dòng
+/// hiện tại. Trước đây nó gọi thẳng `Context::boost`, nên nó là recognizer số
+/// duy nhất **không đọc tiêu đề cột** — và trong
+/// `| STT | Nhân viên | Ngày sinh | BHXH | GPLX |` thì `BHXH` và `GPLX` ở cùng
+/// hàng được nhận, còn ngày sinh thì không, cả bốn hàng.
+fn boost_in(
+    doc: &Doc<'_>,
+    entity: Entity,
+    span: std::ops::Range<usize>,
+    left: usize,
+    right: usize,
+) -> (f32, Option<String>) {
     let table = doc.ctx.table_context(doc.text, entity, span.clone());
 
-    // Chỉ thu hẹp, không bao giờ nới: một ô rộng vẫn không được vượt `LEFT_WINDOW`.
+    // Chỉ thu hẹp, không bao giờ nới: một ô rộng vẫn không được vượt cửa sổ.
     let (left, right) = match &table {
         Some(t) if t.header.is_some() => (
-            LEFT_WINDOW.min(run.start.saturating_sub(t.cell.start)),
-            RIGHT_WINDOW.min(t.cell.end.saturating_sub(run.end)),
+            left.min(span.start.saturating_sub(t.cell.start)),
+            right.min(t.cell.end.saturating_sub(span.end)),
         ),
-        _ => (LEFT_WINDOW, RIGHT_WINDOW),
+        _ => (left, right),
     };
 
     let (b, which) = doc.ctx.boost(entity, span, left, right);
@@ -748,7 +765,8 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     let line_right = doc.text[span_end..]
         .find('\n')
         .unwrap_or(doc.text.len() - span_end);
-    let (b, kw) = doc.ctx.boost(
+    let (b, kw) = boost_in(
+        doc,
         Entity::DateOfBirth,
         run.start..span_end,
         LEFT_WINDOW.min(line_left),
@@ -780,7 +798,7 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     .note(note)
     .note("ngày tháng chỉ là PII khi có từ khóa chỉ rõ đó là ngày sinh");
     if let Some(k) = kw {
-        f = f.note(format!("từ khóa ngữ cảnh `{k}`"));
+        f = f.note(k);
     }
     if adjacent {
         f = f.note("`sinh` đứng ngay trước ngày");

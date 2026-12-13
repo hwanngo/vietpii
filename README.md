@@ -320,9 +320,9 @@ viết tay**:
 
 | | dữ liệu sinh (45 198 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,976 | **0,920** |
-| micro precision | 0,978 | 0,957 |
-| micro recall | 0,974 | **0,886** |
+| micro F1 | 0,976 | **0,928** |
+| micro precision | 0,978 | 0,958 |
+| micro recall | 0,974 | **0,901** |
 | `PERSON` F1 | 0,957 | **0,942** |
 | `ADDRESS` F1 | 0,931 | **0,944** |
 | thực thể có cấu trúc | 1,000 | **0,769–0,984** |
@@ -368,6 +368,18 @@ mang — không bộ nhận nào đạt được, dù đúng đến đâu. Hai t
 không cái nào tự nó làm được gì: bộ nhận học đọc tiêu đề cột, còn bộ đo học gộp
 một bảng thành một mẫu (`<<<` / `>>>`). **Số nhãn không đổi — vẫn 553** — nên đây
 là trả lại ngữ cảnh vốn có sẵn trong file, không phải gán lại nhãn cho dễ.
+
+**Và chính cái tiêu đề cột ấy có một recognizer không đọc.** `date_of_birth` là
+recognizer số duy nhất gọi thẳng vào lớp ngữ cảnh thay vì đi qua helper có tra
+bảng — vì span của nó dài hơn dãy số và cửa sổ của nó bị bó vào trong dòng. Hậu
+quả: trong `| STT | Nhân viên | Ngày sinh | BHXH | GPLX |`, hai cột `BHXH` và
+`GPLX` nhận đúng còn cột ngày sinh bỏ sót **cả bốn hàng**, ngay dưới một tiêu đề
+viết rõ "Ngày sinh". Cùng với một từ khóa thiếu (`sổ tiết kiệm` cũng mang một số
+tài khoản) và một biểu mẫu xuống dòng mà bộ đo còn xé rời: `DATE_OF_BIRTH` F1
+0,840 → **0,945**, `BANK_ACCOUNT` 0,811 → **0,872**, `NATIONAL_ID` 0,889 →
+**0,904**, micro 0,920 → **0,928**. Không thực thể nào tụt, dữ liệu sinh đứng
+nguyên không nhúc nhích (cả hai thực thể ấy đã 1,000 ở đó từ đầu — đúng cái điểm
+mù mà bộ sinh có).
 
 File mẫu âm 96 dòng đạt precision 1,000: **không báo thừa**.
 

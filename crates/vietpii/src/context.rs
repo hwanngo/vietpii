@@ -258,6 +258,10 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
                 "zalopay",
                 "chuyen khoan",
                 "so hieu tai khoan",
+                // Sổ tiết kiệm mang một số tài khoản như mọi tài khoản khác;
+                // `so` đứng đầu vì "sổ" và "số" bỏ dấu đều thành `so`, nên một
+                // mục khớp cả "Sổ tiết kiệm 04…" lẫn "Sổ tiết kiệm số 04…".
+                "so tiet kiem",
             ]
         ),
         kw!(
