@@ -186,30 +186,51 @@ vào**: nó đánh đổi 400 MB phụ thuộc và khả năng chạy trong WASM
 
 **Đo trên `--external`, không phải trên dữ liệu sinh.** Mô hình huấn luyện từ
 `vietpii-gen` rồi chấm trên `vietpii-gen` là chấm khả năng thuộc lòng khuôn mẫu
-của chính bộ sinh. Lần chạy thử đầu tiên (2026-12-13, 3 000 câu, 1 epoch, nền
-`undertheseanlp/vietnamese-ner-v1.4.0a2`) cho thấy khoảng cách đó rõ đến mức
-không thể bỏ qua:
+của chính bộ sinh. Hai lượt chạy (2026-12-13, nền
+`undertheseanlp/vietnamese-ner-v1.4.0a2`) đo hết mọi checkpoint:
 
-| | dữ liệu sinh |  | bộ viết tay |  |
-|---|---:|---:|---:|---:|
-| | chỉ luật | có NER | chỉ luật | có NER |
-| micro precision | 0,974 | 0,972 | **0,954** | **0,778** |
-| micro recall | 0,971 | 0,986 | 0,854 | 0,856 |
-| `PERSON` F1 | 0,943 | 0,963 | **0,939** | **0,776** |
-| `ADDRESS` F1 | 0,944 | 0,945 | **0,921** | **0,672** |
+| | dev F1 | ext P | ext R | **ext F1** | `PERSON` F1 | `ADDRESS` F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| **chỉ luật** | — | **0,954** | **0,854** | **0,901** | **0,939** | **0,921** |
+| 3 000 câu · 1 epoch | 0,9946 | 0,778 | 0,856 | 0,815 | 0,776 | 0,672 |
+| 200 000 câu · epoch 1 | 0,9999 | 0,749 | 0,822 | 0,784 | 0,732 | 0,541 |
+| 200 000 câu · epoch 2 ← **được chọn** | 1,0000 | 0,686 | 0,827 | 0,750 | 0,664 | 0,536 |
+| 200 000 câu · epoch 3 | 1,0000 | 0,737 | 0,845 | 0,787 | 0,722 | 0,605 |
 
-Trên dữ liệu sinh mô hình trông như một cải thiện. Trên bộ viết tay nó **đổi 0,2
-điểm recall lấy 17,6 điểm precision**. Nặng nhất là
-`01-hard-negatives.txt` — 96 dòng không chứa PII nào — tụt precision từ **1,000
-xuống 0,000**: nó bắt đầu báo bừa trên văn bản sạch. Với một công cụ PII thì báo
-thừa trên văn bản sạch tệ hơn bỏ sót.
+Hai cột `dev F1` và `ext F1` đi **ngược chiều nhau**. Gấp 67 lần dữ liệu đẩy dev
+từ 0,9946 lên 1,0000 tuyệt đối và kéo bộ viết tay từ 0,815 xuống 0,784.
 
-Mô hình thử ấy quá nhỏ để kết luận về cách tiếp cận, nhưng nó đủ để kết luận về
-cách **đo**: một mô hình chỉ được xét khi nó giữ được precision trên
-`eval/external`.
+Không một biến thể nào thắng chế độ chỉ-luật, kể cả ở **recall** — thứ duy nhất
+biện hộ cho việc có mô hình. Chỉ-luật đạt 0,854; mô hình tốt nhất đạt 0,845. Nó
+không đánh đổi precision lấy recall, nó **thua cả hai**. Và mọi biến thể đều kéo
+`01-hard-negatives.txt` — 96 dòng không chứa PII nào — từ precision 1,000 xuống
+**0,000**.
 
-Giá phải trả về tốc độ cũng đáng ghi: cùng 300 mẫu, chỉ-luật mất **7 ms**, có
-NER mất **27 169 ms**.
+### `load_best_model_at_end` chọn đúng checkpoint tệ nhất
+
+Không phải giả thuyết, là chuyện đã xảy ra. Dev bão hoà ở 1,000000 từ epoch 2,
+nên `metric_for_best_model="recall"` phải phân xử một trận hoà — và nó giữ
+checkpoint chạm mốc **trước**, tức epoch 2. Trên bộ viết tay epoch 2 là cái **tệ
+nhất trong ba** (F1 0,750 so với 0,787 của epoch 3).
+
+Đổi `metric_for_best_model` không chữa được: khi dev đã bão hoà thì mọi chỉ số
+trên nó đều là hoà. Cái hỏng là **bộ dev**, không phải tiêu chí chọn.
+
+### Nút thắt là phân bố, không phải cỡ mô hình
+
+`crates/vietpii-eval/src/external.rs` đã ghi sẵn chẩn đoán này cho khâu **đo**:
+bộ sinh bốc tên từ đúng từ điển mà recognizer tra, dựng câu từ đúng khuôn mà
+context keyword biết. Huấn luyện trên chính bộ sinh ấy thì mô hình học đúng
+những manh mối đó, chỉ nhanh và chắc hơn luật. Thêm epoch hay thêm dữ liệu chỉ
+siết vòng lặp chặt hơn.
+
+Muốn có mô hình đáng đưa vào thì dữ liệu train phải đến từ nguồn **không biết gì
+về cách cài đặt** — và dù nguồn ấy là gì, `eval/external` vẫn phải là trọng tài
+duy nhất. Dữ liệu tổng hợp từ một nguồn độc lập chỉ được dùng để train, không
+bao giờ để đo; nếu không ta dựng lại đúng vòng lặp cũ, cao hơn một tầng.
+
+Giá phải trả về tốc độ: cùng 300 mẫu, chỉ-luật mất **7 ms**, có NER mất
+**27 169 ms**. Lượt 200k mất 1h43m trên M1 Max.
 
 ## Những chỗ đã lường trước
 
