@@ -22,7 +22,7 @@
 //! Regex vẫn là nơi duy nhất định nghĩa định dạng — nó chỉ được gọi trên vài
 //! chục byte quanh mỗi ứng viên thay vì trên toàn bộ đầu vào.
 
-use super::{Doc, Recognizer};
+use super::{Doc, Recognizer, scan::Word};
 use crate::entity::Entity;
 use crate::finding::Finding;
 use regex::Regex;
@@ -127,6 +127,7 @@ impl Recognizer for PatternRecognizer {
 
     fn recognize(&self, doc: &Doc<'_>, out: &mut Vec<Finding>) {
         emails(doc, out);
+        obfuscated_emails(doc, out);
         urls(doc, out);
         ips(doc, out);
         plates(doc, out);
@@ -186,6 +187,138 @@ fn emails(doc: &Doc<'_>, out: &mut Vec<Finding>) {
         let mut f = Finding::new(Entity::Email, span, 0.85 + b, m.as_str(), NAME)
             .with_normalized(m.as_str().to_lowercase())
             .note("đúng cú pháp địa chỉ email");
+        if let Some(n) = note {
+            f = f.note(n);
+        }
+        out.push(f);
+    }
+}
+
+/// Bỏ qua dấu cách tiến tới.
+fn skip_spaces(b: &[u8], mut i: usize) -> usize {
+    while i < b.len() && b[i] == b' ' {
+        i += 1;
+    }
+    i
+}
+
+/// Bỏ qua dấu cách lùi lại.
+fn skip_spaces_back(b: &[u8], mut i: usize) -> usize {
+    while i > 0 && b[i - 1] == b' ' {
+        i -= 1;
+    }
+    i
+}
+
+/// `(dot)` hoặc `[dot]` tại `i`; trả về byte ngay sau dấu đóng.
+fn dot_marker(b: &[u8], i: usize) -> Option<usize> {
+    let close = match b.get(i)? {
+        b'(' => b')',
+        b'[' => b']',
+        _ => return None,
+    };
+    let word = b.get(i + 1..i + 4)?;
+    if !word.eq_ignore_ascii_case(b"dot") || *b.get(i + 4)? != close {
+        return None;
+    }
+    Some(i + 5)
+}
+
+/// Email viết tránh bot: `thuyen.dao (at) example (dot) net`.
+///
+/// Dạng này có mặt vì một người muốn người khác đọc được địa chỉ mà máy quét
+/// thì không. Với một bộ che PII thì vế đầu mới là vế quan trọng: địa chỉ vẫn
+/// đọc được, nên nó vẫn là PII, và `emails` thì neo vào ký tự `@` — thứ duy
+/// nhất mà cách viết này cố ý bỏ đi.
+///
+/// Neo vào token `at` đã có sẵn từ lượt tách từ, nên hàm này **không quét thêm
+/// một lượt nào** qua văn bản. Điều kiện nhận dạng là cặp ngoặc bao quanh token
+/// ấy: `at` trần (`ten at example dot net`) thì không nhận, vì `at` là một từ
+/// tiếng Anh thường gặp và `dot` cũng vậy — cặp ngoặc chính là thứ nói rằng đây
+/// là một ký hiệu, không phải một từ.
+///
+/// Chuỗi dựng lại phải khớp **trọn vẹn** `EMAIL`, nên "giá 50 (at) 3 nghìn"
+/// không qua được: `50@3` thiếu tên miền có dấu chấm.
+fn obfuscated_emails(doc: &Doc<'_>, out: &mut Vec<Finding>) {
+    let text = doc.text;
+    let b = text.as_bytes();
+
+    for w in doc.words {
+        if w.folded != "at" || w.start == 0 {
+            continue;
+        }
+        let close = match b[w.start - 1] {
+            b'(' => b')',
+            b'[' => b']',
+            _ => continue,
+        };
+        if b.get(w.end) != Some(&close) {
+            continue;
+        }
+
+        // Phần local: lùi qua dấu cách, rồi qua đúng tập ký tự của phần local.
+        let local_end = skip_spaces_back(b, w.start - 1);
+        let mut lo = local_end;
+        while lo > 0 && is_local_byte(b[lo - 1]) {
+            lo -= 1;
+        }
+        // Phần local phải mở đầu bằng chữ hoặc số, như `\b` trong `EMAIL`:
+        // không có vế này thì `bot: .thuyen.dao` lấy cả dấu chấm đứng trước.
+        while lo < local_end && !b[lo].is_ascii_alphanumeric() {
+            lo += 1;
+        }
+        if lo == local_end {
+            continue;
+        }
+
+        // Phần tên miền: nhãn, rồi có thể `(dot)`, rồi nhãn nữa. Một dấu chấm
+        // thật cũng đi qua được, vì nó nằm trong `is_domain_byte` — nên
+        // `ten (at) example.net` nhận được y như dạng thay cả hai ký hiệu.
+        let mut domain = String::new();
+        let mut i = skip_spaces(b, w.end + 1);
+        loop {
+            let from = i;
+            while i < b.len() && is_domain_byte(b[i]) {
+                i += 1;
+            }
+            // Dấu chấm cuối câu là một `is_domain_byte` hợp lệ, nên nó đi vào
+            // nhãn: `… (dot) net.` dựng lại thành `example.net.` và trượt
+            // `EMAIL`. Dạng thường không gặp lỗi này vì ở đó regex tự tìm đoạn
+            // khớp dài nhất; ở đây chuỗi được dựng tay nên phải tự cắt đuôi.
+            while i > from && matches!(b[i - 1], b'.' | b'-') {
+                i -= 1;
+            }
+            if i == from {
+                break;
+            }
+            domain.push_str(&text[from..i]);
+            match dot_marker(b, skip_spaces(b, i)) {
+                Some(next) => {
+                    domain.push('.');
+                    i = skip_spaces(b, next);
+                }
+                None => break,
+            }
+        }
+        if domain.is_empty() {
+            continue;
+        }
+
+        let address = format!("{}@{}", &text[lo..local_end], domain);
+        let full = EMAIL
+            .find(&address)
+            .is_some_and(|m| m.start() == 0 && m.end() == address.len());
+        if !full {
+            continue;
+        }
+
+        let span = lo..i;
+        let (bst, note) = kw(doc, Entity::Email, span.clone());
+        // Thấp hơn 0,85 của dạng thường một bậc: địa chỉ ở đây là **dựng lại**,
+        // không phải đọc nguyên văn.
+        let mut f = Finding::new(Entity::Email, span.clone(), 0.80 + bst, &text[span], NAME)
+            .with_normalized(address.to_lowercase())
+            .note("email viết tránh bot: `(at)` thay `@`, `(dot)` thay `.`");
         if let Some(n) = note {
             f = f.note(n);
         }
@@ -423,22 +556,74 @@ fn passports(doc: &Doc<'_>, out: &mut Vec<Finding>) {
 /// Khác BHXH, thẻ BHYT có cấu trúc đủ chặt để tự đứng được: 15 ký tự với đúng
 /// hai chữ cái đầu và mức hưởng 1–5 thì gần như không trùng với thứ gì khác,
 /// nên không cần cổng từ khóa.
+/// Mã thẻ BHYT bắt đầu tại `w`, ở dạng viết liền hoặc dạng in trên thẻ.
+///
+/// Thẻ BHYT thật **in cách nhóm**: `HC4 79 0123456789`, và ba nhóm ấy đúng là
+/// ba phần của mã — hai chữ cái mã đối tượng cộng chữ số mức hưởng, hai chữ số
+/// mã tỉnh, mười chữ số mã BHXH. Lượt tách từ cắt theo dấu cách, nên dạng này
+/// ra ba token và không token nào dài 15 ký tự: cổng `w.raw.len() != 15` cũ bỏ
+/// qua cả cách in chính thức của chính cái thẻ.
+///
+/// Trả về mã đã gộp và khoảng byte của nguyên văn.
+fn health_card_span(text: &str, w: &Word<'_>) -> Option<(String, std::ops::Range<usize>)> {
+    /// `AA4` + dấu cách + `79` + dấu cách + 10 chữ số.
+    const GROUPED_LEN: usize = 17;
+
+    if w.raw.len() == 15 {
+        return Some((w.raw.to_string(), w.start..w.end));
+    }
+    if w.raw.len() != 3 {
+        return None;
+    }
+    let b = text.as_bytes();
+    let end = w.start + GROUPED_LEN;
+    if end > b.len() {
+        return None;
+    }
+    let s = &b[w.start..end];
+    if s[3] != b' '
+        || s[6] != b' '
+        || !s[4..6].iter().all(u8::is_ascii_digit)
+        || !s[7..].iter().all(u8::is_ascii_digit)
+    {
+        return None;
+    }
+    // Không cắt giữa một dãy dài hơn: `HC4 79 01234567890` không phải thẻ.
+    if b.get(end).is_some_and(u8::is_ascii_alphanumeric) {
+        return None;
+    }
+    let mut compact = String::with_capacity(15);
+    compact.push_str(&text[w.start..w.start + 3]);
+    compact.push_str(&text[w.start + 4..w.start + 6]);
+    compact.push_str(&text[w.start + 7..end]);
+    Some((compact, w.start..end))
+}
+
 fn health_cards(doc: &Doc<'_>, out: &mut Vec<Finding>) {
     for w in doc.words {
-        if w.raw.len() != 15 || !w.has_digit {
+        if !w.has_digit {
             continue;
         }
-        let Some(card) = crate::validate::inspect_health_card(w.raw) else {
+        let Some((compact, span)) = health_card_span(doc.text, w) else {
             continue;
         };
-        let (b, note) = kw(doc, Entity::HealthInsurance, w.start..w.end);
+        let Some(card) = crate::validate::inspect_health_card(&compact) else {
+            continue;
+        };
+        let (b, note) = kw(doc, Entity::HealthInsurance, span.clone());
         let mut score = 0.55 + b;
-        let mut f = Finding::new(Entity::HealthInsurance, w.start..w.end, score, w.raw, NAME).note(
-            format!(
-                "thẻ BHYT: mức hưởng {}, mã tỉnh {:02}, 10 số cuối là mã BHXH",
-                card.benefit, card.province
-            ),
-        );
+        let mut f = Finding::new(
+            Entity::HealthInsurance,
+            span.clone(),
+            score,
+            &doc.text[span],
+            NAME,
+        )
+        .with_normalized(compact.to_ascii_uppercase())
+        .note(format!(
+            "thẻ BHYT: mức hưởng {}, mã tỉnh {:02}, 10 số cuối là mã BHXH",
+            card.benefit, card.province
+        ));
         if card.group_known {
             score += 0.10;
             f = f.note(format!(

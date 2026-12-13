@@ -320,12 +320,12 @@ viết tay**:
 
 | | dữ liệu sinh (45 198 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,976 | **0,932** |
+| micro F1 | 0,976 | **0,934** |
 | micro precision | 0,978 | 0,960 |
-| micro recall | 0,974 | **0,906** |
+| micro recall | 0,974 | **0,910** |
 | `PERSON` F1 | 0,957 | **0,942** |
 | `ADDRESS` F1 | 0,931 | **0,944** |
-| thực thể có cấu trúc | 1,000 | **0,769–0,984** |
+| thực thể có cấu trúc | 1,000 | **0,769–1,000** |
 
 `PERSON` và `ADDRESS` vượt mục tiêu thiết kế 0,80 trên **cả hai** bộ, chưa
 cần mô hình nào.
@@ -396,6 +396,16 @@ sáu ca bỏ sót không có từ khóa nào trong mẫu, còn ca thứ sáu vư
 chính sách — MST 10 số của doanh nghiệp và của cá nhân giống hệt nhau, nên lật
 mặc định sang "cá nhân" là đổi hành vi che dữ liệu, không phải sửa một lỗi. Xem
 mục 31 của [`docs/verification.md`](docs/verification.md).
+
+**Hai thực thể đầu tiên đạt 1,000 cả precision lẫn recall trên bộ viết tay**, và
+cả hai về đó bằng cùng một kiểu vá: đọc được cách viết mà con người vẫn đọc
+được. Thẻ BHYT in trên tấm thẻ thật thì **tách nhóm** — `HC4 79 0123456789` —
+nhưng cổng cũ đòi một token dài đúng 15 ký tự, nên nó bỏ qua cách in của chính
+cái thẻ nó đi nhận. Còn `thuyen.dao (at) example (dot) net` tồn tại để người đọc
+được mà máy quét thì không; `emails` neo vào ký tự `@`, đúng thứ cách viết ấy cố
+ý bỏ đi. Vá xong: `EMAIL` F1 0,984 → **1,000**, `HEALTH_INSURANCE` 0,947 →
+**1,000**, micro 0,932 → **0,934**. `normalized` mang địa chỉ đã gỡ ngụy trang và
+mã thẻ đã gộp, nên bản ghi vẫn dùng được sau khi che.
 
 File mẫu âm 96 dòng đạt precision 1,000: **không báo thừa**.
 

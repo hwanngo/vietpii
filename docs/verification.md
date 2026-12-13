@@ -2476,3 +2476,144 @@ kiểm cả hai chiều đỏ/xanh, kèm một test gác chiều ngược; bản
 không phải suy luận. KHÔNG kiểm chứng được: 34/37 có phải mã RBI hợp lệ hay
 không — danh mục GSMA TS.06 phụ lục A không truy cập được, và chính vì không
 kiểm được mà bản vá chọn cách dè dặt.)
+
+---
+
+## 32. Hai cách viết mà con người đọc được còn bộ nhận thì không (2026-12-13)
+
+Cụm bỏ sót cuối còn vá được trên bộ viết tay: thẻ BHYT in cách nhóm và email
+viết tránh bot. Hai thực thể, hai bản vá, và cùng một kiểu lỗi — bộ nhận neo vào
+*một* cách viết của một thứ có nhiều cách viết.
+
+### BHYT: cổng độ dài bỏ qua cách in của chính tấm thẻ
+
+Mã thẻ BHYT là 15 ký tự: `AA` mã đối tượng + 1 chữ số mức hưởng + 2 chữ số mã
+tỉnh + 10 chữ số mã BHXH. Thẻ thật **in cách nhóm** theo đúng ba phần ấy:
+
+```
+HC4 79 0123456789
+└┬┘ └┬┘ └────┬───┘
+ │   │       └ mã BHXH
+ │   └ mã tỉnh 79
+ └ mã đối tượng HC + mức hưởng 4
+```
+
+`health_cards` duyệt token và lọc `w.raw.len() != 15`. Lượt tách từ cắt theo dấu
+cách, nên dạng này ra ba token — `HC4`, `79`, `0123456789` — và không token nào
+dài 15. Cổng ấy bỏ qua cách in chính thức của chính cái thẻ nó đi nhận.
+
+`health_card_span` nhận cả hai dạng: token 15 ký tự, hoặc token 3 ký tự theo sau
+đúng `' ' + 2 chữ số + ' ' + 10 chữ số`. Có chốt không cho cắt giữa một dãy dài
+hơn — `HC4 79 01234567890` (11 số) và `HC4 790 123456789` đều không ra nhãn, có
+test cho cả hai. `normalized` mang mã đã gộp viết hoa, nên bản ghi sau khi che
+vẫn đối chiếu được.
+
+### Email tránh bot: `emails` neo đúng vào ký tự bị bỏ đi
+
+`thuyen.dao (at) example (dot) net` tồn tại để **người đọc được mà máy quét thì
+không**. Với một bộ che PII thì vế đầu mới là vế quan trọng: địa chỉ vẫn đọc
+được, nên nó vẫn là PII. Mà `emails` neo vào `@` — đúng thứ duy nhất mà cách viết
+ấy cố ý bỏ đi — nên nhãn biến mất hoàn toàn, không phải sai biên.
+
+Hàm mới neo vào token `at` đã có sẵn từ lượt tách từ, nên nó **không quét thêm
+một lượt nào** qua văn bản. Điều kiện nhận là **cặp ngoặc bao quanh token ấy**:
+
+| Vì sao không nhận `at` trần | |
+|---|---|
+| `at` là từ tiếng Anh thường gặp | `at` trong `at the`, `chat`, tên riêng |
+| `dot` cũng vậy | `dot matrix`, `dot com` |
+| cặp ngoặc là thứ nói đây là **ký hiệu** | `(at)`, `[at]` không xuất hiện tự nhiên giữa hai từ |
+
+Và chuỗi dựng lại còn phải khớp **trọn vẹn** `EMAIL`, nên cặp ngoặc chỉ là điều
+kiện cần:
+
+```
+"Giá 50 (at) 3 nghìn một cái"      → 50@3        thiếu tên miền có dấu chấm → trượt
+"Hẹn gặp ở quán (at) tầng 3"       → quán@tầng   không phải ASCII            → trượt
+"ten (at) example.net"             → ten@example.net                        → nhận
+```
+
+**Một lỗi mắc trên đường đi.** Dấu chấm cuối câu là một `is_domain_byte` hợp lệ,
+nên `… (dot) net.` dựng lại thành `example.net.` và trượt regex — chính ca trong
+bộ đo. Dạng thường không gặp lỗi này vì ở đó regex tự tìm đoạn khớp dài nhất;
+chuỗi ở đây dựng tay nên phải tự cắt đuôi `.` và `-`. Cùng lẽ ấy, phần local phải
+mở đầu bằng chữ hoặc số, thay cho `\b` của regex.
+
+`normalized` mang địa chỉ đã gỡ ngụy trang (`thuyen.dao@example.net`), nên bản
+ghi vẫn dùng được sau khi che. Điểm 0,80 thay vì 0,85 của dạng thường: địa chỉ ở
+đây là **dựng lại**, không phải đọc nguyên văn.
+
+### Kết quả — bộ viết tay
+
+| | trước | sau |
+|---|---:|---:|
+| `EMAIL` P / R / F1 | 1,000 / 0,969 / 0,984 | 1,000 / **1,000** / **1,000** |
+| `HEALTH_INSURANCE` P / R / F1 | 1,000 / 0,900 / 0,947 | 1,000 / **1,000** / **1,000** |
+| micro R | 0,906 | **0,910** |
+| micro F1 | 0,932 | **0,934** |
+| macro F1 | 0,903 | **0,907** |
+
+Theo file: `02-formats` 0,948 → **0,962**. Năm file còn lại đứng nguyên, kể cả
+`01-hard-negatives` ở 1,000. Dữ liệu sinh: cổng xanh, `eval/baseline.json` không
+đổi một chữ số (`EMAIL` và `HEALTH_INSURANCE` đã 1,000 ở đó từ trước — bộ sinh
+viết cả hai đúng một khuôn).
+
+Đây là **hai thực thể đầu tiên đạt 1,000 cả hai cột** trên bộ viết tay.
+
+### Kiểm hai chiều
+
+| Gỡ vế nào | Test đỏ |
+|---|---|
+| đăng ký `obfuscated_emails` | `an_anti_bot_email_is_still_an_email` |
+| nhánh 3 token trong `health_card_span` | `a_health_card_printed_in_groups_is_still_a_health_card` |
+| cắt đuôi `.`/`-` của nhãn tên miền | `an_anti_bot_email_is_still_an_email` |
+| chốt "không cắt giữa dãy dài hơn" | `a_longer_digit_run_is_not_a_grouped_health_card` |
+
+`a_bracketed_at_that_builds_no_address_is_not_an_email` gác chiều ngược lại.
+
+### Hiệu năng — bốn lượt bench, và vì sao kết luận không phải "không đổi"
+
+Bản vá thêm việc cho **mỗi token**: `obfuscated_emails` so `w.folded != "at"`, và
+`health_cards` gọi `health_card_span` cho mọi token có chữ số thay vì chỉ token
+dài 15. Trên 2 MB đó là chừng 400 nghìn lượt mỗi thứ.
+
+Lượt A/B thứ nhất (gốc trước, vá sau) báo `analyze/sparse_2mb` **+0,63 %**
+(p = 0,00). Nhưng cùng lượt ấy `redact/hash` **+0,79 %** và `redact/pseudonymize`
+**+0,52 %** — hai bench **không chạy một dòng nào** của bản vá. Máy trôi lên ở
+nửa sau, và 0,63 % nằm gọn trong dải trôi.
+
+Nên đo lại **đảo thứ tự** (vá trước, gốc sau):
+
+| Bench | lượt 1 (gốc→vá) | lượt 2 (vá→gốc) | Có đi qua bản vá |
+|---|---|---|---|
+| `analyze/dense_2mb` | +0,18 % (p 0,21) | −0,94 % | ✅ |
+| `analyze/sparse_2mb` | +0,63 % | −0,48 % | ✅ |
+| `redact/hash` | +0,79 % | −0,51 % | ❌ |
+| `redact/pseudonymize` | +0,52 % | −2,03 % | ❌ |
+
+Ở **cả hai** lượt, hai bench đo đúng thứ bị sửa dịch **cùng chiều và biên độ nhỏ
+hơn** các bench không thể bị ảnh hưởng. Đó là dấu hiệu của trôi nền toàn máy, chứ
+không phải chi phí của bản vá.
+
+Kết luận đúng là: **không đo được chi phí nào vượt trên nền nhiễu của máy này**,
+chứ không phải "không đổi". Nền nhiễu ở đây tới 2 % (`redact/pseudonymize`), nên
+một tín hiệu dưới 1 % thì cần một máy im hơn mới tách ra được, không phải thêm
+lượt chạy. Ghi ra để ai đọc sau không tưởng con số 0,63 % là đã bị bác bỏ — nó
+chỉ là **không phân biệt được**.
+
+### Kiểm
+
+```
+cargo fmt --all --check      sạch
+just lint                    0 cảnh báo (cả hai lượt clippy, kể cả --features ner)
+cargo test -q --workspace    329 passed (325 trước phiên + 4 mới)
+bộ viết tay                  micro F1 0,934 · không thực thể nào tụt · mẫu âm 1,000
+dữ liệu sinh 20 000 mẫu      cổng recall xanh · baseline.json không đổi
+cargo bench                  4 lượt, xem bảng trên
+```
+
+verified: YES (mọi số lấy từ `vietpii-eval` chạy sau lần vá cuối; bốn vế vá đều đã
+kiểm cả hai chiều đỏ/xanh, kèm một test gác chiều ngược; bench đo hai lượt đảo
+thứ tự chứ không phải một lượt rồi suy. KHÔNG kiểm chứng được: bản vá có tốn
+thêm dưới 1 % thông lượng hay không — nền nhiễu của máy lớn hơn thế, và tôi nói
+"không phân biệt được" chứ không nói "không tốn".)

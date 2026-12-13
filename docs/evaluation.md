@@ -106,7 +106,7 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | OLD_ID_CARD | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
 | PASSPORT | 9 | 1,000 | **0,778** | 0,875 | 0,875 |
 | PHONE | 83 | 0,964 | **0,964** | 0,964 | 0,964 |
-| EMAIL | 32 | 1,000 | **0,969** | 0,984 | 0,984 |
+| EMAIL | 32 | 1,000 | **1,000** | 1,000 | 1,000 |
 | IP_ADDRESS | 11 | 0,917 | **1,000** | 0,957 | 0,957 |
 | BANK_CARD | 10 | 0,909 | **1,000** | 0,952 | 0,952 |
 | BANK_ACCOUNT | 21 | 0,944 | **0,810** | 0,872 | 0,872 |
@@ -114,13 +114,13 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | DATE_OF_BIRTH | 29 | 1,000 | **0,897** | 0,945 | 0,945 |
 | DEVICE_ID | 16 | 1,000 | **0,750** | 0,857 | 0,857 |
 | SOCIAL_INSURANCE | 13 | 1,000 | **0,769** | 0,870 | 0,870 |
-| HEALTH_INSURANCE | 10 | 1,000 | **0,900** | 0,947 | 0,947 |
+| HEALTH_INSURANCE | 10 | 1,000 | **1,000** | 1,000 | 1,000 |
 | LICENSE_PLATE | 24 | 0,917 | **0,917** | 0,917 | 0,917 |
 | PERSON | 181 | 0,944 | **0,939** | 0,942 | 0,975 |
 | ADDRESS | 45 | 0,955 | **0,933** | 0,944 | 0,989 |
-| **micro** | **553** | **0,960** | **0,906** | **0,932** | **0,947** |
+| **micro** | **553** | **0,960** | **0,910** | **0,934** | **0,949** |
 
-macro F1 0,903 · macro recall 0,853
+macro F1 0,907 · macro recall 0,861
 
 ### Hai bảng nói hai chuyện khác nhau
 
@@ -128,14 +128,14 @@ macro F1 0,903 · macro recall 0,853
 |---|---|---|
 | PERSON F1 | 0,957 | **0,942** |
 | ADDRESS F1 | 0,931 | **0,944** |
-| micro F1 | 0,976 | **0,932** |
-| macro F1 | 0,993 | **0,903** |
+| micro F1 | 0,976 | **0,934** |
+| macro F1 | 0,993 | **0,907** |
 | precision micro | 0,978 | 0,960 |
-| recall micro | 0,974 | **0,906** |
+| recall micro | 0,974 | **0,910** |
 
 Dữ liệu sinh nói **tốt hơn thực tế**, vì bộ sinh bốc tên, địa danh và định dạng
 từ **chính những từ điển mà bộ nhận dùng** — nó không thấy được thứ nó không
-biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,906): văn bản thật có
+biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,910): văn bản thật có
 những dạng bộ sinh không tạo ra — viết hoa toàn bộ, hoa-thường lẫn, mã hóa URL,
 tên dán liền địa chỉ do lỗi ghép cột. Precision thì gần nhau và file mẫu âm đạt
 1,000, tức **không báo thừa**.
@@ -155,7 +155,7 @@ diện rộng, vì nó có 45 198 nhãn so với 553.
 
 | Mục tiêu | Đích | Đo được | |
 |---|---|---|---|
-| F1 thực thể có cấu trúc | ≥ 0,95 | 1,000 sinh · **0,769–0,984 viết tay** | ⚠️ đạt trên dữ liệu sinh, chưa đạt trên bộ viết tay |
+| F1 thực thể có cấu trúc | ≥ 0,95 | 1,000 sinh · **0,769–1,000 viết tay** | ⚠️ đạt trên dữ liệu sinh, chưa đạt trên bộ viết tay (`EMAIL` và `HEALTH_INSURANCE` đã đạt tuyệt đối) |
 | F1 tên người và địa chỉ | ≥ 0,80 | 0,957 / 0,931 sinh · 0,942 / 0,944 viết tay | ✅ (chưa cần mô hình) |
 | Thông lượng, chỉ-luật | ≥ 50 MB/s mỗi nhân | xem `docs/performance.md` | ❌ |
 

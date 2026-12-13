@@ -530,3 +530,94 @@ fn a_bare_fifteen_digit_run_stays_a_device_id() {
     assert_eq!(values_of(text, Entity::DeviceId), vec!["378282246310005"]);
     assert!(values_of(text, Entity::BankCard).is_empty());
 }
+
+// ---------------------------------------------------------------------------
+// 11. Thẻ BHYT in cách nhóm, đúng như in trên thẻ thật
+// ---------------------------------------------------------------------------
+
+/// `HC4 79 0123456789` là cách in chính thức trên tấm thẻ.
+///
+/// Ba nhóm ấy đúng là ba phần của mã, nhưng lượt tách từ cắt theo dấu cách nên
+/// không token nào dài 15 ký tự — cổng độ dài cũ bỏ qua cả cách in của chính
+/// cái thẻ mà nó đi nhận.
+#[test]
+fn a_health_card_printed_in_groups_is_still_a_health_card() {
+    let text = "Trên thẻ BHYT, mã được in cách nhóm: HC4 79 0123456789.";
+    assert_eq!(
+        values_of(text, Entity::HealthInsurance),
+        vec!["HC4 79 0123456789"]
+    );
+}
+
+/// Gộp nhóm không được cắt giữa một dãy dài hơn.
+#[test]
+fn a_longer_digit_run_is_not_a_grouped_health_card() {
+    for text in [
+        "Mã lô HC4 79 01234567890 trong bảng tồn kho",
+        "Mã lô HC4 790 123456789 trong bảng tồn kho",
+    ] {
+        assert!(
+            values_of(text, Entity::HealthInsurance).is_empty(),
+            "trong `{text}`: {:?}",
+            values_of(text, Entity::HealthInsurance)
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 12. Email viết tránh bot vẫn là một địa chỉ đọc được
+// ---------------------------------------------------------------------------
+
+/// `(at)` và `(dot)` tồn tại để người đọc được mà máy thì không.
+///
+/// Với một bộ che PII thì vế đầu mới là vế quan trọng. `emails` neo vào `@` —
+/// đúng thứ cách viết này cố ý bỏ đi — nên nhãn biến mất hoàn toàn.
+#[test]
+fn an_anti_bot_email_is_still_an_email() {
+    for (text, want, norm) in [
+        (
+            "Địa chỉ thư ghi dạng viết tránh bot: thuyen.dao (at) example (dot) net.",
+            "thuyen.dao (at) example (dot) net",
+            "thuyen.dao@example.net",
+        ),
+        (
+            "Liên hệ mai.khuyen84 [at] example [dot] com nhé",
+            "mai.khuyen84 [at] example [dot] com",
+            "mai.khuyen84@example.com",
+        ),
+        // Chỉ thay mỗi `@`, giữ nguyên dấu chấm thật.
+        (
+            "Thư gửi về ten (at) example.net trước thứ sáu",
+            "ten (at) example.net",
+            "ten@example.net",
+        ),
+    ] {
+        let got: Vec<_> = Engine::rules_only()
+            .analyze(text)
+            .into_iter()
+            .filter(|f| f.entity == Entity::Email)
+            .collect();
+        assert_eq!(got.len(), 1, "trong `{text}`: {got:?}");
+        assert_eq!(got[0].text, want);
+        assert_eq!(got[0].normalized.as_deref(), Some(norm));
+    }
+}
+
+/// `at` trong ngoặc mà hai bên không dựng nổi một địa chỉ thì không phải email.
+///
+/// Cặp ngoặc là điều kiện cần, không phải điều kiện đủ: chuỗi dựng lại còn phải
+/// khớp trọn vẹn `EMAIL`, nên tên miền thiếu dấu chấm là trượt.
+#[test]
+fn a_bracketed_at_that_builds_no_address_is_not_an_email() {
+    for text in [
+        "Giá 50 (at) 3 nghìn một cái",
+        "Hẹn gặp ở quán (at) tầng 3 toà nhà",
+        "Ghi chú (at) phần cuối biểu mẫu",
+    ] {
+        assert!(
+            values_of(text, Entity::Email).is_empty(),
+            "trong `{text}`: {:?}",
+            values_of(text, Entity::Email)
+        );
+    }
+}
