@@ -508,16 +508,18 @@ thử nghiệm do chính tổ chức thẻ công bố.
   theo dạng mẫu không bắt ([`docs/evaluation.md`](docs/evaluation.md)).
 - Một số bảng tra cứu chưa đối chiếu văn bản gốc
   ([`docs/verification.md`](docs/verification.md)).
-- Đã phát hành `0.1.0-rc.3` lên crates.io (`vietpii`, `vietpii-cli`,
-  `vietpii-llm`), PyPI (`vietpii`, `vietpii-llm`), npm (`vietpii-wasm`, dưới thẻ
-  `next`) và RubyGems (`vietpii`, năm bản platform cộng một bản chung). **Chưa**
-  lên Maven Central và NuGet; cả hai gói ấy đính kèm ở Releases.
-- **Trên npm, thẻ `latest` vẫn trỏ `0.1.0-rc.2`**, nên `npm install vietpii-wasm`
-  không kèm phiên bản sẽ lấy về bản ấy — bản không chạy được trong Node và không
-  có README. rc.2 chiếm thẻ ấy từ trước khi đường ống phát hành biết rằng một
-  prerelease không được chiếm `latest`; từ rc.3 trở đi mọi bản đều vào thẻ `next`.
-  Không bản phát hành nào sửa được chỗ này, chỉ `npm dist-tag` sửa được. Trong
-  lúc chờ, hãy cài `vietpii-wasm@next`.
+- Đã phát hành `0.1.0-rc.4` lên crates.io (`vietpii`, `vietpii-cli`,
+  `vietpii-llm`), PyPI (`vietpii`, `vietpii-llm`), npm (`vietpii-wasm`) và
+  RubyGems (`vietpii`, năm bản platform cộng một bản chung). **Chưa** lên Maven
+  Central và NuGet; cả hai gói ấy đính kèm ở Releases.
+- Trên npm, **cả `latest` lẫn `next` đều trỏ `0.1.0-rc.4`**, nên
+  `npm install vietpii-wasm` lấy đúng bản mới nhất. Trước rc.4 thì `latest` còn
+  mắc ở `0.1.0-rc.2` — bản không chạy được trong Node và không có README — vì
+  rc.2 chiếm thẻ ấy từ trước khi đường ống biết rằng một prerelease không nên
+  chiếm `latest`. Đáng ghi lại: job npm **chọn `--tag next`** cho rc.4, đúng như
+  thiết kế, vậy mà `latest` vẫn chuyển sang rc.4; nên cái chốt ấy không tự nó
+  giữ được thẻ `latest`, và bản ổn định đầu tiên nên kiểm lại thẻ sau khi phát
+  hành thay vì tin vào nó.
 - Thông lượng còn thiếu khoảng 1,5 lần so với mục tiêu.
 - Đỉnh bộ nhớ 40× đầu vào; còn hai hướng hạ nữa chưa thử.
 - `decode_percent_encoding` chỉ có ở lõi Rust và CLI, **chưa lộ ra binding nào**.

@@ -99,8 +99,9 @@ dùng chính từ điển của bộ nhận, nên nó không thấy được nh�
   luật ngầm của npm — README luôn được đóng gói dù `files` không kể tên nó — nên
   bản dựng tại máy trông y hệt nhau dù file có hay không, và lỗi chỉ hiện ra sau
   khi đã phát hành. `ci/check_package.py` nay chặn khi thiếu README và khi README
-  ngắn bất thường. (Thẻ `latest` trên npm vẫn trỏ `0.1.0-rc.2` — xem Trạng thái
-  trong README; đó là việc của `npm dist-tag`, không bản phát hành nào sửa được.)
+  ngắn bất thường. (Lúc viết mục này, thẻ `latest` trên npm còn trỏ `0.1.0-rc.2`,
+  nên trang gói vẫn trống. Khi rc.4 lên chợ thì `latest` chuyển sang rc.4 và
+  trang hết trống — dù job npm chọn `--tag next`; xem Trạng thái trong README.)
 - **Tài liệu không còn mang số của bản cũ.** Tám file vẫn trích kết quả rc.3, và
   nặng nhất là các README của crate — thứ crates.io, PyPI và npm dựng thành
   trang gói. README của `vietpii-wasm` còn ghi bốn con số **recall của bộ viết
