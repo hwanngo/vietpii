@@ -174,3 +174,34 @@ fn people_near_shops_are_still_found() {
         );
     }
 }
+
+/// Nhãn của một thực thể **không thể nhận** dãy số này thì không được phủ quyết nó.
+///
+/// `PHONE_RIVALS` có lý của nó: một dãy 10 chữ số vừa là đầu số di động hợp lệ
+/// vừa là MST doanh nghiệp hợp lệ, nên khi văn bản nói "công ty" thì giả thiết
+/// điện thoại phải bị trừ. Nhưng hình phạt ấy từng áp cho **mọi** độ dài.
+///
+/// `028 3812 4477` là số cố định 11 chữ số. `company_tax` loại dãy 11 số ngay ở
+/// dòng đầu, `looks_like_social_id` đòi đúng 10 số — không đối thủ nào trong
+/// danh sách nhận nổi dãy này. Vậy mà `chi nhanh` vẫn boost `CompanyTaxId` 0,30
+/// và dìm số điện thoại xuống dưới ngưỡng, nên cả câu không còn thực thể nào.
+#[test]
+fn an_impossible_rival_cannot_veto_a_phone() {
+    let got = values_of(
+        "Số cố định của chi nhánh: 028 3812 4477, máy nhánh 104.",
+        Entity::Phone,
+    );
+    assert_eq!(got, vec!["028 3812 4477"]);
+}
+
+/// Hình phạt đối thủ vẫn phải giữ nguyên ở **đúng** ca nó sinh ra để xử lý.
+///
+/// Đây là mặt kia của `an_impossible_rival_cannot_veto_a_phone`: nới lỏng quá
+/// tay thì `0342027564` cạnh chữ "công ty" quay lại thành số điện thoại.
+#[test]
+fn a_possible_rival_still_vetoes_a_phone() {
+    assert!(
+        values_of("Công ty TNHH ABC, mã số thuế 0342027564", Entity::Phone).is_empty(),
+        "MST doanh nghiệp 10 số phải vẫn thắng giả thiết điện thoại"
+    );
+}

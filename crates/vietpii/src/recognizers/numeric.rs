@@ -132,6 +132,35 @@ const PHONE_RIVALS: &[Entity] = &[
     Entity::SocialInsurance,
 ];
 
+/// Đối thủ này có thể nhận **chính dãy số đang xét** không.
+///
+/// `PHONE_RIVALS` sinh ra cho đúng một ca: dãy 10 chữ số, nơi MST doanh nghiệp,
+/// mã BHXH và số di động không khác gì nhau ở phần chữ số. Nhưng hình phạt
+/// trước đây áp cho **mọi** dãy, kể cả dãy mà đối thủ từ chối ngay ở dòng đầu
+/// hàm nhận dạng của nó. Hệ quả có thật, bắt được trên `eval/external`:
+/// `Số cố định của chi nhánh: 028 3812 4477` mất hẳn số điện thoại, vì
+/// `chi nhanh` boost `CompanyTaxId` 0,30 trong khi dãy dài **11** chữ số — độ
+/// dài mà `company_tax` loại ngay. Một nhãn của thực thể không thể nhận dãy này
+/// thì không nói được gì về dãy này, nên nó không được quyền phủ quyết.
+///
+/// Độ dài ở đây phải khớp với cổng vào của chính hàm nhận dạng tương ứng.
+/// `rivals_keep_their_own_length_gates` ghim ràng buộc đó lại.
+fn rival_fits(e: Entity, run: &DigitRun<'_>) -> bool {
+    let n = run.digits.len();
+    match e {
+        // `national_id_and_personal_tax`: nhánh cá nhân chỉ xét dãy 10 số.
+        Entity::PersonalTaxId => n == 10,
+        // `looks_like_social_id`: đúng 10 số.
+        Entity::SocialInsurance => n == 10,
+        // `company_tax`: 10 số, hoặc 13 số viết thành nhóm [10, 3].
+        Entity::CompanyTaxId => n == 10 || (n == 13 && run.groups.as_slice() == [10, 3]),
+        // `bank_account`: 8..=16.
+        Entity::BankAccount => (8..=16).contains(&n),
+        // Không phải đối thủ đã liệt kê: giữ nguyên hành vi cũ.
+        _ => true,
+    }
+}
+
 fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     let had_plus = run.left == Some('+');
     let Some(info) = inspect_phone(&run.digits, had_plus) else {
@@ -156,6 +185,9 @@ fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     let mut rival = 0.0f32;
     let mut rival_kw = None;
     for e in PHONE_RIVALS {
+        if !rival_fits(*e, run) {
+            continue;
+        }
         let (rb, rk) = doc
             .ctx
             .boost(*e, run.start..run.end, LEFT_WINDOW, RIGHT_WINDOW);
