@@ -3,7 +3,7 @@
 400 mẫu tổng hợp · 47,635 ký tự · khớp chặt (trùng cả nhãn lẫn khoảng).
 
 **Cả ba cấu hình đo trên cùng dữ liệu sinh**, nên con số của `vietpii` ở đây cao
-hơn số trên bộ viết tay (micro F1 0,901 — xem `docs/evaluation.md`). Phép so sánh
+hơn số trên bộ viết tay (micro F1 0,936 — xem `docs/evaluation.md`). Phép so sánh
 vẫn có nghĩa, vì ba cấu hình chịu cùng một lợi thế; chỉ đừng trích riêng con số
 `vietpii` ra khỏi bảng này.
 

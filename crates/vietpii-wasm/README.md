@@ -186,9 +186,13 @@ không phải giải phóng gì.
 cấu trúc — số căn cước, mã số thuế, số điện thoại, biển số, thẻ ngân hàng — và
 yếu hơn hẳn ở tên người và địa chỉ, nơi ngữ cảnh mới quyết định.
 
-Vài loại có điểm F1 còn thấp, đo trên bộ dữ liệu tự sinh: mã số thuế cá nhân
-0,455 · bảo hiểm xã hội 0,538 · giấy phép lái xe 0,571 · CMND cũ 0,625. Đừng
-dựng quy trình tự động không ai kiểm lên riêng những loại này.
+Vài loại còn **bỏ sót** nhiều. Đây là **recall trên bộ viết tay**: mã số thuế cá
+nhân 0,625 · CMND cũ 0,625 · mã thiết bị 0,750 · bảo hiểm xã hội 0,769 · hộ
+chiếu 0,778 · giấy phép lái xe 0,786. Đừng dựng quy trình tự động không ai kiểm
+lên riêng những loại này.
+
+Trên dữ liệu tự sinh cùng những loại ấy đều đạt đúng 1,000 — nhưng con số đó nói tốt
+hơn thực tế, vì bộ sinh dùng chính từ điển của bộ nhận. Lấy bộ viết tay làm mốc.
 
 ## Tài liệu
 

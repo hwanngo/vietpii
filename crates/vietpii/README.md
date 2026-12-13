@@ -39,11 +39,11 @@ liệu cá nhân.
 Mặc định chạy **không cần mô hình nào**: khởi động 0,3 µs, dùng được trong
 WebAssembly.
 
-| | dữ liệu sinh (45 198 nhãn) | **bộ viết tay** (556 nhãn) |
+| | dữ liệu sinh (45 198 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,976 | **0,901** |
-| `PERSON` F1 | 0,957 | **0,939** |
-| `ADDRESS` F1 | 0,931 | **0,921** |
+| micro F1 | 0,976 | **0,936** |
+| `PERSON` F1 | 0,957 | **0,942** |
+| `ADDRESS` F1 | 0,931 | **0,944** |
 
 Lấy bộ viết tay làm mốc; dữ liệu sinh nói tốt hơn thực tế vì bộ sinh dùng chính
 từ điển của bộ nhận. Chi tiết: `docs/evaluation.md`.

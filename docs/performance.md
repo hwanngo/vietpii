@@ -117,7 +117,7 @@ Cả hai nay đếm trước một lượt và đặt **cận trên**. Đây là
 | thời gian | 104,2 ms | 107,0 ms (**+2,7%**) |
 
 Chất lượng không đổi một chữ số nào — lúc đo là 0,975 trên dữ liệu sinh và 0,889
-trên bộ viết tay; các bản vá về sau mới nâng hai số này lên 0,976 và 0,901. Test
+trên bộ viết tay; các bản vá về sau mới nâng hai số này lên 0,976 và 0,936. Test
 tỷ lệ vẫn tuyến tính. Đổi 2,7% thời gian lấy 15% đỉnh bộ nhớ.
 
 ### Vì sao không chỉ sửa phép chia cho rộng tay hơn

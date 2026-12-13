@@ -48,13 +48,13 @@ Trên bộ test tổng hợp 400 mẫu, cả ba cấu hình chịu cùng điều
 | `OLD_ID_CARD` | CMND 9 số, bắt buộc có từ khóa | ✓ |
 | `PASSPORT` | 1–2 chữ cái + 7 số, bắt buộc có từ khóa | ✓ |
 | `PHONE` | quy hoạch kho số, nhận cả `+84`/`0084`, chuẩn hóa về E.164 | ✓ |
-| `EMAIL` | cú pháp | ✓ |
+| `EMAIL` | cú pháp, kể cả dạng viết tránh bot `ten (at) vi du (dot) com` | ✓ |
 | `URL` | cú pháp | — |
-| `IP_ADDRESS` | IPv4, phân biệt với số phiên bản | ✓ |
-| `BANK_CARD` | 16–19 số, kiểm Luhn, biết BIN Napas 9704 | ✓ |
+| `IP_ADDRESS` | IPv4 và IPv6, phân biệt với số phiên bản | ✓ |
+| `BANK_CARD` | 16–19 số, hoặc 15 số nếu là Amex và có nhãn thẻ; kiểm Luhn, biết BIN Napas 9704 | ✓ |
 | `BANK_ACCOUNT` | 8–16 số, cần từ khóa, loại số tiền | ✓ |
 | `SOCIAL_INSURANCE` | mã số BHXH 10 số, cần từ khóa | ✓ |
-| `HEALTH_INSURANCE` | thẻ BHYT 15 ký tự: mã đối tượng + mức hưởng + mã tỉnh + mã BHXH | ✓ |
+| `HEALTH_INSURANCE` | thẻ BHYT 15 ký tự: mã đối tượng + mức hưởng + mã tỉnh + mã BHXH; nhận cả khi in cách nhóm | ✓ |
 | `LICENSE_PLATE` | TT 79/2024/TT-BCA, 20 ký hiệu seri + seri đặc biệt; nhận cả biển cũ 3 và 4 số còn lưu thông theo Điều 39 | ✓ |
 | `DRIVER_LICENSE` | GPLX 12 số theo TT 35/2024/TT-BGTVT; **dài đúng bằng CCCD** nên bắt buộc có từ khóa | ✓ |
 | `DATE_OF_BIRTH` | ngày sinh, 4 dạng viết; **bắt buộc có từ khóa** vì ngày tháng tự nó không phải PII | ✓ |
@@ -504,7 +504,7 @@ thử nghiệm do chính tổ chức thẻ công bố.
 - **Chưa có mô hình NER nào được huấn luyện.** Đường suy luận ONNX và script
   fine-tune đã có ([`docs/ner.md`](docs/ner.md)), mô hình thì chưa. Đường LLM
   thì đã chạy thật ([`crates/vietpii-llm`](crates/vietpii-llm/README.md)).
-- Recall trên bộ viết tay còn **0,854**, chủ yếu ở các thực thể có cấu trúc viết
+- Recall trên bộ viết tay còn **0,913**, chủ yếu ở các thực thể có cấu trúc viết
   theo dạng mẫu không bắt ([`docs/evaluation.md`](docs/evaluation.md)).
 - Một số bảng tra cứu chưa đối chiếu văn bản gốc
   ([`docs/verification.md`](docs/verification.md)).

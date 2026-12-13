@@ -104,9 +104,9 @@ analyzer.analyze(text="SĐT 0912345678", language="vi")
 
 ## Chất lượng và hạn chế
 
-F1 0,976 trên dữ liệu tự sinh, **0,901** trên bộ viết tay. Lấy con số thứ hai
-làm mốc. Công cụ **bỏ sót**: trên bộ viết tay, `PERSONAL_TAX_ID` recall 0,455 và
-`SOCIAL_INSURANCE` 0,538. Chi tiết trong
+F1 0,976 trên dữ liệu tự sinh, **0,936** trên bộ viết tay. Lấy con số thứ hai
+làm mốc. Công cụ **bỏ sót**: trên bộ viết tay, `PERSONAL_TAX_ID` và `OLD_ID_CARD`
+recall 0,625, `DEVICE_ID` 0,750. Chi tiết trong
 [`docs/evaluation.md`](https://github.com/hwanngo/vietpii/blob/main/docs/evaluation.md).
 
 Đỉnh bộ nhớ khoảng 40 lần kích thước đầu vào, nên hãy cắt nhỏ tài liệu rất lớn.
