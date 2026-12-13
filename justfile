@@ -56,10 +56,16 @@ py:
     .venv/bin/python -m pytest crates/vietpii-py/tests -q
 
 # CI: release.yml → job `gói npm`
-# Dựng gói npm bằng đúng cờ CI dùng.
+# Cả ba chỗ (recipe này, CI, tay) gọi CHUNG build.sh. Trước đây recipe và CI
+# mỗi bên tự gõ `wasm-pack build ...`, nên khi build.sh học thêm việc — sinh
+# `node.mjs` và bản đồ `exports` cho Node — hai bên kia lặng lẽ dựng ra gói
+# thiếu, và CI sẽ phát hành đúng cái gói thiếu đó.
+# Dựng gói npm (web + entry point Node) bằng đúng script CI dùng.
 wasm:
     rm -rf crates/vietpii-wasm/pkg
-    wasm-pack build --release --target web --out-name vietpii crates/vietpii-wasm
+    bash crates/vietpii-wasm/build.sh
+    python3 crates/vietpii-wasm/ci/check_package.py
+    node crates/vietpii-wasm/ci/node_smoke.mjs
 
 # CI: ci.yml → job `wasm-pack test`
 # Test wasm trên Node.

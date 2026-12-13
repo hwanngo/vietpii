@@ -41,23 +41,36 @@ for (const f of analyze(text)) {
 // PHONE 23 33 0912345678 1.00
 ```
 
-### Trong Node thì `await init()` trần KHÔNG chạy
+### Trong Node thì không cần `init`
 
-`--target web` sinh ra một `init()` đi `fetch` file `.wasm` theo một URL tương
-đối. Trình duyệt và bundler lo được việc đó; Node chạy thẳng thì không, và lỗi
-báo về `fetch` chứ không nói gì tới wasm. Tự đọc byte rồi đưa vào — `InitInput`
-đã nhận `BufferSource`:
+```ts
+import { analyze, redact, restore, type Finding } from "vietpii-wasm";
 
-```js
-import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import init, { analyze } from "vietpii-wasm";
-
-const require = createRequire(import.meta.url);
-await init({ module_or_path: await readFile(require.resolve("vietpii-wasm/vietpii_bg.wasm")) });
+const text = "Chị Nguyễn Thị Hồng Nhung, SĐT 0912345678";
+for (const f of analyze(text)) {
+  console.log(f.entity, text.slice(f.charStart, f.charEnd));
+}
 ```
 
-Đã chạy thật trên Node 26 với gói lấy từ npm.
+Gói khai `exports` với một nhánh `node` trỏ vào `node.mjs`, và file ấy đọc byte
+`.wasm` bằng `fs` rồi nạp sẵn trong một top-level await. Trình duyệt và bundler
+đi nhánh `default`, tức `vietpii.js` như cũ, nên vẫn phải `await init()` ở đó.
+
+Code viết cho trình duyệt chạy nguyên xi trong Node: `node.mjs` xuất lại chính
+`init` thật, và `__wbg_init` mở đầu bằng `if (wasm !== undefined) return wasm;`
+nên lần gọi thứ hai là no-op.
+
+Vì sao phải có nhánh riêng: `--target web` giải file wasm thành một URL `file:`
+rồi `fetch` nó, mà undici trả thẳng `Error: not implemented... yet...` — kể cả
+trên Node 26. Lỗi nói về `fetch`, không nhắc gì tới wasm, nên nguyên nhân không
+lộ ra.
+
+### TypeScript: kiểu đã được kiểm thật
+
+`analyze`, `redact`, `describeEntities` và `restore` từng trả `any`, nên các
+interface dưới đây chỉ để đọc cho vui: `tsc --strict` nuốt gọn cả
+`f.khongCoTruongNay` lẫn `f.entity.toFixed(2)` (`entity` là `string`). Giờ chúng
+mang `unchecked_return_type`, nên `tsc` bắt đúng ba lỗi ấy.
 
 ### Dùng `charStart`/`charEnd`, đừng dùng `start`/`end`
 

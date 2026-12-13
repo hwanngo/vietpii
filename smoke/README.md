@@ -51,9 +51,14 @@ tay **sau mỗi lần phát hành**.
 
 ## Hai chỗ không chạy thẳng được
 
-**Node.** Gói npm dựng theo `--target web`, nên `await init()` trần đi `fetch`
-file `.wasm` qua URL tương đối — hợp trình duyệt và bundler, không hợp Node
-chạy thẳng. `node-app/main.mjs` tự đọc byte rồi đưa vào.
+**Node.** Gói npm 0.1.0-rc.2 dựng theo `--target web`, nên `await init()` trần
+đi `fetch` file `.wasm` qua URL tương đối — hợp trình duyệt và bundler, không
+hợp Node chạy thẳng. `node-app/main.mjs` tự đọc byte rồi đưa vào.
+
+Trong cây mã nguồn thì đã sửa: gói giờ có nhánh `exports.node` trỏ vào
+`node.mjs`, nên chỉ cần `import`. Nhưng bài test này đo **chợ**, nên
+`node-app/main.mjs` chỉ được rút gọn sau khi bản mới lên npm — rút sớm thì nó
+đỏ, và đỏ vì một lý do chẳng liên quan gì tới gói đang phát hành.
 
 **Go.** `go get` lấy được mã nguồn, nhưng cgo cần một thư viện tĩnh và
 `bindings/go/lib` trong module cache là **chỉ đọc**, nên `build.sh` không có

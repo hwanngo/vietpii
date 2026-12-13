@@ -176,7 +176,13 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-pack@0.15.1
-      - run: wasm-pack build --release --target web --out-name vietpii crates/vietpii-wasm
+      # Gọi build.sh, KHÔNG gõ lại lệnh wasm-pack ở đây: script còn sinh
+      # `node.mjs` và bản đồ `exports` để gói chạy được trong Node. Một bản
+      # sao của lệnh ở đây nghĩa là phát hành ra gói thiếu hai thứ đó.
+      - run: bash crates/vietpii-wasm/build.sh
+      # Gói phải thật sự mang chúng. Không có bước này thì lần sau ai đó sửa
+      # build.sh làm rơi node.mjs, và lỗi chỉ lộ ra ở máy người dùng.
+      - run: python3 crates/vietpii-wasm/ci/check_package.py
       - uses: actions/upload-artifact@v7
         with:
           name: npm-pkg

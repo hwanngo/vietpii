@@ -7,6 +7,34 @@ set -euo pipefail
 cd "$(dirname "$0")"
 TARGET="${1:-web}"
 wasm-pack build --release --target "$TARGET" --out-name vietpii
+# Entry point cho Node, cộng bản đồ `exports` trỏ nó vào điều kiện "node".
+# wasm-pack không sinh được hai thứ này, và sửa tay pkg/ thì lần build sau mất.
+#
+# Trình duyệt và bundler đi nhánh "default", tức vietpii.js như cũ — thêm Node
+# không đổi gì ở phía trình duyệt.
+cp js/node.mjs pkg/node.mjs
+python3 - <<'PATCH'
+import json
+
+with open("pkg/package.json", encoding="utf-8") as f:
+    pkg = json.load(f)
+
+pkg["files"] = sorted(set(pkg.get("files", []) + ["node.mjs"]))
+pkg["exports"] = {
+    ".": {
+        "node": {"types": "./vietpii.d.ts", "import": "./node.mjs"},
+        "default": {"types": "./vietpii.d.ts", "import": "./vietpii.js"},
+    },
+    # Người dùng Node nào muốn tự nạp byte vẫn với tới được file .wasm.
+    "./vietpii_bg.wasm": "./vietpii_bg.wasm",
+    "./package.json": "./package.json",
+}
+
+with open("pkg/package.json", "w", encoding="utf-8") as f:
+    json.dump(pkg, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+PATCH
+
 echo
 echo "kích thước:"
 ls -lh pkg/*.wasm pkg/*.js | awk '{printf "  %-28s %s\n", $9, $5}'

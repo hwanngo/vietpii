@@ -175,6 +175,24 @@ engine.analyze("SĐT 0912345678");   // charStart/charEnd là offset UTF-16 củ
 
 Văn bản không rời khỏi máy người dùng. Demo: [`web/demo`](web/demo).
 
+### Node / TypeScript
+
+Cùng một gói npm, nhưng trong Node thì không cần `init`: `exports` có nhánh
+`node` lo việc nạp wasm.
+
+```ts
+import { analyze, redact, restore, type Finding } from "vietpii-wasm";
+
+const text = "Chị Nguyễn Thị Hồng Nhung, SĐT 0912345678";
+const found: Finding[] = analyze(text);          // không phải `any`
+
+for (const f of found) {
+  console.log(f.entity, text.slice(f.charStart, f.charEnd));
+}
+```
+
+Kiểu được `tsc --strict` kiểm thật, không chỉ khai cho có.
+
 ### Go
 
 ```bash

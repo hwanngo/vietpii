@@ -182,18 +182,32 @@ export interface Finding {
   explanation: string[];
 }
 
+export interface Mapping {
+  placeholder: string;
+  original: string;
+  /** Byte UTF-8, tính trên văn bản GỐC. */
+  start: number;
+  /** Byte UTF-8, tính trên văn bản GỐC. */
+  end: number;
+  entity: string;
+  /** false thì `restore` bỏ qua dòng này. */
+  restorable: boolean;
+}
+
 export interface Redaction {
   text: string;
-  mapping: {
-    placeholder: string;
-    original: string;
-    start: number;
-    end: number;
-    entity: string;
-    restorable: boolean;
-  }[];
+  mapping: Mapping[];
+  /** Mọi thực thể đều khôi phục được. */
   fullyReversible: boolean;
+  /** Bí danh là song ánh, nên khôi phục ra đúng từng byte. */
   byteExact: boolean;
+}
+
+export interface EntityInfo {
+  label: string;
+  description: string;
+  sensitivity: string;
+  inDefaultSet: boolean;
 }
 "#;
 
@@ -207,7 +221,9 @@ pub struct Engine {
 impl Engine {
     /// Dựng engine. `options` theo `EngineOptions`; `undefined` = mặc định.
     #[wasm_bindgen(constructor)]
-    pub fn new(options: Option<JsValue>) -> Result<Engine, JsError> {
+    pub fn new(
+        #[wasm_bindgen(unchecked_optional_param_type = "EngineOptions")] options: Option<JsValue>,
+    ) -> Result<Engine, JsError> {
         #[derive(serde::Deserialize, Default)]
         #[serde(rename_all = "camelCase", default)]
         struct Options {
@@ -249,13 +265,14 @@ impl Engine {
             .collect()
     }
 
-    /// Phát hiện thực thể. Trả về `Finding[]`.
+    /// Phát hiện thực thể.
+    #[wasm_bindgen(unchecked_return_type = "Finding[]")]
     pub fn analyze(&self, text: &str) -> Result<JsValue, JsError> {
         to_js(&convert(text, self.inner.analyze(text)))
     }
 
-    /// Che PII. Trả về `Redaction`.
-    #[wasm_bindgen(js_name = redact)]
+    /// Che PII.
+    #[wasm_bindgen(js_name = redact, unchecked_return_type = "Redaction")]
     pub fn redact(
         &self,
         text: &str,
@@ -291,13 +308,13 @@ impl Engine {
 }
 
 /// Phát hiện bằng engine mặc định, không cần dựng [`Engine`].
-#[wasm_bindgen]
+#[wasm_bindgen(unchecked_return_type = "Finding[]")]
 pub fn analyze(text: &str) -> Result<JsValue, JsError> {
     to_js(&convert(text, Core::rules_only().analyze(text)))
 }
 
 /// Che bằng engine mặc định và bí danh nhất quán.
-#[wasm_bindgen]
+#[wasm_bindgen(unchecked_return_type = "Redaction")]
 pub fn redact(text: &str, op: Option<String>) -> Result<JsValue, JsError> {
     Engine::new(None)?.redact(text, op, None, None)
 }
@@ -307,7 +324,10 @@ pub fn redact(text: &str, op: Option<String>) -> Result<JsValue, JsError> {
 /// Nhận `mapping` lấy từ `Redaction.mapping`, nên gọi được ở một lần tải trang
 /// khác — chỉ cần giữ lại bảng ánh xạ.
 #[wasm_bindgen]
-pub fn restore(text: &str, mapping: JsValue) -> Result<String, JsError> {
+pub fn restore(
+    text: &str,
+    #[wasm_bindgen(unchecked_param_type = "Mapping[]")] mapping: JsValue,
+) -> Result<String, JsError> {
     #[derive(serde::Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct In {
@@ -335,7 +355,7 @@ pub fn restore(text: &str, mapping: JsValue) -> Result<String, JsError> {
 }
 
 /// Mô tả mọi loại thực thể: nhãn, mô tả, mức nhạy cảm, có trong bộ mặc định.
-#[wasm_bindgen(js_name = describeEntities)]
+#[wasm_bindgen(js_name = describeEntities, unchecked_return_type = "EntityInfo[]")]
 pub fn describe_entities() -> Result<JsValue, JsError> {
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]

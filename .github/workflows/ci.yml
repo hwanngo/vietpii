@@ -182,7 +182,12 @@ jobs:
       # Những test này bắt loại lỗi chỉ xuất hiện trong wasm — ví dụ
       # `SystemTime::now()` panic trên wasm32-unknown-unknown.
       - run: wasm-pack test --node crates/vietpii-wasm
-      - run: wasm-pack build --release --target web --out-name vietpii crates/vietpii-wasm
+      # build.sh, không phải lệnh wasm-pack gõ lại: script còn sinh `node.mjs`
+      # và bản đồ `exports`. Bốn chỗ từng mỗi nơi một bản sao của lệnh này.
+      - run: bash crates/vietpii-wasm/build.sh
+      - run: python3 crates/vietpii-wasm/ci/check_package.py
+      # Cấu trúc đúng chưa đủ: chạy thử để biết `node.mjs` nạp được thật.
+      - run: node crates/vietpii-wasm/ci/node_smoke.mjs
       - name: kích thước gói
         run: |
           set -euo pipefail

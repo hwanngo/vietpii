@@ -1,5 +1,11 @@
 // Tiêu thụ `vietpii-wasm` lấy từ npm.
 //
+// GIỮ NGUYÊN cách nạp thủ công bên dưới: nó phản ánh gói ĐANG phát hành
+// (0.1.0-rc.2), vốn chưa có `node.mjs`. Trong cây mã nguồn thì chuyện này đã
+// sửa — `exports` có nhánh `node` — nhưng bài smoke test này cố ý đo chợ, nên
+// nó chỉ được đổi SAU khi bản mới lên npm. Lúc đó file này rút xuống còn một
+// dòng `import`.
+//
 // Gói dựng với `--target web`, nên `init()` mặc định đi fetch file .wasm bằng
 // một URL tương đối — việc đó hợp với trình duyệt và bundler, KHÔNG hợp với
 // Node chạy thẳng. Ở Node thì tự đọc byte rồi đưa vào, đúng đường mà
