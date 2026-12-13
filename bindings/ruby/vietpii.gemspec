@@ -25,6 +25,20 @@ Gem::Specification.new do |spec|
     "rubygems_mfa_required" => "true",
   }
 
+  # Bản phát hành dựng MỘT gem cho mỗi nền tảng, mỗi gem nhúng đúng một
+  # `vendor/libvietpii_ffi.<ext>`. Lý do nằm ở `Vietpii::Native.candidates`: nó
+  # tìm một đường dẫn CỐ ĐỊNH, không có hậu tố kiến trúc, nên một gem chung
+  # không mang nổi năm thư viện ở cùng chỗ đó.
+  #
+  # Gem không đặt platform vẫn được phát hành, và nó KHÔNG có `vendor/`: đó là
+  # bản dự phòng cho nền tảng ngoài danh sách, nơi người dùng tự trỏ
+  # `VIETPII_LIBRARY`. RubyGems ưu tiên gem khớp platform, nên bản chung chỉ
+  # tới tay ai không có bản dựng sẵn — và thông điệp trong `LibraryNotFound` đã
+  # viết sẵn cho đúng tình huống ấy.
+  if (gem_platform = ENV["VIETPII_GEM_PLATFORM"])
+    spec.platform = Gem::Platform.new(gem_platform)
+  end
+
   spec.files = Dir["lib/**/*.rb", "vendor/*", "README.md", "LICENSE-*"]
   spec.require_paths = ["lib"]
 

@@ -4,7 +4,10 @@
 cài được, rồi tới lúc chạy mới ném DllNotFoundException vì thư viện native
 nằm sai đường dẫn. NuGet chỉ nạp nó từ đúng `runtimes/<rid>/native/`.
 
-Dùng: python3 check_package.py <thư-mục-nupkg> <đường-dẫn-phải-có>
+Dùng: python3 check_package.py <thư-mục-nupkg> <đường-dẫn-phải-có> [thêm...]
+
+Một đường dẫn là đủ cho CI của binding, nơi mỗi runner chỉ dựng được thư viện
+của chính nó. Bản phát hành truyền cả năm RID, vì gói đi ra phải mang đủ.
 """
 
 import glob
@@ -13,11 +16,11 @@ import zipfile
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3:
+    if len(argv) < 3:
         print(__doc__, file=sys.stderr)
         return 2
 
-    folder, wanted = argv[1], argv[2]
+    folder, wanted = argv[1], argv[2:]
     packages = sorted(glob.glob(f"{folder}/*.nupkg"))
     if not packages:
         print(f"::error::không có .nupkg nào trong {folder}", file=sys.stderr)
@@ -30,11 +33,14 @@ def main(argv: list[str]) -> int:
     for name in sorted(names):
         print(f"  {name}")
 
-    if wanted not in names:
-        print(f"::error::{wanted} không có trong {package}", file=sys.stderr)
+    missing = [w for w in wanted if w not in names]
+    for w in missing:
+        print(f"::error::{w} không có trong {package}", file=sys.stderr)
+    if missing:
+        print(f"\nthiếu {len(missing)}/{len(wanted)} đường dẫn", file=sys.stderr)
         return 1
 
-    print(f"ok: {wanted} có trong {package}")
+    print(f"ok: đủ {len(wanted)} đường dẫn trong {package}")
     return 0
 
 

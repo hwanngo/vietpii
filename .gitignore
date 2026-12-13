@@ -51,3 +51,6 @@ fuzz/artifacts/
 
 # gem dựng cục bộ khi thử đóng gói
 bindings/ruby/*.gem
+# Bản dựng phát hành nhúng thư viện native vào đây, một file cho mỗi gem
+# platform. Không bao giờ được commit.
+bindings/ruby/vendor/

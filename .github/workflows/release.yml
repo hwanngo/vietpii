@@ -190,7 +190,7 @@ jobs:
 
   publish-crates:
     name: crates.io
-    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package]
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg]
     # Diễn tập (`workflow_dispatch`) dừng trước mọi việc công bố. Chỉ nới phép
     # so tag ở `check` là chưa đủ: khi đó lần chạy tay vẫn đi tới cổng duyệt
     # environment, và ai bấm Approve theo quán tính là phát hành thật từ nhánh,
@@ -222,7 +222,7 @@ jobs:
 
   publish-pypi:
     name: PyPI
-    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package]
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg]
     # Diễn tập (`workflow_dispatch`) dừng trước mọi việc công bố. Chỉ nới phép
     # so tag ở `check` là chưa đủ: khi đó lần chạy tay vẫn đi tới cổng duyệt
     # environment, và ai bấm Approve theo quán tính là phát hành thật từ nhánh,
@@ -243,7 +243,7 @@ jobs:
 
   publish-pypi-llm:
     name: PyPI (vietpii-llm)
-    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package]
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg]
     # Cùng lý do với `publish-pypi`: diễn tập không được chạm vào registry.
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -266,7 +266,7 @@ jobs:
 
   publish-npm:
     name: npm
-    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package]
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg]
     # Diễn tập (`workflow_dispatch`) dừng trước mọi việc công bố. Chỉ nới phép
     # so tag ở `check` là chưa đủ: khi đó lần chạy tay vẫn đi tới cổng duyệt
     # environment, và ai bấm Approve theo quán tính là phát hành thật từ nhánh,
@@ -368,6 +368,68 @@ jobs:
   # đi kèm GitHub Release. Hai job dưới đây lặp lại `native-libs` và
   # `java-fat-jar` của `bindings.yml`: artifact KHÔNG đi qua được giữa hai
   # workflow, nên không chia sẻ lại được.
+  publish-rubygems:
+    name: RubyGems
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg]
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      # Cần checkout: bước đẩy chạy `bindings/ruby/ci/push_gems.sh` từ kho.
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - uses: actions/download-artifact@v8
+        with:
+          name: gems
+          path: gems
+      # Ghim TAG, không phải `@main`. README của action chỉ cho ví dụ `@main`,
+      # nhưng kho có tag thật và bài học `jetli/wasm-pack-action` ở trên nói rõ
+      # một ref trôi nổi hỏng thế nào trong một workflow không rút lại được.
+      # Không có tag `v2` trôi nổi, nên phải ghim bản cụ thể.
+      #
+      # `owner` chỉ cần khi đẩy một gem CHƯA TỒN TẠI qua pending trusted
+      # publisher — đúng trường hợp này. Lấy ID ở trang Pending Trusted
+      # Publishers của tài khoản RubyGems.
+      - uses: rubygems/configure-rubygems-credentials@v2.2.0
+        with:
+          owner: ${{ secrets.RUBYGEMS_OWNER_ID }}
+      # Sáu lần `gem push` là sáu giao dịch; script lo thứ tự để một lần hỏng
+      # giữa chừng không để lại trạng thái tệ nhất.
+      - run: bindings/ruby/ci/push_gems.sh gems
+
+  publish-nuget:
+    name: NuGet
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg]
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/download-artifact@v8
+        with:
+          name: nupkg
+          path: nupkg
+      # Đổi OIDC token lấy một API key sống 1 giờ, dùng được đúng một lần.
+      # `user` là username trên nuget.org, không phải email.
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - run: >-
+          dotnet nuget push nupkg/*.nupkg
+          --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
+          --source https://api.nuget.org/v3/index.json
+
   native-libs:
     name: native lib · thư viện native (${{ matrix.platform }})
     needs: check
@@ -431,6 +493,65 @@ jobs:
           path: out-static/
           retention-days: 7
 
+  gem:
+    name: gem · gem Ruby cho từng nền tảng
+    needs: native-libs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: native
+      # Năm gem platform cộng một gem chung. Vì sao không gộp một gem: thư viện
+      # nằm ở `vendor/` tại MỘT đường dẫn cố định, không có hậu tố kiến trúc.
+      - run: bindings/ruby/ci/build_gems.sh "$GITHUB_WORKSPACE/native"
+      # Dựng xong không có nghĩa là dựng đúng: một gem platform thiếu `vendor/`
+      # vẫn cài được rồi mới chết lúc `require` ở máy người dùng.
+      - run: ruby bindings/ruby/ci/check_gems.rb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gems
+          path: bindings/ruby/*.gem
+          retention-days: 7
+
+  nupkg:
+    name: nupkg · gói NuGet
+    needs: native-libs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: native
+      # Khác gem Ruby: MỘT gói mang cả năm nền tảng, vì NuGet chọn theo RID lúc
+      # chạy.
+      - run: bindings/dotnet/ci/stage_natives.sh "$GITHUB_WORKSPACE/native"
+      - run: dotnet pack bindings/dotnet/src/Vietpii/Vietpii.csproj -c Release -o nupkg
+      # `dotnet pack` không chạy test, nên nó hỏng theo kiểu riêng: gói cài
+      # được rồi ném DllNotFoundException vì thư viện nằm sai đường dẫn.
+      - run: |
+          python3 bindings/dotnet/ci/check_package.py nupkg \
+            runtimes/linux-x64/native/libvietpii_ffi.so \
+            runtimes/linux-arm64/native/libvietpii_ffi.so \
+            runtimes/osx-x64/native/libvietpii_ffi.dylib \
+            runtimes/osx-arm64/native/libvietpii_ffi.dylib \
+            runtimes/win-x64/native/vietpii_ffi.dll
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nupkg
+          path: nupkg/*.nupkg
+          retention-days: 7
+
   java-jar:
     name: Java fat jar · jar nhúng mọi nền tảng
     needs: native-libs
@@ -471,7 +592,8 @@ jobs:
 
   github-release:
     name: GitHub Release
-    needs: [publish-crates, publish-pypi, publish-pypi-llm, publish-npm, java-jar]
+    needs: [publish-crates, publish-pypi, publish-pypi-llm, publish-npm,
+            publish-rubygems, publish-nuget, java-jar]
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
@@ -505,4 +627,6 @@ jobs:
             $pre \
             artifacts/wheels-*/* artifacts/llm-wheels-*/* \
             artifacts/npm-pkg/*.wasm \
-            artifacts/java-jar/*.jar
+            artifacts/java-jar/*.jar \
+            artifacts/gems/*.gem \
+            artifacts/nupkg/*.nupkg
