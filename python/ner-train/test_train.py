@@ -9,7 +9,15 @@ import json
 import tempfile
 from pathlib import Path
 
-from train import IGNORE, LABEL2ID, LABELS, align_labels, normalize_tag, read_jsonl
+from train import (
+    IGNORE,
+    LABEL2ID,
+    LABELS,
+    align_labels,
+    describe_discarded_head,
+    normalize_tag,
+    read_jsonl,
+)
 
 
 def test_label_set_shape():
@@ -109,3 +117,43 @@ def test_missing_labels_is_reported():
     else:
         raise AssertionError("phải báo lỗi")
     Path(path).unlink()
+
+
+# `--base` là một checkpoint NER sẵn có: `ignore_mismatched_sizes=True` cho phép
+# nạp nó, nhưng cũng nuốt im mọi lệch kích thước khác. Câu thông báo là thứ duy
+# nhất cho người chạy biết trọng số nào vừa bị vứt, nên nó phải đúng.
+
+#: Đúng bộ nhãn của undertheseanlp/vietnamese-ner-v1.4.0a2.
+UTS_LABELS = dict(
+    enumerate(
+        ["B-LOC", "B-MISC", "B-ORG", "B-PER", "I-LOC", "I-MISC", "I-ORG", "I-PER", "O"]
+    )
+)
+
+
+def test_checkpoint_with_its_own_label_set_is_reported():
+    note = describe_discarded_head(UTS_LABELS, "undertheseanlp/vietnamese-ner-v1.4.0a2")
+    assert note is not None
+    assert "9 nhãn" in note
+    assert "B-PER" in note and "I-ORG" in note
+    # Phải nói rõ cái gì mất và cái gì giữ, không chỉ là "có lệch".
+    assert "BỎ" in note
+    assert "thân encoder được giữ" in note
+
+
+def test_bare_encoder_says_nothing():
+    # Encoder trần mang id2label giả; đó không phải một đầu phân loại thật.
+    assert describe_discarded_head({0: "LABEL_0", 1: "LABEL_1"}, "xlm-roberta-base") is None
+    assert describe_discarded_head({}, "xlm-roberta-base") is None
+
+
+def test_checkpoint_already_matching_says_nothing():
+    # Nạp lại mô hình của chính vietpii: không có gì bị vứt.
+    assert describe_discarded_head(dict(enumerate(LABELS)), "out/") is None
+
+
+def test_label_count_comes_from_the_dict_not_the_named_set():
+    # Hai nhãn trùng tên nhưng đầu vẫn 3 chỗ: số phải là 3, không phải 2.
+    note = describe_discarded_head({0: "O", 1: "B-PER", 2: "B-PER"}, "x")
+    assert note is not None
+    assert "3 nhãn" in note

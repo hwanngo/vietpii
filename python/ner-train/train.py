@@ -76,6 +76,29 @@ def normalize_tag(tag: str) -> str:
     return f"{prefix}-{entity}" if entity in ENTITIES else "O"
 
 
+def describe_discarded_head(base_labels: dict, base: str) -> str | None:
+    """Câu cần in khi `--base` mang sẵn một đầu phân loại khác bộ nhãn của ta.
+
+    Trả ``None`` khi không có gì để nói: encoder trần (id2label giả dạng
+    ``LABEL_0``) hoặc checkpoint tình cờ đúng số nhãn.
+
+    Tách riêng ra đây vì ``ignore_mismatched_sizes=True`` nuốt lệch kích thước
+    trong im lặng, kể cả lệch do gõ nhầm ``--base``; câu này là thứ duy nhất báo
+    cho người chạy biết trọng số nào vừa bị vứt.
+    """
+    named = sorted({v for v in base_labels.values() if not v.startswith("LABEL_")})
+    if not named or len(base_labels) == len(LABELS):
+        return None
+    return (
+        f"`{base}` mang đầu phân loại {len(base_labels)} nhãn "
+        f"({', '.join(named)}).\n"
+        f"vietpii cần {len(LABELS)} nhãn ({', '.join(LABELS)}), nên đầu đó bị BỎ "
+        "và thay bằng đầu mới khởi tạo ngẫu nhiên.\n"
+        "Phần thân encoder được giữ — đó là toàn bộ cái lợi của việc xuất phát "
+        "từ một checkpoint NER."
+    )
+
+
 def align_labels(tags: list[str], word_ids: list[int | None]) -> list[int]:
     """Gióng nhãn mức-từ sang nhãn mức-subword.
 
@@ -202,6 +225,7 @@ def main() -> None:
         )
 
     from transformers import (
+        AutoConfig,
         AutoModelForTokenClassification,
         AutoTokenizer,
         DataCollatorForTokenClassification,
@@ -216,11 +240,27 @@ def main() -> None:
         dev_rows = segment_rows(dev_rows)
 
     tokenizer = AutoTokenizer.from_pretrained(args.base)
+
+    # `--base` có thể là một checkpoint NER sẵn có, không chỉ một encoder trần.
+    # Checkpoint ấy mang đầu phân loại của BỘ NHÃN CỦA NÓ — thường 9 nhãn
+    # PER/LOC/ORG/MISC — còn ta cần 5. Thiếu `ignore_mismatched_sizes` thì
+    # `from_pretrained` chết ngay vì lệch kích thước.
+    #
+    # Nhưng cờ ấy im lặng một cách nguy hiểm: nó nuốt luôn mọi lệch kích thước
+    # khác, kể cả do gõ nhầm tên `--base`. Đây đúng là kiểu lỗi mà đầu file đã
+    # cảnh báo — không báo gì, chỉ học sai. Nên ta đọc config trước và NÓI RA
+    # cái gì sắp bị bỏ, thay vì để transformers bỏ trong im lặng.
+    base_labels = getattr(AutoConfig.from_pretrained(args.base), "id2label", None) or {}
+    note = describe_discarded_head(base_labels, args.base)
+    if note:
+        print(note)
+
     model = AutoModelForTokenClassification.from_pretrained(
         args.base,
         num_labels=len(LABELS),
         id2label=dict(enumerate(LABELS)),
         label2id=LABEL2ID,
+        ignore_mismatched_sizes=True,
     )
 
     trainer = Trainer(

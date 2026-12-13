@@ -69,14 +69,48 @@ Tóm lại những gì đáng biết ở đây:
 
 ## Mô hình nền
 
-**`vinai/phobert-base`** (MIT).
+`--base` nhận cả một encoder trần lẫn một checkpoint NER đã huấn luyện sẵn. Ba
+đường đã kiểm (ngày 2026-12-13, hỏi thẳng API của Hugging Face):
 
-**Không dùng `phobert-base-v2`**: nó là **AGPL v3**, không tương thích với giấy
-phép MIT/Apache-2.0 của thư viện này. `train.py` từ chối thẳng nếu thấy tên đó
-trong `--base`.
+| `--base` | Giấy phép | Tải không cần đăng nhập | Cần `--segment` |
+|---|---|---|---|
+| `undertheseanlp/vietnamese-ner-v1.4.0a2` | Apache-2.0 | ✅ | ❌ |
+| `FacebookAI/xlm-roberta-base` | MIT | ✅ | ❌ |
+| `vinai/phobert-base` | MIT | **❌ bị gate** | ✅ |
+
+**`vinai/phobert-base` bị gate.** `GET .../resolve/main/config.json` trả **401**
+và API khai `gated: "auto"`, nên công thức dưới đây **không chạy nguyên văn** với
+mặc định của `train.py`: phải có tài khoản Hugging Face, chấp nhận điều khoản,
+rồi `huggingface-cli login`.
+
+**`undertheseanlp/vietnamese-ner-v1.4.0a2` không cần tách từ.** Vocab của nó có
+38 168 token, **0 token chứa `_`** và 12 189 token `##` — tức WordPiece trên văn
+bản chưa tách từ, khác PhoBERT. Nên đường này bỏ được cả VnCoreNLP lẫn Java.
+Đổi lại: README của model không nói nó huấn luyện trên dữ liệu gì.
+
+**Về `phobert-base-v2`:** `train.py` từ chối thẳng tên này, lý do ghi là AGPL v3.
+Hai tín hiệu công khai lại nói khác — Hugging Face gắn thẻ `license:mit`, và repo
+`VinAIResearch/PhoBERT` trên GitHub là MIT. File `LICENSE` trong chính repo model
+thì **không đọc được vì nằm sau cổng gate**, nên mâu thuẫn này chưa ngã ngũ. Chỗ
+chặn vẫn giữ: sai theo hướng thận trọng chỉ tốn một model nền, không tốn rủi ro
+giấy phép.
 
 PhoBERT cần **tách từ** trước khi tokenize (`--segment`, qua VnCoreNLP, cần
-Java). Lựa chọn thay thế: `xlm-roberta-base` (MIT, không cần tách từ, nặng hơn).
+Java); hai lựa chọn kia thì không.
+
+### Xuất phát từ một checkpoint NER
+
+Checkpoint NER sẵn có mang đầu phân loại của **bộ nhãn của nó** — underthesea là
+9 nhãn `PER/LOC/ORG/MISC` — còn vietpii cần 5. `train.py` nạp được nhờ
+`ignore_mismatched_sizes=True`, và **đầu cũ bị vứt**: cái giữ lại là phần thân
+encoder, vốn đã quen việc gán nhãn chuỗi. Đó là toàn bộ cái lợi; đừng mong nó
+mang theo tri thức về nhãn.
+
+Cờ ấy nuốt im mọi lệch kích thước, kể cả lệch do gõ nhầm `--base`, nên
+`describe_discarded_head` in ra đúng cái gì vừa bị bỏ. Hàm này có test riêng,
+cùng lý do `align_labels` có: hỏng ở đây thì không báo gì, chỉ học sai.
+
+`ADDRESS` **không phải** `LOC`. Đừng ánh xạ nhãn cũ sang nhãn mới.
 
 ## Huấn luyện
 
@@ -86,9 +120,14 @@ cargo run --release -p vietpii-gen -- -n 20000  --seed 2 --bio -o data/dev.jsonl
 
 cd python/ner-train
 pip install -r requirements.txt
-python train.py --train ../../data/train.jsonl --dev ../../data/dev.jsonl --out out/
+python train.py --train ../../data/train.jsonl --dev ../../data/dev.jsonl --out out/ \
+  --base undertheseanlp/vietnamese-ner-v1.4.0a2
 python export_onnx.py --model out/ --out ../../models/vietpii-ner
 ```
+
+`--base` ở đây là một checkpoint NER sẵn có, nên **không cần `--segment`**. Bỏ
+`--base` đi thì `train.py` dùng mặc định `vinai/phobert-base`, vốn bị gate và cần
+`--segment` — xem [Mô hình nền](#mô-hình-nền).
 
 `export_onnx.py` **tự kiểm sau khi xuất**: chạy cả PyTorch và ONNX trên cùng mấy
 câu rồi so nhãn, và dừng nếu lệch. Xuất sai mô hình là kiểu lỗi không lộ ra cho
