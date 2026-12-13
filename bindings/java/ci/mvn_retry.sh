@@ -13,7 +13,11 @@
 # Dùng: ci/mvn_retry.sh <tham số cho mvn...>
 set -uo pipefail
 
-attempts=3
+# 5 lần, nghỉ 30/60/120/240 giây — tổng 7,5 phút. Ba lần trong 90 giây là không
+# đủ: Central đã trả 429 suốt cả ba lần ở hai lần chạy liên tiếp. Số này chỉ cần
+# đủ cho LẦN ĐẦU với một khoá cache mới; sau khi repo được lưu đầy đủ thì job
+# không còn chạm tới Central nữa.
+attempts=5
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 
@@ -28,7 +32,7 @@ for attempt in $(seq 1 "$attempts"); do
   fi
 
   if [ "$attempt" -lt "$attempts" ]; then
-    wait=$((attempt * 30))
+    wait=$((30 * (1 << (attempt - 1))))
     echo "::warning::mvn hỏng lần $attempt vì tải artifact; đợi ${wait}s rồi thử lại"
     sleep "$wait"
   fi

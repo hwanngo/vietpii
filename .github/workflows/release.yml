@@ -550,7 +550,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '22'
-          cache: maven
+      # KHÔNG dùng `cache: maven` của setup-java ở job đóng gói. Khoá nó sinh ra là
+      # `setup-java-<os>-maven-<hash pom.xml>`, giống hệt khoá của job `mvn test`
+      # — và cache là của cả kho, nên hai workflow cũng đụng nhau. Job test chạy
+      # nhanh hơn nên nó lưu trước, mà `mvn test` KHÔNG cần maven-jar-plugin;
+      # `actions/cache` thì không ghi đè khoá đã tồn tại, nên cache "đầy đủ" của
+      # job này không bao giờ được lưu. Kết quả: mọi lần đóng gói đều phải xin
+      # Central, và gặp 429 là đỏ. Đúng chuỗi đã làm rc.3 và hai commit sau đó đỏ.
+      #
+      # `restore-keys` còn chữa nốt nguyên nhân thứ hai: `pom.xml` đổi ở MỌI lần
+      # phát hành, nên khoá chính trượt đúng vào lúc tệ nhất. Tiền tố cho nó mượn
+      # lại repo của lần trước thay vì tải nguội từ đầu.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-package-${{ hashFiles('bindings/java/pom.xml') }}
+          restore-keys: maven-package-
       - uses: actions/download-artifact@v8
         with:
           pattern: native-*
