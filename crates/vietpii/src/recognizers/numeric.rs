@@ -243,7 +243,12 @@ fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
 fn national_id_and_personal_tax(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     if run.digits.len() == 10 {
         // MST cá nhân kiểu cũ 10 số. Từ 01/7/2025 MST cá nhân là số định danh
-        // 12 số (TT 86/2024/TT-BTC), nên một MST 10 số trong dữ liệu hôm nay
+        // 12 số (khoản 2 Điều 38 TT 86/2024/TT-BTC; MST do cơ quan thuế cấp cho
+        // cá nhân chỉ dùng đến hết 30/6/2025). TT 86/2024 đã bị TT 90/2026/TT-BTC
+        // thay thế từ 01/7/2026 và nội dung bản mới CHƯA được đối chiếu — xem
+        // mục tương ứng trong `docs/verification.md`. Quy tắc dưới đây giữ
+        // nguyên vì nó nói về dữ liệu lịch sử, thứ không đổi theo văn bản mới.
+        // Nên một MST 10 số trong dữ liệu hôm nay
         // gần như luôn là của doanh nghiệp. Chỉ gán nhãn cá nhân khi văn bản
         // nói rõ, còn lại để `company_tax` xử lý.
         let (b, note) = boost(doc, Entity::PersonalTaxId, run);
@@ -330,7 +335,8 @@ fn national_id_and_personal_tax(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec
     }
     emit(out, f);
 
-    // Từ 01/7/2025, MST cá nhân chính là số định danh cá nhân (TT 86/2024/TT-BTC).
+    // Từ 01/7/2025, MST cá nhân chính là số định danh cá nhân (TT 86/2024/TT-BTC,
+    // nay là TT 90/2026/TT-BTC — bản mới chưa đối chiếu).
     // Nếu ngữ cảnh nói "MST" thì nhãn đúng hơn là MST cá nhân.
     if b_tax > 0.0 {
         let mut t = Finding::new(

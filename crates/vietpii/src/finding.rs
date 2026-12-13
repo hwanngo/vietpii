@@ -162,9 +162,25 @@ fn drop_contained(mut findings: Vec<Finding>) -> Vec<Finding> {
             Some((end, start)) => end > f.end || (end == f.end && start < f.start),
             None => false,
         };
-        match best {
-            Some((end, _)) if f.end <= end => {}
-            _ => best = Some((f.end, f.start)),
+        // `Entity::Url` là **chú thích bao**, không phải một tuyên bố cạnh tranh:
+        // nó khai "đoạn này là một URL", chứ không khai "đoạn này là của tôi".
+        // Để nó làm container thì nó nuốt sạch PII nằm trong query string, rồi
+        // chính nó lại bị `retain` loại ra ở `analyze` vì URL không nằm trong bộ
+        // mặc định — nên `?sdt=0912345678&cccd=079123456789` ra **rỗng**, dù cả
+        // hai giá trị đều được nhận đúng khi tắt URL đi. Query string là một
+        // trong những đường rò PII phổ biến nhất, nên đây là mất mát thật.
+        //
+        // Bỏ nó khỏi vai trò container là đủ, không cần đụng gì thêm:
+        // `keep_best_of_overlaps` xếp theo điểm giảm dần, nên PHONE 1,00 và
+        // NATIONAL_ID 0,95 được nhận trước, còn URL 0,70 chồng lên cả hai nên tự
+        // rụng. Đầu ra vẫn không chồng lấn, đúng hợp đồng của `analyze`.
+        //
+        // Một URL không chứa PII thì vẫn là kết quả duy nhất ở đó và vẫn ra.
+        if f.entity != Entity::Url {
+            match best {
+                Some((end, _)) if f.end <= end => {}
+                _ => best = Some((f.end, f.start)),
+            }
         }
         if !swallowed {
             out.push(f);

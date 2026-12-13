@@ -25,7 +25,8 @@ Họ tên	Căn cước	Điện thoại	Địa chỉ
 {"id":8812,"email":"[[EMAIL|mai.khuyen84@example.com]]","ip":"[[IP_ADDRESS|203.0.113.45]]","imei":"[[DEVICE_ID|490154203237518]]"}
 {"nguoi_nhan":{"ten":"[[PERSON|Hồ Văn Thuyền]]","dia_chi":"[[ADDRESS|144B Ngõ 32 Đường Số 7, P. Hòa Thạnh, Q. Tân Phú]]"},"phi":32000}
 {"driver":{"name":"[[PERSON|Đoàn Minh Khoát]]","plate":"[[LICENSE_PLATE|51H12345]]","license":"[[DRIVER_LICENSE|790123456789]]"}}
-{"bhyt":"[[HEALTH_INSURANCE|GD4790987654321]]","bhxh":"[[SOCIAL_INSURANCE|0122334455]]","mst":"[[PERSONAL_TAX_ID|8123456789012]]"}
+# `mst` 13 số là của đơn vị phụ thuộc, không phải cá nhân — xem 02-formats.txt.
+{"bhyt":"[[HEALTH_INSURANCE|GD4790987654321]]","bhxh":"[[SOCIAL_INSURANCE|0122334455]]","mst":"[[COMPANY_TAX_ID|8123456789012]]"}
 {"order":"DH-2026-0048812","status":"SHIPPED","updated_at":"2026-11-03T14:32:11+07:00"}
 2026-12-04 03:12:44 INFO login ok user=[[EMAIL|k.nghia+kho07@sm-group.example.vn]] from=[[IP_ADDRESS|192.168.14.77]]
 2026-12-04 03:13:02 WARN kyc mismatch cccd=[[NATIONAL_ID|079123456789]] name=[[PERSON|Trần Thị Mai Khuyên]]

@@ -133,6 +133,7 @@ impl Recognizer for PatternRecognizer {
         passports(doc, out);
         health_cards(doc, out);
         mac_addresses(doc, out);
+        ipv6_addresses(doc, out);
     }
 }
 
@@ -499,6 +500,81 @@ fn mac_addresses(doc: &Doc<'_>, out: &mut Vec<Finding>) {
             NAME,
         )
         .note("địa chỉ MAC: 6 cặp hex");
+        if let Some(n) = note {
+            f = f.note(n);
+        }
+        out.push(f);
+    }
+}
+
+/// Địa chỉ IPv6.
+///
+/// Đi đường riêng, không dùng `DigitRun` như IPv4: IPv6 có dấu hai chấm và chữ
+/// hex nên nó không bao giờ gộp thành một dãy chữ số. `eval/external` bắt được
+/// thiếu sót này — `2001:db8:0:1234::9f2a` không ra thực thể nào.
+///
+/// Ứng viên là đoạn dài nhất chỉ gồm hex, `:` và `.` (chấm để nhận đuôi IPv4
+/// nhúng, `::ffff:192.0.2.1`). Việc sàng để `is_ipv6_address` lo; ở đây chỉ
+/// thêm điều kiện hai đầu không dính chữ, để không cắt giữa một token dài hơn.
+fn ipv6_addresses(doc: &Doc<'_>, out: &mut Vec<Finding>) {
+    fn is_candidate_byte(b: u8) -> bool {
+        b.is_ascii_hexdigit() || b == b':' || b == b'.'
+    }
+
+    let text = doc.text;
+    let bytes = text.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if !is_candidate_byte(bytes[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && is_candidate_byte(bytes[i]) {
+            i += 1;
+        }
+        // Dấu chấm cuối câu bị nuốt vào ứng viên, vì `.` nằm trong tập ký tự để
+        // nhận đuôi IPv4 nhúng (`::ffff:192.0.2.1`). Một địa chỉ IPv6 không bao
+        // giờ kết thúc bằng `.`, nên cắt đi là an toàn — và nếu không cắt thì
+        // `… là 2001:db8:0:1234::9f2a.` không khớp gì cả, đúng ca mà
+        // `eval/external` hỏi.
+        let mut end = i;
+        while end > start && bytes[end - 1] == b'.' {
+            end -= 1;
+        }
+
+        // Hai đầu không được là chữ/số ngoài tập ứng viên: `xyz2001:db8::1` thì
+        // đoạn bắt được chỉ là phần đuôi, và đó không phải một địa chỉ.
+        let left_ok = start == 0
+            || !text[..start]
+                .chars()
+                .next_back()
+                .is_some_and(char::is_alphanumeric);
+        let right_ok = end == bytes.len()
+            || !text[end..]
+                .chars()
+                .next()
+                .is_some_and(char::is_alphanumeric);
+        if !left_ok || !right_ok {
+            continue;
+        }
+
+        let Some(cand) = text.get(start..end) else {
+            continue;
+        };
+        if !crate::validate::is_ipv6_address(cand) {
+            continue;
+        }
+
+        let (b, note) = kw(doc, Entity::IpAddress, start..end);
+        let mut f = Finding::new(
+            Entity::IpAddress,
+            start..end,
+            (0.50 + b).clamp(0.0, 1.0),
+            cand,
+            NAME,
+        )
+        .note("đúng dạng IPv6");
         if let Some(n) = note {
             f = f.note(n);
         }

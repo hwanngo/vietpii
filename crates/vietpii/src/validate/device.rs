@@ -99,3 +99,40 @@ mod tests {
         }
     }
 }
+
+/// Chuỗi này có phải một địa chỉ IPv6 **đáng coi là địa chỉ** không.
+///
+/// Phép phân tích để `std::net::Ipv6Addr` lo, vì viết tay một bộ phân tích IPv6
+/// đúng — tám nhóm, rút gọn `::`, đuôi IPv4 nhúng — là tự chuốc lấy lỗi. Phần
+/// việc ở đây là **thu hẹp** lại những gì bộ phân tích chấp nhận.
+///
+/// Lý do cần thu hẹp: `Ipv6Addr` nhận cả những chuỗi mà trong văn bản thật
+/// không phải địa chỉ. `d::` parse thành `000d::` hoàn toàn hợp lệ — mà `d::`
+/// là đoạn nằm giữa `std::net` trong bất kỳ mã Rust nào. Không có hàng rào này
+/// thì mọi đường dẫn module trong một đoạn mã dán vào đều bị che.
+///
+/// Hai điều kiện thêm:
+/// - ít nhất hai dấu `:`, để `12:30` và `1.2.3.4` không lọt vào;
+/// - ít nhất bốn chữ số hex, đủ loại `d::`, `::1`, `a::b`.
+///
+/// Giá phải trả: `::1` (loopback) bị bỏ qua. Chấp nhận được — địa chỉ loopback
+/// không định danh ai, còn một đoạn mã bị che nhầm thì hỏng hẳn văn bản.
+///
+/// ```
+/// use vietpii::validate::is_ipv6_address;
+/// assert!(is_ipv6_address("2001:db8:0:1234::9f2a"));
+/// assert!(is_ipv6_address("fe80::1ff:fe23:4567:890a"));
+/// assert!(!is_ipv6_address("d::"));         // nằm trong `std::net`
+/// assert!(!is_ipv6_address("::1"));         // loopback, quá ít hex
+/// assert!(!is_ipv6_address("10:30:45"));    // giờ phút giây
+/// assert!(!is_ipv6_address("192.168.1.1")); // IPv4 đi đường khác
+/// ```
+pub fn is_ipv6_address(s: &str) -> bool {
+    if s.bytes().filter(|b| *b == b':').count() < 2 {
+        return false;
+    }
+    if s.bytes().filter(|b| b.is_ascii_hexdigit()).count() < 4 {
+        return false;
+    }
+    s.parse::<std::net::Ipv6Addr>().is_ok()
+}

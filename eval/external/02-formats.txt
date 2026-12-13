@@ -19,8 +19,22 @@ Giấy tờ cũ còn ghi số CMND [[OLD_ID_CARD|023456789]].
 Trong sổ hộ khẩu cũ, số CMND được viết là [[OLD_ID_CARD|023 456 789]].
 Chứng minh nhân dân số [[OLD_ID_CARD|183774521]] đã hết hiệu lực từ lâu.
 Mã số thuế cá nhân của người khai là [[PERSONAL_TAX_ID|8123456789]].
-Trên tờ khai, mã số thuế ghi [[PERSONAL_TAX_ID|8123456789-001]] cho đơn vị phụ thuộc.
-Phần mềm kế toán nhận mã số thuế mười ba số [[PERSONAL_TAX_ID|8123456789012]].
+# MST 13 chữ số (10 số + 3 số) là của ĐƠN VỊ PHỤ THUỘC: khoản 4 Điều 5
+# TT 86/2024/TT-BTC, 10 số đầu lấy từ mã số thuế của đơn vị chủ quản. Nó luôn
+# thuộc về một tổ chức, không bao giờ của cá nhân — và chính câu dưới đây viết
+# "cho đơn vị phụ thuộc". Thêm nữa, từ 01/7/2025 số định danh cá nhân thay thế
+# hoàn toàn mã số thuế cá nhân, nên một MST do cơ quan thuế cấp cho cá nhân chỉ
+# còn trong dữ liệu trước 30/6/2025.
+#
+# Nhãn cũ ở đây là PERSONAL_TAX_ID, tức bộ đo đòi thư viện coi mã số thuế của
+# một chi nhánh doanh nghiệp là dữ liệu cá nhân. `numeric.rs` cố tình không làm
+# thế, và dẫn đúng điều luật ấy ngay tại chỗ. Sửa nhãn, không sửa mã.
+#
+# COMPANY_TAX_ID không nằm trong bộ mặc định, nên `score_sample` bỏ qua hai nhãn
+# này khi chạy mặc định — đúng ý: thư viện không che MST doanh nghiệp. Bật
+# COMPANY_TAX_ID lên thì chúng được chấm.
+Trên tờ khai, mã số thuế ghi [[COMPANY_TAX_ID|8123456789-001]] cho đơn vị phụ thuộc.
+Phần mềm kế toán nhận mã số thuế mười ba số [[COMPANY_TAX_ID|8123456789012]].
 Hộ chiếu phổ thông số [[PASSPORT|C1234567]] còn hạn đến năm 2030.
 Trên vé máy bay in số hộ chiếu [[PASSPORT|B9876543]] và hạng vé phổ thông.
 Hộ chiếu cũ [[PASSPORT|N1593572]] đã được thu hồi khi làm mẫu mới.

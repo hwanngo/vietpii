@@ -205,3 +205,68 @@ fn a_possible_rival_still_vetoes_a_phone() {
         "MST doanh nghiệp 10 số phải vẫn thắng giả thiết điện thoại"
     );
 }
+
+/// IPv6 phải được nhận; nó từng không có đường nào để được nhận.
+///
+/// IPv4 đi qua `DigitRun`, vốn chỉ gộp chữ số và dấu phân cách. IPv6 có dấu hai
+/// chấm và chữ hex nên nó không bao giờ thành một dãy chữ số, và không ai viết
+/// đường riêng cho nó.
+#[test]
+fn ipv6_is_recognised() {
+    assert_eq!(
+        values_of(
+            "Bản ghi IPv6 cho phiên này là 2001:db8:0:1234::9f2a.",
+            Entity::IpAddress
+        ),
+        vec!["2001:db8:0:1234::9f2a"],
+        "dấu chấm cuối câu phải bị cắt khỏi địa chỉ"
+    );
+}
+
+/// Và đoạn mã Rust dán vào văn bản thì **không** được coi là địa chỉ IPv6.
+///
+/// `std::net` chứa `d::`, mà `d::` parse thành `000d::` hợp lệ. Không có hàng
+/// rào bốn chữ số hex thì mọi đường dẫn module đều bị che.
+#[test]
+fn a_rust_path_is_not_an_ipv6_address() {
+    assert!(
+        values_of(
+            "use std::net::Ipv6Addr; std::collections::HashMap::new()",
+            Entity::IpAddress
+        )
+        .is_empty()
+    );
+}
+
+/// PII trong query string không được biến mất.
+///
+/// `Entity::Url` trùm cả URL và từng nuốt mọi thứ nằm trong, rồi chính nó bị
+/// lọc ra vì URL không thuộc bộ mặc định — nên cả hai giá trị dưới đây ra rỗng,
+/// dù engine nhận đúng cả hai khi tắt URL. Query string là một trong những
+/// đường rò PII phổ biến nhất.
+#[test]
+fn pii_inside_a_query_string_survives_the_url_annotation() {
+    let url = "https://crm.example.vn/khach-hang?sdt=0912345678&cccd=079123456789";
+    assert_eq!(values_of(url, Entity::Phone), vec!["0912345678"]);
+    assert_eq!(values_of(url, Entity::NationalId), vec!["079123456789"]);
+
+    // Và phép che phải giữ nguyên khung URL, chỉ thay giá trị.
+    assert_eq!(
+        Engine::rules_only().redact_default(url).text,
+        "https://crm.example.vn/khach-hang?sdt=<PHONE_1>&cccd=<NATIONAL_ID_1>"
+    );
+}
+
+/// Mặt kia: một URL **không** chứa PII vẫn phải còn là một kết quả URL.
+#[test]
+fn a_clean_url_is_still_reported() {
+    let engine = Engine::builder()
+        .entities([Entity::Url])
+        .build()
+        .expect("bộ thực thể chỉ có URL phải dựng được");
+    let found = engine.analyze("Xem tại https://example.vn/huong-dan/cai-dat nhé.");
+    assert_eq!(
+        found.iter().map(|f| f.text.as_str()).collect::<Vec<_>>(),
+        vec!["https://example.vn/huong-dan/cai-dat"]
+    );
+}
