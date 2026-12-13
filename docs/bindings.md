@@ -237,10 +237,16 @@ ngôn ngữ chủ thì thành một cái bẫy **rò rỉ dữ liệu**: `restor
 của mô hình)` gặp câu trả lời rỗng sẽ nhả ra toàn bộ văn bản gốc, kèm dữ liệu
 cá nhân thật, đúng chỗ người viết đang chờ một chuỗi rỗng.
 
-`bindings/go` và `bindings/dotnet` chặn chuỗi rỗng ngay trong binding và trả
+Cả bốn binding đi qua C ABI — `bindings/go`, `bindings/java`,
+`bindings/ruby`, `bindings/dotnet` — chặn chuỗi rỗng ngay trong binding và trả
 về chuỗi rỗng; ai muốn hành vi sentinel thì gọi `restore`/`Restore`, nơi nó là
-điều duy nhất phương thức ấy làm. **`bindings/ruby` chưa chặn** —
-`restore_in("")` ở đó vẫn trả về cả văn bản đã khôi phục.
+điều duy nhất phương thức ấy làm. Ruby là cái chặn sau cùng, ở `0.1.0-rc.4`:
+`0.1.0-rc.3` phát hành lên RubyGems khi `restore_in("")` ở đó còn trả về cả văn
+bản đã khôi phục.
+
+Python và WASM/JS không dính: Python đi thẳng PyO3 vào lõi, còn WASM không lộ
+`restore_in` ra ngoài. Sentinel chỉ tồn tại ở `crates/vietpii-ffi`, không ở lõi
+— `Redaction::restore()` của lõi chính là `restore_in(&self.text)`.
 
 ## Tùy chọn chưa có ở mọi binding
 

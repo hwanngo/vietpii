@@ -129,6 +129,9 @@ side once it answers.
 ```ruby
 r.restore_in("Đã ghi nhận <PERSON_1> với số <PHONE_1>.")
 # => "Đã ghi nhận Nguyễn Thị Hà với số 0912345678."
+
+r.restore_in("")      # => "" — không phải văn bản gốc. Xem bên dưới.
+# => "Đã ghi nhận Nguyễn Thị Hà với số 0912345678."
 ```
 
 Five operators: `Operator.label`, `.remove`, `.mask(keep_last:, char:)`,
@@ -165,6 +168,26 @@ r.restores_exactly?   # => false
 
 Both tests are pinned in `test_vietpii.rb` with the wrong-looking results spelled
 out, so the behaviour cannot drift unnoticed.
+
+### `restore_in("")` returns `""`, not the original
+
+The C ABI underneath reads a length of 0 as "restore the redacted text itself",
+which saves it a function. Passed straight through, that turns the LLM round
+trip into a disclosure: an empty model reply handed to `restore_in` would come
+back as the **whole original text, personal data included**, exactly where the
+caller expected an empty string.
+
+So the binding stops it, and restoring into an empty string gives an empty
+string. `restore` is where the sentinel lives, because restoring the redacted
+text is the only thing that method does.
+
+```ruby
+r.restore_in("")      # => ""
+r.restore             # => "Nguyễn Thị Hà, SĐT 0912345678"
+```
+
+Go, Java and .NET guard it the same way. Ruby was the last one to, in
+`0.1.0-rc.4`; `0.1.0-rc.3` shipped to RubyGems without the guard.
 
 ## Licence
 

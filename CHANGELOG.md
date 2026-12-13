@@ -11,6 +11,12 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ### Sửa
 
+- **`restore_in("")` ở gem Ruby không còn nhả ra văn bản gốc.** Tầng C ABI coi
+  độ dài 0 là "khôi phục chính văn bản đã che", nên một câu trả lời rỗng của mô
+  hình đưa vào `restore_in` sẽ trả về toàn bộ văn bản gốc kèm dữ liệu cá nhân
+  thật — đúng chỗ người gọi đang chờ một chuỗi rỗng. Go, Java và .NET đã chặn từ
+  trước; Ruby là binding cuối cùng còn hở, và `0.1.0-rc.3` đã lên RubyGems kèm
+  lỗ ấy. `restore` vẫn dùng sentinel, vì đó là việc duy nhất nó làm.
 - **`vietpii.d.ts` tự biên dịch được.** wasm-bindgen sinh
   `[Symbol.dispose](): void` nhưng không khai thư viện chứa `Symbol.dispose`,
   nên `tsc` với `skipLibCheck: false` — mặc định của chính tsc — và target dưới

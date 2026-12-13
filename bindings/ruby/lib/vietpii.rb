@@ -160,13 +160,29 @@ module Vietpii
 
     # Đưa giá trị thật trở lại trong chính văn bản đã che.
     def restore
-      restore_in(text)
+      # Độ dài 0 là cách tầng C nói "khôi phục chính văn bản đã che". Đây là chỗ
+      # DUY NHẤT được phép dùng sentinel ấy, như Go và Java.
+      restore_native("")
     end
 
     # Đưa giá trị thật trở lại trong `other` — dùng cho câu trả lời của LLM, nơi
     # nhãn còn nguyên nhưng phần chữ quanh nó đã khác.
     def restore_in(other)
-      bytes = other.to_s.dup.force_encoding(Encoding::UTF_8)
+      str = other.to_s
+      # Chuỗi rỗng KHÔNG được xuống tới tầng C. Ở đó độ dài 0 nghĩa là "khôi
+      # phục chính văn bản đã che", nên `restore_in(câu trả lời rỗng của mô
+      # hình)` sẽ nhả ra toàn bộ văn bản gốc kèm dữ liệu cá nhân thật — đúng chỗ
+      # người gọi đang chờ một chuỗi rỗng. Khôi phục trong chuỗi rỗng phải ra
+      # chuỗi rỗng; ai cần hành vi sentinel thì gọi `restore`.
+      return "" if str.empty?
+
+      restore_native(str)
+    end
+
+    private
+
+    def restore_native(str)
+      bytes = str.dup.force_encoding(Encoding::UTF_8)
       raise ArgumentError, "text không phải UTF-8 hợp lệ" unless bytes.valid_encoding?
 
       buf = FFI::MemoryPointer.new(:uint8, bytes.bytesize + 1)
@@ -180,8 +196,6 @@ module Vietpii
         Native.vietpii_owned_str_free(out)
       end
     end
-
-    private
 
     def collect(handle)
       count = Native.vietpii_redaction_mapping_len(handle)

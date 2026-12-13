@@ -153,6 +153,25 @@ class TestRedact < Minitest::Test
                  r.restore_in("Đã ghi nhận <PERSON_1> với số <PHONE_1>.")
   end
 
+  # Tầng C coi độ dài 0 là "khôi phục chính văn bản đã che". Đưa thẳng lên Ruby
+  # thì `restore_in(câu trả lời rỗng của mô hình)` nhả ra cả văn bản gốc kèm dữ
+  # liệu cá nhân thật, đúng chỗ người gọi đang chờ một chuỗi rỗng. Phép thử là
+  # nó KHÔNG chứa PII, không chỉ là nó khác @text.
+  def test_restore_in_empty_does_not_leak_the_original
+    r = @engine.redact(@text)
+
+    assert_equal "", r.restore_in("")
+    assert_equal "", r.restore_in(nil)
+
+    [r.restore_in(""), r.restore_in(nil)].each do |out|
+      refute_includes out, "Nguyễn Thị Hà"
+      refute_includes out, "0912345678"
+    end
+
+    # `restore` thì vẫn phải dùng sentinel: đó là việc duy nhất nó làm.
+    assert_equal @text, r.restore
+  end
+
   def test_mapping_records_each_replacement
     r = @engine.redact(@text)
     assert_equal 3, r.mapping.size
