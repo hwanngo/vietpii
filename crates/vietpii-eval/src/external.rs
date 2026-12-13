@@ -110,9 +110,47 @@ pub fn load_file(path: &Path) -> Result<Vec<Sample>, Box<dyn std::error::Error>>
     let scenario: &'static str = Box::leak(name.clone().into_boxed_str());
 
     let mut out = Vec::new();
-    for (i, line) in body.lines().enumerate() {
-        let line = line.trim_end();
-        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+    // Khối nhiều dòng: các dòng giữa `<<<` và `>>>` thành MỘT mẫu.
+    //
+    // Mặc định mỗi dòng là một mẫu, và điều đó khiến bộ đo **không thể** đo ngữ
+    // cảnh trải nhiều dòng. Một bảng bị xé thành từng hàng rời: hàng
+    // `| 3 | Ksor Hniu | 15.03.1985 | 0309887766 | |` đứng một mình không chứa
+    // dấu hiệu nào nói cột thứ tư là BHXH, vì dòng tiêu đề đã bị tách sang mẫu
+    // khác. Nhãn vàng ở đó đòi thông tin mà chính mẫu không mang.
+    //
+    // Đánh dấu tường minh chứ không gộp theo dòng trống: gộp theo dòng trống sẽ
+    // đổi nghĩa mọi file sẵn có cùng lúc. Chỉ chỗ nào bọc mới đổi.
+    let mut block: Option<(usize, Vec<&str>)> = None;
+    for (i, raw) in body.lines().enumerate() {
+        let line = raw.trim_end();
+        let trimmed = line.trim();
+
+        if let Some((_, lines)) = &mut block {
+            if trimmed == ">>>" {
+                let (first, lines) = block.take().expect("vừa kiểm là Some");
+                let joined = lines.join("\n");
+                let (text, spans) = parse_line(&joined).map_err(|what| ParseError {
+                    file: name.clone(),
+                    line: first,
+                    what,
+                })?;
+                out.push(Sample {
+                    id: out.len(),
+                    scenario,
+                    text,
+                    spans,
+                });
+            } else if !trimmed.starts_with('#') {
+                lines.push(line);
+            }
+            continue;
+        }
+
+        if trimmed == "<<<" {
+            block = Some((i + 1, Vec::new()));
+            continue;
+        }
+        if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
         let (text, spans) = parse_line(line).map_err(|what| ParseError {
@@ -126,6 +164,13 @@ pub fn load_file(path: &Path) -> Result<Vec<Sample>, Box<dyn std::error::Error>>
             text,
             spans,
         });
+    }
+    if let Some((first, _)) = block {
+        return Err(Box::new(ParseError {
+            file: name.clone(),
+            line: first,
+            what: "khối `<<<` không có `>>>` đóng lại".to_string(),
+        }));
     }
     Ok(out)
 }

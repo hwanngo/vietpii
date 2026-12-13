@@ -12,15 +12,29 @@ Họ tên	Căn cước	Điện thoại	Địa chỉ
 [[PERSON|Trần Thị Mai Khuyên]]	[[NATIONAL_ID|079123456789]]	[[PHONE|0912345678]]	[[ADDRESS|25/7 Tân Thịnh, P.12, Q.Bình Thạnh]]
 [[PERSON|Phạm Thị Kim Huyến]]	[[NATIONAL_ID|048901234567]]	[[PHONE|0356778991]]	[[ADDRESS|số 9 Vĩnh Thạnh, Dĩ An, Bình Dương]]
 [[PERSON|Bùi Quang Thản]]	[[OLD_ID_CARD|183774521]]	[[PHONE|0345112334]]	[[ADDRESS|tổ 4, ấp Bình Hòa, xã An Phú, Long Thành]]
+# Mỗi bảng dưới đây là MỘT mẫu, bọc trong `<<<` / `>>>`.
+#
+# Mặc định bộ đo cắt mỗi dòng một mẫu, và cách ấy xé bảng thành những hàng
+# rời: hàng `| 3 | Ksor Hniu | ... | 0309887766 | |` đứng một mình không
+# mang dấu hiệu nào nói cột thứ tư là BHXH, vì dòng tiêu đề đã sang mẫu
+# khác. Nhãn vàng ở đó đòi thông tin mà chính mẫu không chứa — không phải
+# engine đọc sai, mà bộ đo đưa thiếu đề bài.
+#
+# Hai bảng không có PII (mã kho, mã lỗi) cũng được bọc: chúng là phép đo
+# precision, nên phải đi qua cùng một đường với các bảng có PII.
+<<<
 | STT | Nhân viên | Ngày sinh | BHXH | GPLX |
 | 1 | [[PERSON|Võ Thị Hồng Nhung]] | [[DATE_OF_BIRTH|15-3-1985]] | [[SOCIAL_INSURANCE|7912345678]] | [[DRIVER_LICENSE|260987654321]] |
 | 2 | [[PERSON|Đinh Nhâm]] | [[DATE_OF_BIRTH|1985-03-15]] | [[SOCIAL_INSURANCE|0122334455]] | [[DRIVER_LICENSE|790123456789]] |
 | 3 | [[PERSON|Ksor Hniu]] | [[DATE_OF_BIRTH|15.03.1985]] | [[SOCIAL_INSURANCE|0309887766]] | |
 | 4 | [[PERSON|Nay Phôn]] | [[DATE_OF_BIRTH|02/09/2001]] | | [[DRIVER_LICENSE|820112233445]] |
+>>>
+<<<
 | Mã đơn | Khách | Điện thoại | Tiền |
 | DH-2026-0048812 | [[PERSON|Trần Thị Mai Khuyên]] | [[PHONE|0912345678]] | 1.899.000 |
 | DH-2026-0048813 | [[PERSON|Hồ Văn Thuyền]] | [[PHONE|+84905112233]] | 12.450.000 |
 | DH-2026-0048814 | Công ty TNHH Bình Minh | 028 3812 4477 | 2.340.000.000 |
+>>>
 {"ho_ten":"[[PERSON|Trần Thị Mai Khuyên]]","cccd":"[[NATIONAL_ID|079123456789]]","sdt":"[[PHONE|0912345678]]"}
 {"id":8812,"email":"[[EMAIL|mai.khuyen84@example.com]]","ip":"[[IP_ADDRESS|203.0.113.45]]","imei":"[[DEVICE_ID|490154203237518]]"}
 {"nguoi_nhan":{"ten":"[[PERSON|Hồ Văn Thuyền]]","dia_chi":"[[ADDRESS|144B Ngõ 32 Đường Số 7, P. Hòa Thạnh, Q. Tân Phú]]"},"phi":32000}
@@ -57,14 +71,18 @@ From: [[PERSON|Nguyễn Hoàng Nghĩa]] <[[EMAIL|nghia.k@example.vn]]>; To: [[EM
 Thẻ [[BANK_CARD|5555555555554444]] gắn với tài khoản [[BANK_ACCOUNT|0071004567890]] của [[PERSON|Võ Thị Hồng Nhung]]
 Giao dịch 5.000.000 đồng từ [[BANK_ACCOUNT|19036886612013]] sang [[BANK_ACCOUNT|1903 8812 4477 01]] lúc 15:40
 IMEI [[DEVICE_ID|356938035643809]] của [[PERSON|Giàng A Khúa]] cùng IMEI [[DEVICE_ID|490154203237518]] của [[PERSON|Thào Mý Dua]] đều đã khóa
+<<<
 | Mã kho | Mã kệ | Tồn đầu | Tồn cuối |
 | SM-KHO-07 | A12-R04-S03 | 120 | 140 |
 | SM-KHO-08 | B03-R01-S02 | 400 | 380 |
+>>>
 {"invoice":"0004471","issued":"2026-02-28","total":12450000,"currency":"VND"}
 2026-12-04 04:02:11 INFO cron done rows=148223 size=96MB build=20261105
 https://vanban.example.vn/thong-tu/02-2024-TT-NHNN?huc=1
 sku=SP-883201-XL;lot=100000000001;qty=500;warehouse=SM-KHO-07
+<<<
 | Mã lỗi | Số lần | Lần cuối |
 | E-50231 | 14 | 2026-12-03 22:10 |
 | E-40018 | 3 | 2026-11-29 08:45 |
+>>>
 Bảng này chỉ còn lại mã đơn và số tiền sau khi đã che thông tin khách hàng

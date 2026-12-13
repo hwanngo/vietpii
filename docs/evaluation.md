@@ -41,10 +41,41 @@ Ngưỡng 0,40, **chỉ dùng luật** (không có mô hình), 17 thực thể t
 
 macro F1 0,993 · macro recall 0,993
 
-### Bộ viết tay — 467 mẫu, 556 nhãn
+### Bộ viết tay — 456 mẫu, 553 nhãn
 
 `eval/external/` là văn bản viết tay, gồm một file 96 dòng **mẫu âm** (không có
 nhãn nào, chỉ để bắt báo thừa).
+
+#### Định dạng
+
+Nhãn viết là `[[ENTITY|giá trị]]`. Dòng bắt đầu bằng `#` là chú thích.
+
+**Mặc định mỗi dòng là một mẫu**, và một mình quy ước ấy khiến bộ đo *không thể*
+đo ngữ cảnh trải nhiều dòng. Một cái bảng bị xé thành những hàng rời, không hàng
+nào còn dòng tiêu đề:
+
+```
+| STT | Nhân viên | Ngày sinh | BHXH | GPLX |        ← mẫu 1
+| 3 | Ksor Hniu | 15.03.1985 | 0309887766 | |       ← mẫu 2, không còn tiêu đề
+```
+
+Mẫu 2 đứng một mình **không chứa** dấu hiệu nào nói cột thứ tư là bảo hiểm xã
+hội. Nhãn vàng ở đó đòi thông tin mà chính mẫu không mang — không bộ nhận nào
+đạt được, dù đúng đến đâu, nên `0309887766` ra `PHONE` và bị tính hai lần: một
+lần bỏ sót `SOCIAL_INSURANCE`, một lần báo thừa `PHONE`.
+
+Bọc trong `<<<` và `>>>` thì cả khối thành **một mẫu**:
+
+```
+<<<
+| STT | Nhân viên | Ngày sinh | BHXH | GPLX |
+| 3 | Ksor Hniu | 15.03.1985 | 0309887766 | |
+>>>
+```
+
+Đánh dấu tường minh chứ không gộp theo dòng trống: gộp theo dòng trống sẽ đổi
+nghĩa mọi file sẵn có cùng lúc, còn cách này chỉ đổi chỗ nào bọc. `<<<` không có
+`>>>` đóng lại là lỗi, không phải im lặng bỏ qua.
 
 ```bash
 cargo run --release -p vietpii-eval -- --external eval/external
@@ -52,26 +83,26 @@ cargo run --release -p vietpii-eval -- --external eval/external
 
 | Thực thể | Vàng | P | **R** | F1 | F1 (khớp phần) |
 |---|---:|---:|---:|---:|---:|
-| NATIONAL_ID | 39 | 0,969 | **0,795** | 0,873 | 0,873 |
-| PERSONAL_TAX_ID | 11 | 1,000 | **0,455** | 0,625 | 0,625 |
+| NATIONAL_ID | 39 | 0,970 | **0,821** | 0,889 | 0,889 |
+| PERSONAL_TAX_ID | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
 | OLD_ID_CARD | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
 | PASSPORT | 9 | 1,000 | **0,778** | 0,875 | 0,875 |
-| PHONE | 83 | 0,962 | **0,904** | 0,932 | 0,932 |
-| EMAIL | 32 | 1,000 | **0,938** | 0,968 | 0,968 |
-| IP_ADDRESS | 11 | 0,909 | **0,909** | 0,909 | 0,909 |
+| PHONE | 83 | 0,963 | **0,928** | 0,945 | 0,945 |
+| EMAIL | 32 | 1,000 | **0,969** | 0,984 | 0,984 |
+| IP_ADDRESS | 11 | 0,917 | **1,000** | 0,957 | 0,957 |
 | BANK_CARD | 10 | 0,900 | **0,900** | 0,900 | 0,900 |
 | BANK_ACCOUNT | 21 | 0,938 | **0,714** | 0,811 | 0,811 |
-| DRIVER_LICENSE | 14 | 1,000 | **0,571** | 0,727 | 0,727 |
+| DRIVER_LICENSE | 14 | 1,000 | **0,786** | 0,880 | 0,880 |
 | DATE_OF_BIRTH | 29 | 1,000 | **0,724** | 0,840 | 0,840 |
 | DEVICE_ID | 16 | 0,923 | **0,750** | 0,828 | 0,828 |
-| SOCIAL_INSURANCE | 13 | 1,000 | **0,538** | 0,700 | 0,700 |
-| HEALTH_INSURANCE | 10 | 1,000 | **0,800** | 0,889 | 0,889 |
+| SOCIAL_INSURANCE | 13 | 1,000 | **0,769** | 0,870 | 0,870 |
+| HEALTH_INSURANCE | 10 | 1,000 | **0,900** | 0,947 | 0,947 |
 | LICENSE_PLATE | 24 | 0,917 | **0,917** | 0,917 | 0,917 |
 | PERSON | 181 | 0,944 | **0,934** | 0,939 | 0,972 |
 | ADDRESS | 45 | 0,932 | **0,911** | 0,921 | 0,989 |
-| **micro** | **556** | **0,954** | **0,854** | **0,901** | **0,918** |
+| **micro** | **553** | **0,955** | **0,881** | **0,916** | **0,933** |
 
-macro F1 0,848 · macro recall 0,774
+macro F1 0,885 · macro recall 0,826
 
 ### Hai bảng nói hai chuyện khác nhau
 
@@ -79,14 +110,14 @@ macro F1 0,848 · macro recall 0,774
 |---|---|---|
 | PERSON F1 | 0,957 | **0,939** |
 | ADDRESS F1 | 0,931 | **0,921** |
-| micro F1 | 0,976 | **0,901** |
-| macro F1 | 0,993 | **0,848** |
-| precision micro | 0,978 | 0,954 |
-| recall micro | 0,974 | **0,854** |
+| micro F1 | 0,976 | **0,916** |
+| macro F1 | 0,993 | **0,885** |
+| precision micro | 0,978 | 0,955 |
+| recall micro | 0,974 | **0,881** |
 
 Dữ liệu sinh nói **tốt hơn thực tế**, vì bộ sinh bốc tên, địa danh và định dạng
 từ **chính những từ điển mà bộ nhận dùng** — nó không thấy được thứ nó không
-biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,854): văn bản thật có
+biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,881): văn bản thật có
 những dạng bộ sinh không tạo ra — viết hoa toàn bộ, hoa-thường lẫn, mã hóa URL,
 tên dán liền địa chỉ do lỗi ghép cột. Precision thì gần nhau và file mẫu âm đạt
 1,000, tức **không báo thừa**.

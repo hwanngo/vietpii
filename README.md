@@ -320,12 +320,12 @@ viết tay**:
 
 | | dữ liệu sinh (45 198 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,976 | **0,909** |
-| micro precision | 0,978 | 0,952 |
-| micro recall | 0,974 | **0,870** |
+| micro F1 | 0,976 | **0,916** |
+| micro precision | 0,978 | 0,955 |
+| micro recall | 0,974 | **0,881** |
 | `PERSON` F1 | 0,957 | **0,939** |
 | `ADDRESS` F1 | 0,931 | **0,921** |
-| thực thể có cấu trúc | 1,000 | **0,700–0,984** |
+| thực thể có cấu trúc | 1,000 | **0,769–0,984** |
 
 `PERSON` và `ADDRESS` vượt mục tiêu thiết kế 0,80 trên **cả hai** bộ, chưa
 cần mô hình nào.
@@ -336,17 +336,27 @@ không thấy được thứ nó không biết. Khoảng cách nằm gần hết
 
 Đáng chú ý hơn cả: **thực thể có cấu trúc cũng tụt, và tụt mạnh hơn `PERSON`.**
 Trên dữ liệu sinh chúng đạt 1,000 vì bộ sinh viết chúng đúng khuôn; trên bộ viết
-tay thì `SOCIAL_INSURANCE` recall **0,538** và `DRIVER_LICENSE` **0,571**, vì văn
+tay thì `SOCIAL_INSURANCE` recall **0,769** và `DRIVER_LICENSE` **0,786**, vì văn
 bản thật viết chúng theo những cách mẫu không bắt. Precision của chúng vẫn
 **1,000**, nên **chúng bỏ sót chứ không báo bừa**. Đừng trích con số 0,999–1,000
 mà không nói nó là trên dữ liệu sinh.
 
-**Bốn bản vá tháng 12/2026 không làm cột trái nhúc nhích một chữ số nào.** Nhận
+**Các bản vá tháng 12/2026 không làm cột trái nhúc nhích một chữ số nào.** Nhận
 IPv6, cứu PII khỏi bị chú thích URL nuốt, bỏ quyền phủ quyết của đối thủ không
-khớp độ dài, sửa nhãn vàng MST 13 số — bộ viết tay đi từ 0,901 lên 0,909 còn dữ
-liệu sinh đứng nguyên 0,976. Bộ sinh không thấy được những lỗi ấy vì nó dùng
-chung giả định với bộ nhận: nó không viết PII vào query string, không viết IPv6,
+khớp độ dài, sửa nhãn vàng MST 13 số, đọc tiêu đề cột của bảng — bộ viết tay đi
+từ 0,901 lên 0,916 còn dữ liệu sinh đứng nguyên 0,976. Bộ sinh không thấy được
+những lỗi ấy vì nó dùng chung giả định với bộ nhận: nó không viết PII vào query string, không viết IPv6,
 không đặt số cố định cạnh chữ "chi nhánh".
+
+**Một phần mức tăng là của bộ đo, không phải của bộ nhận, và hai thứ ấy phải
+tách bạch.** Bộ đo cắt mỗi dòng một mẫu, nên một cái bảng bị xé thành những hàng
+rời và không hàng nào còn dòng tiêu đề. Hàng
+`| 3 | Ksor Hniu | 15.03.1985 | 0309887766 | |` đứng một mình **không chứa** dấu
+hiệu nào nói cột thứ tư là BHXH, nên nhãn vàng ở đó đòi thứ mà chính mẫu không
+mang — không bộ nhận nào đạt được, dù đúng đến đâu. Hai thay đổi đều cần, và
+không cái nào tự nó làm được gì: bộ nhận học đọc tiêu đề cột, còn bộ đo học gộp
+một bảng thành một mẫu (`<<<` / `>>>`). **Số nhãn không đổi — vẫn 553** — nên đây
+là trả lại ngữ cảnh vốn có sẵn trong file, không phải gán lại nhãn cho dễ.
 
 File mẫu âm 96 dòng đạt precision 1,000: **không báo thừa**.
 
