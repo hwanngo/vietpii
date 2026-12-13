@@ -51,6 +51,16 @@ Họ tên	Căn cước	Điện thoại	Địa chỉ
 https://crm.example.vn/khach-hang?sdt=[[PHONE|0912345678]]&cccd=[[NATIONAL_ID|079123456789]]
 https://tra-cuu.example.vn/bhyt/[[HEALTH_INSURANCE|DN4791234567890]]/chi-tiet
 https://ho-so.example.vn/nhan-su/[[EMAIL|ho.thuyen@example.org]]?tab=hop-dong
+# Nhãn PERSON dưới đây CHỈ đạt được khi bật `decode_percent_encoding(true)`,
+# còn bộ đo chạy cấu hình mặc định, nơi tuỳ chọn ấy cố tình tắt: dấu `%` trong
+# văn bản thường ("giảm 20%") là chuyện bình thường, và một công cụ che PII
+# không nên âm thầm biến đổi input. Nên đây là một bỏ sót CỐ Ý, không phải lỗi
+# recall — giữ nhãn lại vì giá trị đó đúng là tên người, và vì nó ghim lại đúng
+# cái giá của mặc định ấy.
+#
+# Bật tuỳ chọn lên thì ra `Tran%20Thi%20Mai%20Khuyen`. Trước bản vá cho điểm
+# URL thì bật cũng không ra: Person 0,67 thua Url 0,70 rồi URL bị lọc khỏi bộ
+# mặc định, nên cả hai cùng mất.
 https://api.example.vn/v2/kyc?ho_ten=[[PERSON|Tran%20Thi%20Mai%20Khuyen]]&ngay_sinh=[[DATE_OF_BIRTH|1985-03-15]]
 https://vanban.example.vn/quyet-dinh/1145-2018-QD-UBND?page=2
 mailto:[[EMAIL|mai.khuyen84@example.com]]?subject=Don%20hang%20DH-2026-0048812
