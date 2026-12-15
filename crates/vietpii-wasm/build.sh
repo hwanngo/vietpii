@@ -24,6 +24,18 @@ with open("pkg/package.json", encoding="utf-8") as f:
 # `0.1.0-rc.2` lên npm với một trang trống. Khai thẳng ra, để check_package.py
 # kiểm nó bằng đúng phép kiểm đang dùng cho mọi file khác.
 pkg["files"] = sorted(set(pkg.get("files", []) + ["node.mjs", "README.md"]))
+
+# Từ khoá: crates.io cho tối đa 5, npm không giới hạn. Gói npm chịu chung cái
+# trần ấy vì wasm-pack chép thẳng `keywords` của Cargo.toml sang — nên ở đây nó
+# được thêm mấy chữ người đi tìm thật sẽ gõ, mà không phải hy sinh chữ nào bên
+# crates.io.
+pkg["keywords"] = sorted(set(pkg.get("keywords", []) + [
+    "anonymization",
+    "cccd",
+    "gdpr",
+    "personal-data",
+    "pii-detection",
+]))
 pkg["exports"] = {
     ".": {
         "node": {"types": "./vietpii.d.ts", "import": "./node.mjs"},

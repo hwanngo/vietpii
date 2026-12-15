@@ -2,6 +2,13 @@
 name = "vietpii-cli"
 description = "Command-line tool to detect and redact Vietnamese personal data (PII). Reads stdin or a file, writes a table or JSON."
 readme = "README.md"
+# Khai riêng, không `.workspace = true`: hạng mục đáng giá nhất của crate này
+# là `command-line-utilities`, và nó không có trong danh sách của workspace —
+# lõi là thư viện, không phải công cụ dòng lệnh. Kế thừa thì mất đúng cái hạng
+# mục mà người đi tìm một công cụ sẽ duyệt. `0.1.0-rc.4` lên crates.io với cả
+# hai trường rỗng, vì thiếu hẳn hai dòng này.
+keywords = ["pii", "vietnamese", "redaction", "privacy", "cli"]
+categories = ["command-line-utilities", "text-processing", "internationalization"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
