@@ -1,0 +1,17 @@
+# Trang tài liệu của vietpii, phục vụ tại https://hwanngo.github.io/vietpii/
+#
+# Nguồn là thư mục docs/ trên nhánh main, dựng bằng trình Jekyll sẵn có của
+# GitHub Pages — không có workflow riêng, không có công cụ phải cài. Đổi lại:
+# chỉ những gì nằm trong docs/ mới được phục vụ. Liên kết trỏ ra ngoài thư mục
+# này phải viết URL tuyệt đối, nếu không nó 404 trên trang (trên GitHub thì vẫn
+# chạy, nên lỗi kiểu đó rất dễ lọt).
+title: vietpii
+description: >-
+  Phát hiện và che dữ liệu cá nhân trong văn bản tiếng Việt: số định danh cá
+  nhân, mã số thuế, số điện thoại, biển số xe, thẻ bảo hiểm y tế, tên và địa
+  chỉ. Thư viện Rust mã nguồn mở, có binding Python, WebAssembly, Go, Ruby,
+  Java và .NET.
+url: https://hwanngo.github.io
+baseurl: /vietpii
+lang: vi
+theme: jekyll-theme-primer

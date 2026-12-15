@@ -216,7 +216,7 @@ thẳng điều đó ở ngay đầu. Mặc định là **link tĩnh**
 Hệ quả phải nói rõ: **cross-compile khó hơn Go thuần đáng kể.** `GOOS`/`GOARCH`
 một mình không đủ, còn cần thư viện native cho đúng đích và một C
 cross-compiler. Cách dễ hơn là build trong môi trường đích. Chi tiết trong
-[`bindings/go/README.md`](../bindings/go/README.md).
+[`bindings/go/README.md`](https://github.com/hwanngo/vietpii/blob/main/bindings/go/README.md).
 
 ### Header được commit, không chỉ được sinh
 

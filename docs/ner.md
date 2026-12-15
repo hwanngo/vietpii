@@ -50,7 +50,7 @@ gian đi tìm.
 
 Crate riêng `vietpii-llm`, **không** phải feature của lõi — để lựa chọn đưa văn
 bản chưa che cho một model phải viết ra trong `Cargo.toml` của bạn, không lọt vào
-vì mặc định. Chi tiết đầy đủ ở [`crates/vietpii-llm/README.md`](../crates/vietpii-llm/README.md).
+vì mặc định. Chi tiết đầy đủ ở [`crates/vietpii-llm/README.md`](https://github.com/hwanngo/vietpii/blob/main/crates/vietpii-llm/README.md).
 
 Tóm lại những gì đáng biết ở đây:
 

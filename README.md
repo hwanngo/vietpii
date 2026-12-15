@@ -99,19 +99,17 @@ cargo install vietpii-cli --version 0.1.0-rc.4
 gem install vietpii --pre
 ```
 
-Với npm thì ngược lại: `latest` đang trỏ `0.1.0-rc.2`, nên `npm install
-vietpii-wasm` **vẫn lấy rc.2** — bản chưa chạy được trong Node và chưa có kiểu
-TypeScript thật. Bản vá đó nằm ở rc.3, phát hành dưới thẻ `next`:
+Trên npm thì không cần ngoại lệ nào: `npm install vietpii-wasm` lấy đúng
+`0.1.0-rc.4`, và `vietpii-wasm@next` trỏ cùng bản ấy. Điều đó không tự nhiên mà
+có — `latest` từng mắc ở `0.1.0-rc.2`, bản chưa chạy được trong Node và chưa có
+kiểu TypeScript thật, nên nó đã được chuyển tay. Mục Trạng thái ở cuối trang nói
+vì sao.
 
-```bash
-npm install vietpii-wasm@next
-```
+Còn `Cargo.toml` thì đừng viết tay `vietpii = "0.1"`: dải đó không khớp một
+prerelease nào. Dùng `cargo add vietpii` và để cargo tự điền.
 
-Cũng vì vậy, đừng viết tay `vietpii = "0.1"` vào `Cargo.toml`: dải đó không khớp
-một prerelease nào. Dùng `cargo add vietpii` và để cargo tự điền.
-
-Cả ba điều này tự hết khi `0.1.0` ra mắt: khi đó `latest` trên npm trỏ đúng
-bản ổn định, và lệnh trong bảng chạy nguyên văn.
+Hai ngoại lệ ấy tự hết khi `0.1.0` ra mắt: prerelease thôi là lựa chọn duy nhất,
+và lệnh trong bảng chạy nguyên văn.
 
 ## Dùng
 
