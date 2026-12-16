@@ -2870,3 +2870,107 @@ Cổng ấy là **cố ý** và có lý do đã ghi: từ 01/7/2025 MST cá nhâ
 12 số, nên một MST 10 số trong dữ liệu hôm nay gần như luôn là của doanh nghiệp.
 Đổi mặc định ấy là một phán đoán về pháp lý, không phải một bản vá — và TT
 90/2026/TT-BTC vẫn chưa được đối chiếu. Để nguyên.
+
+## 35. Một dấu cách giữa hai số bị đọc thành dấu ngăn trong một số (2026-12-16)
+
+Lỗi nặng nhất còn lại trên bộ viết tay, và nó không nằm ở recognizer nào mà ở
+khâu **sinh ứng viên**: `digit_runs` gộp hai số cạnh nhau thành một dãy, rồi cả
+hai thực thể cùng biến mất vì không recognizer nào nhận nổi dãy gộp.
+
+```
+0912345678 15/03/1985   → (rỗng, kể cả ở ngưỡng 0,01)
+0912345678 0987654321   → PHONE 0,75 · PHONE 0,75
+```
+
+Chỉ khác ở số bên phải. Hạ ngưỡng xuống 0,01 mới thấy thủ phạm:
+`NATIONAL_ID "0912345678 15" 0,25`. Mười chữ số cộng hai chữ số bằng mười hai —
+đúng độ dài định danh cá nhân — nên `digit_runs` vươn qua dấu cách để với tới độ
+dài ấy. Với `0987654321` thì cụm gộp dài 20 số, không khớp độ dài nào, nên không
+dính. Số điện thoại 0,75 **không bao giờ thành ứng viên** để mà thua.
+
+### Không phải lỗi giải quyết chồng lấn
+
+Giả thuyết đầu tiên của tôi sai. `engine.rs:168` lọc ngưỡng **trước**
+`resolve_overlaps`, đúng thứ tự — ứng viên 0,25 bị loại trước khi nó kịp nuốt ai.
+Lỗi nằm sớm hơn thế: ứng viên PHONE chưa từng được sinh ra, vì `digit_runs` chỉ
+phát ra một cách tách duy nhất.
+
+### Ba lượt bỏ sót, một gốc
+
+Dò `digit_runs` trên các mẫu trong `eval/external`:
+
+| nguyên văn | gộp thành | nhóm | phá mất |
+|---|---|---|---|
+| `0912345678 15/03/1985` | `091234567815` | `[10, 2]` | PHONE + ngày sinh |
+| `02/09/2001 023456789` | `2001023456789` | `[4, 9]` | ngày sinh + CMND |
+| `51H-123.45 790123456789` | `12345790123456789` | `[3, 2, 12]` | biển số + GPLX |
+
+Ba mẫu khác nhau, ba cặp nhãn khác nhau, cùng một cơ chế. Còn những dãy gộp
+**đúng** thì hình dạng đều đặn: `[4,4,4,4]` thẻ, `[4,4,4,2]` STK, `[3,4,4]` số cố
+định, `[4,3,3]` di động, `[3,3,3,3]` định danh, `[10,3]` MST đơn vị trực thuộc.
+
+### Bản vá đầu: đúng hướng, sai tiêu chí
+
+Tôi viết cổng theo độ dài nhóm — chặn mọi nhóm **trên 4 chữ số**, vì cách viết
+nhóm của tiếng Việt dùng nhóm 2–4 số. Nó vá cả ba dòng trên và nâng
+`BANK_ACCOUNT` precision 0,944 → **1,000** (giết báo thừa `2026-0048812` trong
+`DH-2026-0048812`). Nhưng nó **cắt mất một số điện thoại**:
+
+```
+0912345-678   nhóm [7, 3]   số di động bị in xuống dòng
+```
+
+Bảy chữ số thì tự nó không là gì cả, nên dấu gạch ấy đúng là dấu ngăn bên trong
+một số. Đổi một lượt bỏ sót PII lấy một lượt báo thừa trên mã đơn hàng là đổi sai
+chiều — `docs/evaluation.md` nói rõ sai biên nhẹ hơn bỏ sót, và điều đó càng đúng
+khi cái mất là cả một thực thể.
+
+### Bản vá thật: "tự nó là một số hoàn chỉnh"
+
+Cổng được viết lại không theo độ dài nhóm mà theo một câu hỏi khác: **nhóm này có
+đủ dài để tự nó là một số hoàn chỉnh không?** Mười số là một di động, chín số là
+một CMND, mười hai số là một định danh — chúng không bao giờ là một phần ba của
+thứ gì. Nhóm 2–4 số thì tự nó chẳng là gì, nên dấu ngăn cạnh nó đáng tin.
+
+Ngưỡng là `MIN_STANDALONE_DIGITS = 8`, đúng bằng cổng dưới của `bank_account`
+(8..=16) — thực thể số ngắn nhất. Không phải con số chọn cho vừa dữ liệu: nó là
+định nghĩa của "có thể tự đứng một mình".
+
+Ngoại lệ duy nhất là `[10, 3]`, MST đơn vị trực thuộc (`0101243150-001`). Hẹp
+đúng bằng cổng của `company_tax`: phải là lần gộp đầu tiên, 10 số, nhóm sau đúng
+3. `0101243150-0012` thì thành hai dãy.
+
+### Đo
+
+| | trước | bản vá đầu | bản vá thật |
+|---|---:|---:|---:|
+| `PHONE` R | 0,976 | 0,976 | **0,988** |
+| `PHONE` F1 | 0,970 | 0,970 | **0,976** |
+| `BANK_ACCOUNT` P | 0,944 | **1,000** | 0,944 |
+| micro P | 0,960 | 0,962 | 0,960 |
+| micro R | 0,915 | 0,915 | **0,917** |
+| micro F1 | 0,937 | 0,938 | 0,938 |
+| macro F1 | 0,909 | 0,911 | 0,910 |
+
+Hai bản vá cho cùng micro F1 0,938 và khác nhau ở chiều đánh đổi. Chọn bản sau vì
+nó không bỏ sót thêm gì; báo thừa `DH-2026-0048812` thì vốn đã có từ trước và
+không phải hồi quy.
+
+Dữ liệu sinh đứng nguyên 0,976, `--baseline` không báo nhãn nào tụt — bộ sinh
+không bao giờ đặt hai số cạnh nhau cách đúng một dấu cách.
+
+`digit_runs` vẫn 5,8 ms / 345 MB/s trên 2 MB văn bản dày: cổng này là một phép so
+sánh số nguyên mỗi dấu ngăn.
+
+### Phần còn lại của ba mẫu không phải lỗi tách nữa
+
+Sau bản vá, trong `Chủ xe Đoàn Minh Khoát 51H-123.45 790123456789 0912345678`:
+biển số ra `LICENSE_PLATE 0,89`, số máy ra `PHONE 0,75`, còn `790123456789` **đã
+là một dãy riêng** nhưng chỉ đạt `NATIONAL_ID 0,25` — thêm `giấy phép lái xe` vào
+trước là nó lên `DRIVER_LICENSE 1,00`. Tương tự, `15/03/1985` và `02/09/2001` giờ
+là dãy riêng nhưng vẫn thiếu từ khóa chỉ rõ đó là ngày sinh.
+
+Nghĩa là `DRIVER_LICENSE` 0,786 và `DATE_OF_BIRTH` 0,931 còn lại là **cổng từ
+khóa**, không còn là lỗi tách. Hai nguyên nhân khác nhau, và cái thứ hai là một
+phán đoán có chủ ý: một dãy 12 số trần hay một ngày tháng trần không tự nói nó là
+gì.

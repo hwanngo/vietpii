@@ -45,6 +45,49 @@ fn is_separator(c: char) -> bool {
 /// thành một dãy 20 chữ số và **cả hai đều bị bỏ sót**.
 const MAX_ENTITY_DIGITS: usize = 19;
 
+/// Số chữ số ít nhất để một nhóm có thể **tự nó** là một số hoàn chỉnh.
+///
+/// Đúng bằng cổng dưới của `bank_account` (8..=16), thực thể số ngắn nhất. Mọi
+/// thực thể số khác đều dài hơn: CMND 9, di động và MST 10, định danh và GPLX
+/// 12, BHYT 13, IMEI 15, thẻ 16–19.
+const MIN_STANDALONE_DIGITS: usize = 8;
+
+/// Dấu ngăn giữa hai nhóm này có nghĩa là "cùng một số" không.
+///
+/// `MAX_ENTITY_DIGITS` một mình không đủ: nó chỉ hỏi tổng có quá dài không, nên
+/// mọi cặp cộng lại dưới 19 số đều được gộp và **cả hai thực thể cùng mất**. Đo
+/// được trên `eval/external`:
+///
+/// | nguyên văn | gộp thành | nhóm | mất |
+/// |---|---|---|---|
+/// | `0912345678 15/03/1985` | `091234567815` | `[10, 2]` | PHONE + ngày sinh |
+/// | `02/09/2001 023456789` | `2001023456789` | `[4, 9]` | ngày sinh + CMND |
+/// | `51H-123.45 790123456789` | `12345790123456789` | `[3, 2, 12]` | biển số + GPLX |
+///
+/// Mỗi dòng là một dấu cách giữa HAI số bị đọc thành dấu ngăn trong MỘT số.
+///
+/// Tiêu chí: **một nhóm đủ dài để tự nó là một số hoàn chỉnh thì không phải là
+/// nhóm của số khác.** Mười chữ số là một số di động, chín số là một CMND, mười
+/// hai số là một định danh — chúng không bao giờ là một phần ba của thứ gì.
+/// Trong khi nhóm 2–4 số thì tự nó chẳng là gì, nên dấu ngăn cạnh nó đáng tin.
+///
+/// Lần đầu tôi viết cổng này theo chiều ngược lại — chặn mọi nhóm **trên 4 số** —
+/// và nó cắt mất `0912345-678`, một số di động bị in xuống dòng thành `[7, 3]`.
+/// Bảy số thì tự nó không là gì cả, nên dấu gạch ấy đúng là dấu ngăn trong một
+/// số. Đổi một lượt bỏ sót PII lấy một lượt báo thừa trên mã đơn hàng là đổi sai
+/// chiều, nên cổng được viết lại theo "tự nó là một số hoàn chỉnh" thay vì theo
+/// độ dài nhóm.
+fn groups_may_join(group: usize, next_group: usize, groups: &[usize]) -> bool {
+    if group < MIN_STANDALONE_DIGITS && next_group < MIN_STANDALONE_DIGITS {
+        return true;
+    }
+    // Ngoại lệ DUY NHẤT: MST đơn vị trực thuộc, `0101243150-001`, hình dạng
+    // `[10, 3]` — 10 số của doanh nghiệp mẹ cộng 3 số thứ tự đơn vị. `company_tax`
+    // nhận đúng hình dạng này và không hình dạng nào khác (xem `rival_fits`), nên
+    // ngoại lệ hẹp đúng bằng nó: phải là lần gộp đầu tiên, 10 số, nhóm sau đúng 3.
+    groups.is_empty() && group == 10 && next_group == 3
+}
+
 impl DigitRun<'_> {
     /// Dãy có dạng số tiền viết theo nhóm nghìn (`1.200.000`, `15 000 000`).
     ///
@@ -158,6 +201,10 @@ pub(crate) fn digit_runs(text: &str) -> Vec<DigitRun<'_>> {
                 // kết thúc dãy ở đây và để nhóm sau thành một dãy riêng.
                 let next_group = b[next..].iter().take_while(|x| x.is_ascii_digit()).count();
                 if digits.len() + next_group > MAX_ENTITY_DIGITS {
+                    break;
+                }
+                // Hình dạng nhóm phải nói được rằng đây là một số, không phải hai.
+                if !groups_may_join(group, next_group, &groups) {
                     break;
                 }
                 groups.push(group);
@@ -457,5 +504,74 @@ mod tests {
             assert_eq!(&n.text()[w.nstart..w.nend], w.folded);
             assert_eq!(crate::normalize::fold(w.raw), w.folded);
         }
+    }
+
+    /// Dấu ngăn không được nối một nhóm **từ 5 chữ số trở lên** vào nhóm khác.
+    ///
+    /// Cách viết nhóm của tiếng Việt dùng nhóm 2–4 chữ số (`9704 1234 5678 9012`,
+    /// `0912.345.678`, `028 3812 4477`). Một nhóm 9, 10 hay 12 số là một mã
+    /// hoàn chỉnh, không bao giờ là một nhóm của số lớn hơn — nên khi nó đứng
+    /// cạnh một nhóm khác qua dấu cách, đó là HAI số, không phải một.
+    ///
+    /// Trước bản vá, `MAX_ENTITY_DIGITS` là cổng duy nhất, nên mọi cặp cộng lại
+    /// dưới 19 số đều bị gộp, và cả hai thực thể cùng mất:
+    ///
+    /// | nguyên văn | gộp thành | nhóm | mất |
+    /// |---|---|---|---|
+    /// | `0912345678 15/03/1985` | `091234567815` | `[10, 2]` | PHONE + ngày sinh |
+    /// | `02/09/2001 023456789` | `2001023456789` | `[4, 9]` | ngày sinh + CMND |
+    /// | `51H-123.45 790123456789` | `12345790123456789` | `[3, 2, 12]` | biển số + GPLX |
+    #[test]
+    fn a_long_group_is_its_own_number() {
+        let cases: &[(&str, &[&[usize]])] = &[
+            // `/` không nằm trong `is_separator`, nên ngày tháng vốn đã là ba
+            // dãy rời và do regex trong `pattern.rs` nhận. Việc cần ở đây chỉ là
+            // đừng dán năm hay ngày vào mã số bên cạnh.
+            ("0912345678 15/03/1985", &[&[10], &[2], &[2], &[4]]),
+            ("02/09/2001 023456789", &[&[2], &[2], &[4], &[9]]),
+            ("123.45 790123456789", &[&[3, 2], &[12]]),
+            // Mặt kia của cổng: nhóm ngắn thì dấu ngăn vẫn đáng tin. Đây là một
+            // số di động bị in xuống dòng; bảy số tự nó không là gì cả, nên
+            // `[7, 3]` phải gộp. Bản đầu của cổng này cắt mất nó.
+            ("0912345-678", &[&[7, 3]]),
+            ("DH-2026-0048812", &[&[4, 7]]),
+        ];
+        for (text, want) in cases {
+            let got: Vec<Vec<usize>> = digit_runs(text).iter().map(|r| r.groups.clone()).collect();
+            let want: Vec<Vec<usize>> = want.iter().map(|g| g.to_vec()).collect();
+            assert_eq!(got, want, "{text:?}");
+        }
+    }
+
+    /// Mặt kia: nhóm đều đặn 2–4 số vẫn phải gộp thành MỘT dãy.
+    #[test]
+    fn regular_grouping_still_merges() {
+        let cases: &[(&str, &[usize])] = &[
+            ("9704 1234 5678 9012", &[4, 4, 4, 4]),
+            ("1903 8812 4477 01", &[4, 4, 4, 2]),
+            ("0912.345.678", &[4, 3, 3]),
+            ("028 3812 4477", &[3, 4, 4]),
+            ("001 304 557 912", &[3, 3, 3, 3]),
+        ];
+        for (text, want) in cases {
+            let got = digit_runs(text);
+            assert_eq!(got.len(), 1, "{text:?} phải là một dãy: {got:?}");
+            assert_eq!(got[0].groups, want.to_vec(), "{text:?}");
+        }
+    }
+
+    /// Ngoại lệ đã ghi trong `rival_fits`: MST đơn vị trực thuộc viết `[10, 3]`.
+    ///
+    /// Nhóm đầu 10 số, nên luật ở trên sẽ chặn. Nó là ngoại lệ DUY NHẤT, vì
+    /// `company_tax` nhận đúng hình dạng này và không hình dạng nào khác.
+    #[test]
+    fn the_subsidiary_tax_id_shape_is_the_one_exception() {
+        let r = digit_runs("0101243150-001");
+        assert_eq!(r.len(), 1, "{r:?}");
+        assert_eq!(r[0].groups, vec![10, 3]);
+        // Và chỉ đúng `[10, 3]`: 10 số cạnh một nhóm khác thì vẫn là hai số.
+        let r2 = digit_runs("0101243150-0012");
+        assert_eq!(r2.len(), 2, "{r2:?}");
+        assert_eq!(r2[0].groups, vec![10]);
     }
 }

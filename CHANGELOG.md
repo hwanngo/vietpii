@@ -11,6 +11,16 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ### Sửa
 
+- `digit_runs` không còn gộp hai số cạnh nhau thành một dãy khi một trong hai
+  nhóm đủ dài để tự nó là một số hoàn chỉnh (từ 8 chữ số, đúng cổng dưới của số
+  tài khoản). Trước đó `0912345678 15/03/1985` ra **rỗng** — mười số cộng hai số
+  bằng mười hai, đúng độ dài định danh, nên dấu cách bị đọc thành dấu ngăn và cả
+  số điện thoại lẫn ngày sinh cùng mất. Cùng cơ chế phá `02/09/2001 023456789`
+  (ngày sinh + CMND) và `51H-123.45 790123456789` (biển số + GPLX). Trên bộ viết
+  tay: `PHONE` F1 0,970 → **0,976**, micro recall 0,915 → **0,917**. Ngoại lệ duy
+  nhất là hình dạng `[10, 3]` của MST đơn vị trực thuộc. Xem mục 35 của
+  `docs/verification.md`.
+
 - Từ khóa ngữ cảnh nhiều chữ nay khớp cả khi nhãn viết dính bằng gạch dưới:
   `ngay_sinh=`, `so_so_bhxh=`, `so_dien_thoai=`. Trước đó chỉ bản viết cách mới
   khớp, nên trong query string, khóa JSON và tên cột log — ba nơi PII rò rỉ

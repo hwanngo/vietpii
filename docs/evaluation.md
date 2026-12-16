@@ -105,7 +105,7 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | PERSONAL_TAX_ID | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
 | OLD_ID_CARD | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
 | PASSPORT | 9 | 1,000 | **0,778** | 0,875 | 0,875 |
-| PHONE | 83 | 0,964 | **0,976** | 0,970 | 0,970 |
+| PHONE | 83 | 0,965 | **0,988** | 0,976 | 0,976 |
 | EMAIL | 32 | 1,000 | **1,000** | 1,000 | 1,000 |
 | IP_ADDRESS | 11 | 0,917 | **1,000** | 0,957 | 0,957 |
 | BANK_CARD | 10 | 0,909 | **1,000** | 0,952 | 0,952 |
@@ -118,9 +118,9 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | LICENSE_PLATE | 24 | 0,917 | **0,917** | 0,917 | 0,917 |
 | PERSON | 181 | 0,944 | **0,939** | 0,942 | 0,975 |
 | ADDRESS | 45 | 0,955 | **0,933** | 0,944 | 0,989 |
-| **micro** | **553** | **0,960** | **0,915** | **0,937** | **0,952** |
+| **micro** | **553** | **0,960** | **0,917** | **0,938** | **0,953** |
 
-macro F1 0,909 · macro recall 0,865
+macro F1 0,910 · macro recall 0,866
 
 ### Hai bảng nói hai chuyện khác nhau
 
@@ -128,14 +128,14 @@ macro F1 0,909 · macro recall 0,865
 |---|---|---|
 | PERSON F1 | 0,957 | **0,942** |
 | ADDRESS F1 | 0,931 | **0,944** |
-| micro F1 | 0,976 | **0,937** |
-| macro F1 | 0,993 | **0,909** |
+| micro F1 | 0,976 | **0,938** |
+| macro F1 | 0,993 | **0,910** |
 | precision micro | 0,978 | 0,960 |
-| recall micro | 0,974 | **0,915** |
+| recall micro | 0,974 | **0,917** |
 
 Dữ liệu sinh nói **tốt hơn thực tế**, vì bộ sinh bốc tên, địa danh và định dạng
 từ **chính những từ điển mà bộ nhận dùng** — nó không thấy được thứ nó không
-biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,915): văn bản thật có
+biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,917): văn bản thật có
 những dạng bộ sinh không tạo ra — viết hoa toàn bộ, hoa-thường lẫn, mã hóa URL,
 tên dán liền địa chỉ do lỗi ghép cột. Precision thì gần nhau và file mẫu âm đạt
 1,000, tức **không báo thừa**.
