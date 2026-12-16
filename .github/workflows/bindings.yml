@@ -153,21 +153,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      # macOS chỉ chạy khi bấm tay. Mỗi lần đẩy xếp 8 job macOS, mà hàng đợi
-      # của runner macOS có trần 15 phút và runner về mỗi ~5 phút một cái — job
-      # thứ tư trở đi bị huỷ khi còn xếp hàng, chưa chạy giây nào. Đó là số học,
-      # không phải chập chờn, nên chạy lại cũng chỉ xanh nhờ hàng ngắn đi.
-      #
-      # Cắt ba job này (go, ruby, dotnet) là cắt cover thật, không phải cắt cho
-      # đẹp. Cái còn lại che phần lớn: `native lib (darwin-arm64/darwin-x64)` vẫn
-      # dựng đúng dylib mà ba binding này nạp, `vietpii-ffi (macos-latest)` vẫn
-      # kiểm biên FFI, và `java (macos-latest)` vẫn nạp dylib qua JNA trên macOS.
-      # Phần mất là mã dán riêng của từng binding trên macOS: cgo của Go, cách
-      # Ruby tìm .dylib, cách .NET phân giải tên thư viện.
-      #
-      # Lấy lại trước khi phát hành: Actions → bindings → Run workflow.
       matrix:
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -200,9 +187,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      # macOS chỉ chạy khi bấm tay — xem lý do ở job `go`.
       matrix:
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -267,9 +253,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      # macOS chỉ chạy khi bấm tay — xem lý do ở job `go`.
       matrix:
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -339,10 +324,20 @@ jobs:
       # `cargo build` — tách làm hai job không kiểm thêm được gì, mà xin thêm một
       # runner macOS.
       #
-      # Và một runner macOS là thứ đắt: hàng đợi macOS có trần 15 phút, runner về
-      # mỗi ~5 phút một cái. Đo trên hai commit cùng cấu hình bốn job macOS —
-      # `ff4bc55` chờ 3s/23s/321s/323s và lọt cả bốn, `8651b4b` chờ
-      # 36s/40s/325s/935s và mất job cuối. Bốn là sát mép; ba thì không.
+      # Và một runner macOS là thứ đắt: hàng đợi macOS có trần 15 phút, job không
+      # xin được runner trong đó thì bị huỷ mà chưa chạy giây nào.
+      #
+      # ĐỪNG cắt thêm job macOS để chữa chuyện ấy — đã thử và đã sai. Số job
+      # không phải biến quyết định, đo trên sáu lần chạy:
+      #
+      #   13/12   8 job macOS   chờ lâu nhất   52s   huỷ 0
+      #   15/12  16 job macOS   chờ lâu nhất  958s   huỷ 7
+      #   16/12  14 job macOS   chờ lâu nhất  936s   huỷ 2
+      #
+      # Ngày 16/12 có lần chỉ ba job macOS vẫn mất một, và cùng một job ấy bấm
+      # chạy lại bốn lần — ba lần huỷ ở ~936s, lần thứ tư được ở 604s, không đổi
+      # một dòng nào. Biến quyết định là LÚC NÀO xin runner, nằm phía GitHub.
+      # Gộp hai job darwin thì vẫn đúng vì nó không mất gì; cắt cover thì không.
       #
       # Nhãn `macos-13` từng ở đây đã bị GitHub gỡ từ 04/12/2025.
       matrix:
