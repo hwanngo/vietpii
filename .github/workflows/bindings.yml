@@ -153,8 +153,21 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      # macOS chỉ chạy khi bấm tay. Mỗi lần đẩy xếp 8 job macOS, mà hàng đợi
+      # của runner macOS có trần 15 phút và runner về mỗi ~5 phút một cái — job
+      # thứ tư trở đi bị huỷ khi còn xếp hàng, chưa chạy giây nào. Đó là số học,
+      # không phải chập chờn, nên chạy lại cũng chỉ xanh nhờ hàng ngắn đi.
+      #
+      # Cắt ba job này (go, ruby, dotnet) là cắt cover thật, không phải cắt cho
+      # đẹp. Cái còn lại che phần lớn: `native lib (darwin-arm64/darwin-x64)` vẫn
+      # dựng đúng dylib mà ba binding này nạp, `vietpii-ffi (macos-latest)` vẫn
+      # kiểm biên FFI, và `java (macos-latest)` vẫn nạp dylib qua JNA trên macOS.
+      # Phần mất là mã dán riêng của từng binding trên macOS: cgo của Go, cách
+      # Ruby tìm .dylib, cách .NET phân giải tên thư viện.
+      #
+      # Lấy lại trước khi phát hành: Actions → bindings → Run workflow.
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -187,8 +200,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      # macOS chỉ chạy khi bấm tay — xem lý do ở job `go`.
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -253,8 +267,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      # macOS chỉ chạy khi bấm tay — xem lý do ở job `go`.
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
