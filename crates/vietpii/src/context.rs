@@ -352,6 +352,31 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
         ),
         kw!(Email, 0.20, ["email", "thu dien tu", "mail", "e-mail"]),
         kw!(IpAddress, 0.20, ["dia chi ip", "ip", "ipv4", "may chu"]),
+        // Khóa tiếng Anh của dữ liệu có cấu trúc.
+        //
+        // Bảng trên viết bằng tiếng Việt, đúng cho văn xuôi. Nhưng JSON và log
+        // của hệ thống Việt Nam đặt khóa bằng tiếng Anh, và khi ấy nhãn duy nhất
+        // nói giá trị kia là gì lại nằm ngoài bảng:
+        //
+        //     {"driver":{…,"license":"790123456789"}}
+        //     DEBUG payload {"acc":"19036886612013","amt":5000000}
+        //
+        // Trọng số thấp hơn nhãn tiếng Việt tương ứng (0.55 và 0.45) là chủ ý:
+        // `số tài khoản` không thể hiểu khác, còn `account` trong văn bản phần
+        // mềm còn nghĩa "tài khoản người dùng" và `license` còn nghĩa "giấy phép
+        // phần mềm". Tin ít hơn, nhưng đủ qua ngưỡng.
+        //
+        // Chỉ những khóa **đo được** là gây bỏ sót trên `eval/external`. `plate`
+        // và `name` KHÔNG có ở đây: biển số và tên người đã được nhận bằng mẫu
+        // và từ điển, thêm từ khóa cho chúng chỉ là thêm bề mặt báo thừa. Biến
+        // thể gạch dưới (`driver_license`, `bank_account`) do `PATTERNS` sinh ra,
+        // không cần liệt kê.
+        kw!(
+            DriverLicense,
+            0.40,
+            ["license", "licence", "driver license", "driving license"]
+        ),
+        kw!(BankAccount, 0.40, ["acc", "account", "bank account"]),
     ];
     groups.iter().flat_map(|g| g.iter()).collect()
 });

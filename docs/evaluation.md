@@ -109,8 +109,8 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | EMAIL | 32 | 1,000 | **1,000** | 1,000 | 1,000 |
 | IP_ADDRESS | 11 | 0,917 | **1,000** | 0,957 | 0,957 |
 | BANK_CARD | 10 | 0,909 | **1,000** | 0,952 | 0,952 |
-| BANK_ACCOUNT | 21 | 0,944 | **0,810** | 0,872 | 0,872 |
-| DRIVER_LICENSE | 14 | 1,000 | **0,786** | 0,880 | 0,880 |
+| BANK_ACCOUNT | 21 | 0,947 | **0,857** | 0,900 | 0,900 |
+| DRIVER_LICENSE | 14 | 1,000 | **0,857** | 0,923 | 0,923 |
 | DATE_OF_BIRTH | 29 | 1,000 | **0,931** | 0,964 | 0,964 |
 | DEVICE_ID | 16 | 1,000 | **0,750** | 0,857 | 0,857 |
 | SOCIAL_INSURANCE | 13 | 1,000 | **0,769** | 0,870 | 0,870 |
@@ -118,9 +118,9 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | LICENSE_PLATE | 24 | 0,917 | **0,917** | 0,917 | 0,917 |
 | PERSON | 181 | 0,944 | **0,939** | 0,942 | 0,975 |
 | ADDRESS | 45 | 0,955 | **0,933** | 0,944 | 0,989 |
-| **micro** | **553** | **0,960** | **0,917** | **0,938** | **0,953** |
+| **micro** | **553** | **0,960** | **0,920** | **0,940** | **0,955** |
 
-macro F1 0,910 · macro recall 0,866
+macro F1 0,914 · macro recall 0,873
 
 ### Hai bảng nói hai chuyện khác nhau
 
@@ -128,14 +128,14 @@ macro F1 0,910 · macro recall 0,866
 |---|---|---|
 | PERSON F1 | 0,957 | **0,942** |
 | ADDRESS F1 | 0,931 | **0,944** |
-| micro F1 | 0,976 | **0,938** |
-| macro F1 | 0,993 | **0,910** |
+| micro F1 | 0,976 | **0,940** |
+| macro F1 | 0,993 | **0,914** |
 | precision micro | 0,978 | 0,960 |
-| recall micro | 0,974 | **0,917** |
+| recall micro | 0,974 | **0,920** |
 
 Dữ liệu sinh nói **tốt hơn thực tế**, vì bộ sinh bốc tên, địa danh và định dạng
 từ **chính những từ điển mà bộ nhận dùng** — nó không thấy được thứ nó không
-biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,917): văn bản thật có
+biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,920): văn bản thật có
 những dạng bộ sinh không tạo ra — viết hoa toàn bộ, hoa-thường lẫn, mã hóa URL,
 tên dán liền địa chỉ do lỗi ghép cột. Precision thì gần nhau và file mẫu âm đạt
 1,000, tức **không báo thừa**.

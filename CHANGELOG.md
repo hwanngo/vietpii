@@ -11,6 +11,14 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ### Sửa
 
+- Bảng từ khóa nhận thêm khóa tiếng Anh của dữ liệu có cấu trúc:
+  `{"license":"790123456789"}` và `{"acc":"19036886612013"}` trước đây không nhận
+  ra, vì bảng chỉ có nhãn tiếng Việt trong khi JSON và log đặt khóa bằng tiếng
+  Anh. Trên bộ viết tay: `DRIVER_LICENSE` F1 0,880 → **0,923**, `BANK_ACCOUNT`
+  F1 0,872 → **0,900**, micro F1 0,938 → **0,940**, precision không đổi. Trọng số
+  0,40, nhẹ hơn nhãn tiếng Việt, vì `account` và `license` trong văn bản phần mềm
+  còn nghĩa khác. Xem mục 36 của `docs/verification.md`.
+
 - `digit_runs` không còn gộp hai số cạnh nhau thành một dãy khi một trong hai
   nhóm đủ dài để tự nó là một số hoàn chỉnh (từ 8 chữ số, đúng cổng dưới của số
   tài khoản). Trước đó `0912345678 15/03/1985` ra **rỗng** — mười số cộng hai số

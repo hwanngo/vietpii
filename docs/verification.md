@@ -2974,3 +2974,89 @@ Nghĩa là `DRIVER_LICENSE` 0,786 và `DATE_OF_BIRTH` 0,931 còn lại là **c�
 khóa**, không còn là lỗi tách. Hai nguyên nhân khác nhau, và cái thứ hai là một
 phán đoán có chủ ý: một dãy 12 số trần hay một ngày tháng trần không tự nói nó là
 gì.
+
+## 36. Hai cổng từ khóa: một cái phải giữ, một cái nới được (2026-12-16)
+
+Sau mục 35, `DRIVER_LICENSE` 0,786 và `DATE_OF_BIRTH` 0,931 còn lại là **cổng từ
+khóa**, không còn là lỗi tách dãy. Hai cổng, và hai kết luận trái ngược nhau.
+
+### Cổng ngày sinh: đo trước, rồi giữ
+
+Trước khi sửa, đếm trong `eval/external`: **11** ngày tháng được gán nhãn
+`DATE_OF_BIRTH`, và **43** ngày tháng trần **không** được gán nhãn. Riêng
+`01-hard-negatives.txt` có hơn hai mươi cái — biên bản, hợp đồng, hẹn tái khám,
+nghỉ phép, hiệu lực thông tư, lịch giao hàng.
+
+Có một dấu hiệu trông rất hấp dẫn: gần như mọi ngày có nhãn đều thuộc 1961–2010,
+còn gần như mọi ngày không nhãn thuộc 2024–2028. Tôi **không** dùng nó. Một quy
+tắc kiểu "năm sinh phải cách đây đủ xa" sẽ bỏ sót một cách có hệ thống ngày sinh
+của trẻ nhỏ — đúng nhóm dữ liệu nhạy cảm nhất.
+
+Thay vì đoán, tôi nới cổng ra đo thật: cho ngày tháng trần một mức nền vừa đủ qua
+ngưỡng.
+
+| | recall | precision | F1 |
+|---|---:|---:|---:|
+| `DATE_OF_BIRTH` có cổng | 0,931 | 1,000 | 0,964 |
+| `DATE_OF_BIRTH` bỏ cổng | **1,000** | **0,372** | 0,542 |
+
+**49 báo thừa** để được 2 lượt đúng. micro precision 0,960 → 0,879, micro F1
+0,938 → 0,899. Báo thừa gồm `Hóa đơn số 0004471 lập ngày 28/02/2026`,
+`Thông tư 02/2024/TT-NHNN có hiệu lực kể từ ngày 01/07/2024`. Cổng ở lại, và giờ
+có số làm chứng chứ không còn là phán đoán.
+
+Hai lượt bỏ sót còn lại (`Trần Thị Mai Khuyên 079123456789 0912345678 15/03/1985`
+và `Hồ Văn Thuyền 02/09/2001 023456789 …`) chỉ khác ngày tháng thường ở chỗ chúng
+đứng giữa một chuỗi PII của cùng một người. Dấu hiệu ấy có thật, nhưng nó cũng sẽ
+bắn vào `Biên bản làm việc lập hồi 15 giờ ngày 04/12/2026 tại trụ sở chi nhánh`
+nếu gần đó có một cái tên.
+
+### Cổng GPLX: chỗ nới được nằm ở ngôn ngữ của khóa
+
+Khảo sát mọi khóa JSON, query và log trong bộ vàng cho thấy chỗ hổng thật: bảng
+từ khóa ở `context.rs` **chỉ có tiếng Việt**, trong khi dữ liệu có cấu trúc đặt
+khóa bằng tiếng Anh.
+
+```
+{"driver":{"name":"…","plate":"51H12345","license":"790123456789"}}
+   → PERSON 0,67 · LICENSE_PLATE 0,60 · NATIONAL_ID 0,25   (vàng: DRIVER_LICENSE)
+
+DEBUG payload {"acc":"19036886612013","amt":5000000}
+   → (rỗng)                                                (vàng: BANK_ACCOUNT)
+```
+
+Hai lượt bỏ sót, cùng một gốc. `so tai khoan 19036886612013` thì ra
+`BANK_ACCOUNT 0,75` — nhãn tiếng Việt có trong bảng, nhãn tiếng Anh thì không.
+
+Chỉ thêm những khóa **đo được** là gây bỏ sót: `license`, `licence`,
+`driver license`, `driving license`, `acc`, `account`, `bank account`. Biến thể
+gạch dưới (`driver_license`, `bank_account`) đến miễn phí từ `PATTERNS` ở mục 34.
+
+**`plate` và `name` không được thêm**, dù chúng cũng là khóa tiếng Anh trong cùng
+dòng JSON ấy: biển số và tên người đã được nhận bằng mẫu và từ điển (0,60 và
+0,67, đều trên ngưỡng). Thêm từ khóa cho thứ đã nhận được chỉ là thêm bề mặt báo
+thừa.
+
+Trọng số 0,40, thấp hơn nhãn tiếng Việt tương ứng (0,55 và 0,45). Chủ ý: `số tài
+khoản` không thể hiểu khác, còn `account` trong văn bản phần mềm còn nghĩa "tài
+khoản người dùng", `license` còn nghĩa "giấy phép phần mềm". Hai test canh giữ
+điều đó: `license MIT, xem tệp LICENSE` và `account suspended` không sinh ra thực
+thể nào — chặn được là nhờ GPLX đòi đúng mười hai chữ số và số tài khoản đòi 8–16,
+không nhờ từ khóa.
+
+### Đo
+
+| | trước | sau |
+|---|---:|---:|
+| `DRIVER_LICENSE` R | 0,786 | **0,857** |
+| `DRIVER_LICENSE` F1 | 0,880 | **0,923** |
+| `BANK_ACCOUNT` R | 0,810 | **0,857** |
+| `BANK_ACCOUNT` F1 | 0,872 | **0,900** |
+| micro P | 0,960 | 0,960 |
+| micro R | 0,917 | **0,920** |
+| micro F1 | 0,938 | **0,940** |
+| macro F1 | 0,910 | **0,914** |
+
+Precision không mất một phần nghìn nào. `DRIVER_LICENSE` precision giữ 1,000.
+Dữ liệu sinh đứng nguyên 0,976, `--baseline` không báo nhãn nào tụt.
+
