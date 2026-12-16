@@ -356,10 +356,40 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
     groups.iter().flat_map(|g| g.iter()).collect()
 });
 
+/// Mẫu đưa vào Aho-Corasick, và chủ sở hữu của từng mẫu trong `KEYWORDS`.
+///
+/// Mỗi từ khóa nhiều chữ được đăng ký thêm một biến thể viết dính bằng gạch
+/// dưới: query string, khóa JSON và tên cột log viết nhãn dạng `ngay_sinh`,
+/// `so_dien_thoai`, `so_so_bhxh` — cùng chữ như văn xuôi, khác đúng dấu nối.
+/// Không có biến thể này thì `ngay sinh 1985-03-15` được nhận còn
+/// `ngay_sinh=1985-03-15` thì không, và thực thể nào **bắt buộc** có từ khóa
+/// đứng trước (`DateOfBirth`, `SocialInsurance`, `OldIdCard`) biến mất hẳn ở
+/// đúng loại dữ liệu rò rỉ PII nhiều nhất.
+///
+/// Cách rẻ hơn — biến `_` thành dấu cách ngay lúc chuẩn hóa — là sai: chuỗi
+/// chuẩn hóa dùng chung cho mọi recognizer, và phần local của email
+/// (`mai_khuyen84@example.com`) dựa vào `_` còn nguyên.
+///
+/// Biên từ vẫn do `scan` kiểm, nên `xngay_sinhx` không khớp: `_` là ký tự từ
+/// (xem `is_word_byte`), nhưng hai đầu mẫu thì không được giáp ký tự từ.
+static PATTERNS: LazyLock<(Vec<String>, Vec<u32>)> = LazyLock::new(|| {
+    let mut texts = Vec::with_capacity(KEYWORDS.len() * 2);
+    let mut owner = Vec::with_capacity(KEYWORDS.len() * 2);
+    for (i, k) in KEYWORDS.iter().enumerate() {
+        texts.push(k.text.to_string());
+        owner.push(i as u32);
+        if k.text.contains(' ') {
+            texts.push(k.text.replace(' ', "_"));
+            owner.push(i as u32);
+        }
+    }
+    (texts, owner)
+});
+
 static AC: LazyLock<AhoCorasick> = LazyLock::new(|| {
     AhoCorasick::builder()
         .match_kind(MatchKind::Standard) // cho phép khớp chồng lấn
-        .build(KEYWORDS.iter().map(|k| k.text))
+        .build(PATTERNS.0.iter())
         .expect("bảng từ khóa dựng được")
 });
 
@@ -400,7 +430,9 @@ impl Context {
             .map(|m| {
                 let span = norm.to_original(m.start()..m.end());
                 Hit {
-                    keyword: m.pattern().as_u32(),
+                    // `pattern()` đánh số theo PATTERNS, không theo KEYWORDS:
+                    // một từ khóa nhiều chữ chiếm hai mẫu.
+                    keyword: PATTERNS.1[m.pattern().as_usize()],
                     start: span.start,
                     end: span.end,
                 }

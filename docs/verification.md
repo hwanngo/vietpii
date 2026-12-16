@@ -2774,3 +2774,99 @@ chứ không phải ước lượng; bench ba chân. KHÔNG kiểm chứng đư�
 nhiên đo trên dãy chữ số **đều**, còn dãy 20+ số trong văn bản thật thì không
 đều — tôi tin nó thấp hơn 0,3 % vì các dãy rác thường gặp đều không tách được,
 nhưng tôi không có kho dữ liệu thật để đo.)
+
+## 34. Khóa dữ liệu có cấu trúc: cùng một nhãn, khác đúng dấu nối (2026-12-16)
+
+Đi tìm "mấy việc rẻ", tìm ra một lỗ hổng không rẻ chút nào về tác động: **mọi từ
+khóa ngữ cảnh nhiều chữ đều không khớp khi nhãn viết dạng `snake_case`** — tức
+là trong query string, khóa JSON và tên cột log, đúng ba nơi PII rò rỉ nhiều
+nhất.
+
+### Đo trước, sửa sau
+
+| Viết cách | Điểm | Viết dính | Điểm |
+|---|---:|---|---:|
+| `ngay sinh 1985-03-15` | 0,82 | `ngay_sinh=1985-03-15` | **rỗng** |
+| `so so bhxh 9412335566` | 0,85 | `so_so_bhxh=9412335566` | **rỗng** |
+| `so dien thoai 0912345678` | 1,00 | `so_dien_thoai=0912345678` | 0,75 |
+| `can cuoc 079123456789` | 0,95 | `can_cuoc=079123456789` | 0,55 |
+| `cccd=079123456789` | 0,95 | — (một chữ, không ảnh hưởng) | 0,95 |
+
+Hai kiểu hỏng khác nhau. Thực thể **bắt buộc** có từ khóa đứng trước
+(`DateOfBirth`, `SocialInsurance`, `OldIdCard`) thì biến mất hẳn. Thực thể có
+cấu trúc tự kiểm được thì sống, nhưng mất boost — và chính vì mất boost mà chúng
+thua tranh chấp chồng lấn ở chỗ khác.
+
+### Vì sao không sửa ở khâu chuẩn hóa
+
+Cách rẻ nhất là biến `_` thành dấu cách trong `strip_char`. **Sai.** Chuỗi chuẩn
+hóa là một, dùng chung cho mọi recognizer, và phần local của email dựa vào `_`
+còn nguyên:
+
+```
+mai_khuyen84@example.com   → EMAIL (hiện tại, đúng)
+```
+
+Biến `_` thành dấu cách là phá nhãn EMAIL — nhãn duy nhất đang ở recall 1,000 —
+để cứu ba nhãn khác. Đổi chác tệ.
+
+### Sửa ở bảng mẫu
+
+`PATTERNS` trong `context.rs` đăng ký thêm, cho mỗi từ khóa **có dấu cách**, một
+biến thể thay dấu cách bằng `_`. Aho-Corasick đánh số mẫu theo bảng mới, nên
+`Hit.keyword` phải tra qua một bảng ánh xạ mẫu → từ khóa thay vì dùng thẳng
+`m.pattern()`.
+
+Biên từ không cần đụng: `_` vốn đã là ký tự từ trong `is_word_byte`, nên
+`xngay_sinhx` vẫn không khớp.
+
+Chỉ sinh biến thể `_`, không sinh `-`. Gạch ngang nằm **bên trong** giá trị thật
+(`51H-123.45`, `3c-5a-b4-11-22-33`, `DH-2026-0048812`) và kebab-case hiếm hơn hẳn
+trong hệ thống Việt Nam; thêm nó là mở rộng bề mặt báo thừa để đổi lấy rất ít.
+
+### Kết quả
+
+| | trước | sau |
+|---|---:|---:|
+| `DATE_OF_BIRTH` R | 0,897 | **0,931** |
+| `DATE_OF_BIRTH` F1 | 0,945 | **0,964** |
+| micro R | 0,913 | **0,915** |
+| micro F1 | 0,936 | **0,937** |
+| macro F1 | 0,908 | **0,909** |
+| micro P | 0,960 | 0,960 |
+
+Precision **không đổi**: không có báo thừa mới. Dữ liệu sinh đứng nguyên 0,976 và
+`--baseline` không báo nhãn nào tụt — bộ sinh không viết nhãn dạng `snake_case`
+bao giờ, nên nó mù hẳn với cả lỗ hổng này. Lại thêm một chỗ bộ viết tay thấy mà
+45 198 nhãn sinh ra không thấy.
+
+Chỉ một nhãn trong bộ viết tay được cứu (`ngay_sinh=1985-03-15`), vì bộ ấy chỉ có
+một mẫu dùng khóa snake_case. Con số nhỏ **không** đo đúng giá trị bản vá: bảng ở
+đầu mục mới là thứ đo nó.
+
+### Một test tự nó hết nghĩa
+
+`pii_scoring_below_the_url_still_wins` (mục 28) chuyển sang **đỏ** — không phải ở
+điều nó khẳng định, mà ở câu canh của chính nó:
+
+```
+assert!(found.iter().any(|f| f.score < 0.70),
+        "ca này chỉ có nghĩa khi PII thật sự chấm dưới điểm cố định của URL");
+```
+
+URL của nó chứa `ho_ten=`, nay là từ khóa, nên tên nhảy 0,67 → **1,00** và không
+còn gì chấm dưới 0,70. Câu canh làm đúng việc nó sinh ra: báo rằng input đã thôi
+kiểm được cái lỗi nó canh. Nên đổi input sang `q=` để giữ 0,67, **không** gỡ câu
+canh — và thêm một test mới giữ lại hành vi mới trên URL cũ.
+
+### Không làm: `mst` cho MST cá nhân
+
+Khoản thứ hai trong danh sách "rẻ" hóa ra không tồn tại: `mst` **đã** nằm trong
+bảng từ khóa, boost 0,40. `mst 8123456789` ra rỗng vì cổng khác — `PERSONAL_TAX_CUES`
+đòi ngữ cảnh nói rõ là của cá nhân (`ca nhan`, `cua toi`, `nguoi nop thue`…), còn
+`company_tax` thì đòi ngữ cảnh doanh nghiệp. Một `mst` trần không qua cổng nào.
+
+Cổng ấy là **cố ý** và có lý do đã ghi: từ 01/7/2025 MST cá nhân là số định danh
+12 số, nên một MST 10 số trong dữ liệu hôm nay gần như luôn là của doanh nghiệp.
+Đổi mặc định ấy là một phán đoán về pháp lý, không phải một bản vá — và TT
+90/2026/TT-BTC vẫn chưa được đối chiếu. Để nguyên.

@@ -26,6 +26,15 @@ struct Args {
     #[arg(long, default_value_t = vietpii::DEFAULT_THRESHOLD)]
     threshold: f32,
 
+    /// Giải percent-encoding trước khi quét (`%20`, `%E1%BA%A7`).
+    ///
+    /// Mặc định **tắt**, giống CLI: engine mặc định không giải, nên bật sẵn ở
+    /// đây thì mọi con số báo ra sẽ cao hơn cái người dùng thật nhận được, và
+    /// file nền hết so sánh được. Bật khi muốn đo riêng phần recall mất vì
+    /// query string và log đã mã hóa.
+    #[arg(long)]
+    decode_percent: bool,
+
     /// Thư mục mô hình NER (`model.onnx`, `tokenizer.json`, `labels.txt`).
     ///
     /// Bỏ trống = chỉ dùng luật. Cần biên dịch với `--features ner`, và biến môi
@@ -92,7 +101,8 @@ fn main() -> ExitCode {
     #[cfg_attr(not(feature = "ner"), allow(unused_mut))]
     let mut builder = Engine::builder()
         .entities(entities)
-        .threshold(args.threshold);
+        .threshold(args.threshold)
+        .decode_percent_encoding(args.decode_percent);
 
     #[cfg(feature = "ner")]
     if let Some(dir) = &args.ner {

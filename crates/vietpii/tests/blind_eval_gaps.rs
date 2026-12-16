@@ -283,9 +283,10 @@ fn pii_scoring_below_the_url_still_wins() {
         .decode_percent_encoding(true)
         .build()
         .expect("engine có giải percent-encoding phải dựng được");
-    let found = engine.analyze(
-        "https://api.example.vn/v2/kyc?ho_ten=Tran%20Thi%20Mai%20Khuyen&ngay_sinh=1985-03-15",
-    );
+    // Khóa truy vấn trung tính, cố ý: `ho_ten=` nay là từ khóa ngữ cảnh (xem
+    // `PATTERNS` trong `context.rs`) và nó kéo tên lên 1,00 — trên 0,70 thì ca
+    // này không còn kiểm được cái nó sinh ra để canh. `q=` giữ tên ở 0,67.
+    let found = engine.analyze("https://api.example.vn/v2/kyc?q=Tran%20Thi%20Mai%20Khuyen");
     let names: Vec<&str> = found
         .iter()
         .filter(|f| f.entity == Entity::Person)
@@ -295,6 +296,33 @@ fn pii_scoring_below_the_url_still_wins() {
     assert!(
         found.iter().any(|f| f.score < 0.70),
         "ca này chỉ có nghĩa khi PII thật sự chấm dưới điểm cố định của URL"
+    );
+}
+
+/// Và khóa truy vấn **có nghĩa** thì phải được tính là từ khóa ngữ cảnh.
+///
+/// Cùng một URL, chỉ khác tên tham số: `ho_ten=` kéo tên lên 1,00 và
+/// `ngay_sinh=` làm ngày tháng thành `DATE_OF_BIRTH`. Trước khi `PATTERNS` sinh
+/// biến thể gạch dưới, cả hai nhãn này không khớp gì cả — văn xuôi viết `ho ten`
+/// thì nhận, query string viết `ho_ten` thì không.
+#[test]
+fn snake_case_query_keys_count_as_context() {
+    let engine = Engine::builder()
+        .decode_percent_encoding(true)
+        .build()
+        .expect("engine có giải percent-encoding phải dựng được");
+    let found = engine.analyze(
+        "https://api.example.vn/v2/kyc?ho_ten=Tran%20Thi%20Mai%20Khuyen&ngay_sinh=1985-03-15",
+    );
+    let mut got: Vec<(Entity, &str)> = found.iter().map(|f| (f.entity, f.text.as_str())).collect();
+    got.sort_by_key(|(_, t)| *t);
+    assert_eq!(
+        got,
+        vec![
+            (Entity::DateOfBirth, "1985-03-15"),
+            (Entity::Person, "Tran%20Thi%20Mai%20Khuyen"),
+        ],
+        "{found:?}"
     );
 }
 

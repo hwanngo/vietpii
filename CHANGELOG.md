@@ -9,6 +9,22 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ## [Chưa phát hành]
 
+### Sửa
+
+- Từ khóa ngữ cảnh nhiều chữ nay khớp cả khi nhãn viết dính bằng gạch dưới:
+  `ngay_sinh=`, `so_so_bhxh=`, `so_dien_thoai=`. Trước đó chỉ bản viết cách mới
+  khớp, nên trong query string, khóa JSON và tên cột log — ba nơi PII rò rỉ
+  nhiều nhất — các thực thể **bắt buộc** có từ khóa (`DATE_OF_BIRTH`,
+  `SOCIAL_INSURANCE`, `OLD_ID_CARD`) biến mất hẳn, còn `PHONE` và `NATIONAL_ID`
+  mất boost. Trên bộ viết tay: `DATE_OF_BIRTH` F1 0,945 → **0,964**, micro F1
+  0,936 → **0,937**, precision không đổi. Xem mục 34 của `docs/verification.md`.
+
+### Thêm
+
+- `vietpii-eval --decode-percent`: chấm điểm với percent-encoding đã giải, để đo
+  riêng phần recall mất vì query string và log đã mã hóa. Mặc định **tắt**, như
+  engine và CLI, để file nền vẫn so sánh được.
+
 ## [0.1.0-rc.4]
 
 Gần như chỉ một chuyện: **độ chính xác trên dữ liệu thật**. Trên bộ viết tay,
