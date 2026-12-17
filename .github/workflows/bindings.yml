@@ -324,8 +324,10 @@ jobs:
       # `cargo build` — tách làm hai job không kiểm thêm được gì, mà xin thêm một
       # runner macOS.
       #
-      # Và một runner macOS là thứ đắt: hàng đợi macOS có trần 15 phút, job không
-      # xin được runner trong đó thì bị huỷ mà chưa chạy giây nào.
+      # Và một runner macOS là thứ đắt: job không xin được runner trong khoảng
+      # mười lăm tới hai mươi phút thì bị huỷ mà chưa chạy giây nào. Mốc ấy KHÔNG
+      # cố định — đo được 928, 947, 977, 1048 và 1247 giây, trong khi một job
+      # khác còn xếp hàng ở 966 giây mà chưa bị huỷ.
       #
       # ĐỪNG cắt thêm job macOS để chữa chuyện ấy — đã thử và đã sai. Số job
       # không phải biến quyết định, đo trên sáu lần chạy:
