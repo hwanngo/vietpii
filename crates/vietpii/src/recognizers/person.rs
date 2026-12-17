@@ -299,6 +299,50 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
         while from + min_keep < j && trims_as_leading_filler(w, from, j) {
             from += 1;
         }
+        // Chữ hoa toàn bộ: dời điểm bắt đầu tới họ.
+        //
+        // Vòng cắt trên dừng ngay khi gặp một token có trong từ điển tên, vì
+        // vắng mặt trong từ điển không chứng tỏ là từ dẫn (họ của 53 dân tộc
+        // không có trong `surnames.txt`). Ở văn bản thường thì không sao: dãy
+        // token vốn đã vỡ tại ranh giới hoa-thường, nên `Tài xế Đoàn Minh Khoát`
+        // chỉ cho dãy `Đoàn Minh Khoát`.
+        //
+        // Chữ hoa toàn bộ xoá mất ranh giới ấy. Khi đó một từ KHÔNG phải tên mà
+        // tình cờ trùng một tên gọi có thật hàn cái tên thật vào những từ đứng
+        // trước: `TÀI` trong `TÀI XẾ` là tên gọi, nên vòng cắt dừng tại đó và
+        // `XẾ` không bao giờ được xét. Kết quả là `TÀI XẾ ĐOÀN MINH KHOÁT` ra
+        // 0,29 (dưới ngưỡng) còn `TÀI XẾ TÊN ĐOÀN MINH KHOÁT` thì vượt
+        // `MAX_TOKENS` và mất hẳn.
+        //
+        // Câu hỏi "tên bắt đầu ở đâu" khi mất tín hiệu hoa-thường được trả lời
+        // bằng vị trí của HỌ. Chỉ chạy khi dãy chưa mở đầu bằng một họ, nên năm
+        // cái tên hoa mở đầu bằng họ không bị đụng tới.
+        //
+        // `ethnic_marker` phải được chừa: `GIÀNG A KHÚA` chỉ có `GIÀNG` trong từ
+        // điển, và dời theo họ ở đây thì hỏng span của chính những cái tên mà
+        // `05-ethnic-names.txt` sinh ra để giữ.
+        //
+        // Và MỌI token của đoạn dời tới phải có trong từ điển. Chốt này không
+        // phải đề phòng suông: bản đầu không có nó, và nó dựng lên
+        // `LẠI CÁC MÃ ĐƠN` ở 0,76 từ câu `BẢNG TỔNG HỢP CHỈ CÒN LẠI CÁC MÃ ĐƠN`
+        // — `LẠI` là một cái họ thật, nên điểm bắt đầu nhảy vào giữa câu. Một
+        // báo thừa 0,76 còn tệ hơn lượt bỏ sót mà bản vá định chữa.
+        //
+        // Đòi từ điển phủ kín CHỈ ở nhánh này là có lý: ở đây tín hiệu hoa-thường
+        // đã mất mà vị trí bắt đầu còn phải ĐOÁN, nên mức bằng chứng phải cao
+        // hơn. Nhánh này không chạy cho dãy vốn đã mở đầu bằng họ, nên nó không
+        // với tới `GIÀNG A KHÚA` hay `SÙNG THỊ MÁY`.
+        if w[from..j].iter().all(|x| x.all_caps)
+            && !leads_with_surname(&w[from..j])
+            && ethnic_marker(&w[from..j]).is_none()
+            && let Some(k) = (from + 1..j).find(|&k| {
+                j - k >= min_keep
+                    && leads_with_surname(&w[k..j])
+                    && (k..j).all(|t| is_name_component(w, t))
+            })
+        {
+            from = k;
+        }
         // Nếu cắt hết mà chẳng còn thành tố tên nào thì dãy này không phải tên.
         //
         // Dấu hiệu cấu trúc của tên dân tộc thiểu số cũng mở được cổng này: họ
@@ -640,6 +684,60 @@ mod tests {
             .filter(|f| f.entity == Entity::Person)
             .map(|f| f.text)
             .collect()
+    }
+
+    #[test]
+    fn an_all_caps_run_starts_the_name_at_the_surname() {
+        // Chữ hoa toàn bộ không còn ranh giới hoa-thường để cắt dãy token, nên
+        // một từ KHÔNG phải tên mà tình cờ trùng một tên gọi có thật hàn cái tên
+        // vào những từ đứng trước nó. `TÀI` trong `TÀI XẾ` là tên gọi; `XẾ` thì
+        // không, mà `XẾ` không được xét tới vì vòng cắt dừng ngay ở `TÀI`.
+        //
+        // Viết thường thì không có lỗi này: `Tài xế Đoàn Minh Khoát` vỡ dãy ở
+        // `xế`, nên bản vá chỉ áp cho dãy toàn chữ hoa.
+        let got = persons("XE ĐÃ VÀO CỔNG, TÀI XẾ TÊN ĐOÀN MINH KHOÁT");
+        assert_eq!(got, vec!["ĐOÀN MINH KHOÁT"], "{got:?}");
+        assert_eq!(persons("TÀI XẾ ĐOÀN MINH KHOÁT"), vec!["ĐOÀN MINH KHOÁT"]);
+        // Một từ dẫn không phải tên thì đường cắt cũ vốn đã lo được.
+        assert_eq!(persons("XẾ ĐOÀN MINH KHOÁT"), vec!["ĐOÀN MINH KHOÁT"]);
+    }
+
+    #[test]
+    fn re_anchoring_demands_the_whole_span_be_in_the_dictionary() {
+        // Bản đầu của phép dời trên chỉ đòi token mới mở đầu là một họ, và nó
+        // dựng lên cụm này ở 0,76: `LẠI` là họ thật nên điểm bắt đầu nhảy vào
+        // giữa câu. `CÁC` và `MÃ` không có trong từ điển tên, nên đòi phủ kín là
+        // chặn được.
+        assert!(
+            persons("BẢNG TỔNG HỢP CHỈ CÒN LẠI CÁC MÃ ĐƠN, PHẦN THÔNG TIN KHÁCH ĐÃ BỊ CẮT")
+                .is_empty(),
+            "{:?}",
+            persons("BẢNG TỔNG HỢP CHỈ CÒN LẠI CÁC MÃ ĐƠN, PHẦN THÔNG TIN KHÁCH ĐÃ BỊ CẮT")
+        );
+    }
+
+    #[test]
+    fn an_all_caps_name_that_already_leads_with_a_surname_is_untouched() {
+        // Bản vá chỉ dời điểm bắt đầu khi dãy KHÔNG mở đầu bằng một họ. Năm cái
+        // tên dưới đây đều mở đầu bằng họ, nên không cái nào được đụng tới.
+        for n in [
+            "TRẦN THỊ MAI KHUYÊN",
+            "HỒ VĂN THUYỀN",
+            "ĐOÀN MINH KHOÁT",
+            "VI VAN KHOAN",
+            "SÙNG THỊ MÁY",
+        ] {
+            assert_eq!(persons(n), vec![n.to_string()], "{n}");
+        }
+    }
+
+    #[test]
+    fn an_ethnic_all_caps_name_is_not_re_anchored() {
+        // `GIÀNG A KHÚA`: từ điển chỉ biết `GIÀNG`, còn `A` và `KHÚA` thì không.
+        // Dời điểm bắt đầu theo họ mà không chừa dấu hiệu dân tộc thì những cái
+        // tên này mất span hoặc mất hẳn. Đây là lý do cổng có `ethnic_marker`.
+        assert_eq!(persons("GIÀNG A KHÚA"), vec!["GIÀNG A KHÚA"]);
+        assert_eq!(persons("H'HEN ÊBAN"), vec!["H'HEN ÊBAN"]);
     }
 
     #[test]

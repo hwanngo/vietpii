@@ -3060,3 +3060,93 @@ không nhờ từ khóa.
 Precision không mất một phần nghìn nào. `DRIVER_LICENSE` precision giữ 1,000.
 Dữ liệu sinh đứng nguyên 0,976, `--baseline` không báo nhãn nào tụt.
 
+## 37. Tên viết hoa toàn bộ: một gốc, hai triệu chứng ngược chiều (2026-12-17)
+
+PERSON là nhãn nhiều lỗi nhất còn lại (5 bỏ sót + 4 báo thừa) và nặng ký nhất
+trong micro (181/553 bộ vàng). Bốn báo thừa và một lượt bỏ sót đều nằm ở văn bản
+**viết hoa toàn bộ**.
+
+### Dò ra gốc
+
+```
+ĐOÀN MINH KHOÁT              → 0,70 ✓
+XẾ ĐOÀN MINH KHOÁT           → 0,70 ✓   (`XẾ` bị cắt, không có trong từ điển)
+TÀI ĐOÀN MINH KHOÁT          → 0,29     (dưới ngưỡng)
+TÀI XẾ ĐOÀN MINH KHOÁT       → không có gì
+Tài xế Đoàn Minh Khoát       → 0,67 ✓
+```
+
+Dòng cuối là chìa khoá. Viết thường thì dãy token **vỡ tại ranh giới hoa-thường**,
+nên ứng viên chỉ là `Đoàn Minh Khoát`. Chữ hoa toàn bộ xoá mất ranh giới ấy, và
+vòng cắt từ dẫn dừng ngay khi gặp một token có trong từ điển — `TÀI` là một tên
+gọi có thật, nên `XẾ` không bao giờ được xét tới.
+
+Cùng cơ chế sinh ra các báo thừa, vì cả cụm chữ hoa thành một ứng viên và chỉ cần
+nó *mở đầu* bằng một họ:
+
+| cụm | token đầu | kết quả |
+|---|---|---|
+| `HỒ SƠ SỐ` | `Hồ` là họ | báo thừa 0,48 |
+| `LƯU Ý` | `Lưu` là họ | báo thừa 0,67 |
+| `KHONG DE LAI GHI CHU` | `Khổng` là họ | báo thừa 0,58 |
+| `TÀI XẾ ĐOÀN MINH KHOÁT` | `Tài` không phải họ | **sót tên thật** |
+
+Ba cụm trên viết thường đều **không** sinh ra gì, vì đường viết thường đòi mỗi
+token phải viết hoa. Ở chữ hoa toàn bộ phép kiểm ấy thành vô nghĩa.
+
+### Hướng tôi định làm, và phép đo giết nó
+
+Ý đầu tiên: chữ hoa mất tín hiệu hoa-thường, nên bắt từ điển gánh toàn bộ — đòi
+MỌI token của ứng viên có trong từ điển tên. Đếm thử trước khi viết:
+
+| cụm | token từ điển biết / tổng | thực tế |
+|---|---:|---|
+| `KHONG DE LAI GHI CHU` | **4/5** | báo thừa |
+| `HỒ SƠ SỐ` | 1/3 | báo thừa |
+| `GIÀNG A KHÚA` | **1/3** | tên thật |
+| `SÙNG THỊ MÁY` | 2/3 | tên thật |
+
+Độ phủ từ điển xếp **ngược**: cụm báo thừa có nhiều token "đúng tên" hơn cả tên
+H'Mông thật. `MÁY` và `KHÚA` không có trong từ điển, nên luật ấy sẽ giết đúng
+những cái tên mà `05-ethnic-names.txt` sinh ra để giữ. Bỏ hướng này, và bỏ luôn
+phần chữa báo thừa: trong đường chữ hoa không có tín hiệu nào tách được
+`LƯU Ý` khỏi `GIÀNG A KHÚA`.
+
+### Phần tách được: tên bắt đầu ở đâu
+
+Câu hỏi "tên bắt đầu ở đâu", khi mất tín hiệu hoa-thường, trả lời được bằng vị
+trí của **họ**. Chỉ chạy khi dãy chưa mở đầu bằng một họ, nên năm cái tên hoa mở
+đầu bằng họ không bị đụng, và `ethnic_marker` được chừa riêng.
+
+**Bản đầu sai.** Nó chỉ đòi token mới mở đầu là một họ, và dựng lên
+`LẠI CÁC MÃ ĐƠN` ở **0,76** từ câu `BẢNG TỔNG HỢP CHỈ CÒN LẠI CÁC MÃ ĐƠN` —
+`LẠI` là họ thật nên điểm bắt đầu nhảy vào giữa câu. Một báo thừa 0,76 còn tệ hơn
+lượt bỏ sót nó vừa chữa; PERSON precision tụt 0,944 → 0,940, F1 đứng im 0,942.
+
+Chốt thêm: mọi token của đoạn dời tới phải có trong từ điển. `CÁC` và `MÃ` thì
+không, `ĐOÀN MINH KHOÁT` thì đủ cả ba. Đòi phủ kín **chỉ ở nhánh này** là có lý —
+đây là chỗ tín hiệu hoa-thường đã mất mà vị trí bắt đầu còn phải *đoán*, nên mức
+bằng chứng phải cao hơn. Nhánh này không chạy cho dãy vốn mở đầu bằng họ, nên nó
+không với tới `GIÀNG A KHÚA`.
+
+### Đo
+
+| | trước | bản đầu | bản thật |
+|---|---:|---:|---:|
+| `PERSON` P | 0,944 | 0,940 | **0,945** |
+| `PERSON` R | 0,939 | 0,945 | **0,945** |
+| `PERSON` F1 | 0,942 | 0,942 | **0,945** |
+| `PERSON` R(phần) | 0,972 | 0,978 | **0,978** |
+| micro R | 0,920 | 0,922 | **0,922** |
+| micro F1 | 0,940 | 0,940 | **0,941** |
+
+Dữ liệu sinh đứng nguyên (PERSON 0,957, micro 0,976), `--baseline` không báo nhãn
+nào tụt. Khâu `person-rules` 34,6 ms / 57,8 MB/s, không đổi: phép dời chỉ chạy cho
+dãy toàn chữ hoa chưa mở đầu bằng họ.
+
+### Bốn báo thừa chữ hoa còn nguyên
+
+`HỒ SƠ SỐ`, `LƯU Ý`, `KHONG DE LAI GHI CHU` và `Đăk R'lấp` vẫn còn, và mục này
+không chữa chúng. Bảng độ phủ từ điển ở trên là lý do: chúng không tách được khỏi
+tên dân tộc thiểu số bằng tín hiệu nào đang có.
+

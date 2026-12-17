@@ -11,6 +11,15 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ### Sửa
 
+- Tên người viết hoa toàn bộ không còn bị mất khi đứng sau một từ tình cờ trùng
+  một tên gọi có thật. `TÀI XẾ TÊN ĐOÀN MINH KHOÁT` trước đây ra **rỗng**: chữ hoa
+  toàn bộ xoá mất ranh giới hoa-thường vốn làm vỡ dãy token, nên vòng cắt từ dẫn
+  dừng ngay ở `TÀI` và `XẾ` không bao giờ được xét. Nay khi một dãy toàn chữ hoa
+  chưa mở đầu bằng một họ, điểm bắt đầu được dời tới token họ đầu tiên mà cả đoạn
+  còn lại đều có trong từ điển tên. Trên bộ viết tay: `PERSON` F1 0,942 →
+  **0,945**, precision 0,944 → **0,945**, micro F1 0,940 → **0,941**. Tên dân tộc
+  thiểu số không bị đụng tới. Xem mục 37 của `docs/verification.md`.
+
 - Bảng từ khóa nhận thêm khóa tiếng Anh của dữ liệu có cấu trúc:
   `{"license":"790123456789"}` và `{"acc":"19036886612013"}` trước đây không nhận
   ra, vì bảng chỉ có nhãn tiếng Việt trong khi JSON và log đặt khóa bằng tiếng

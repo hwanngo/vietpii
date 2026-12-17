@@ -318,9 +318,9 @@ viết tay**:
 
 | | dữ liệu sinh (45 198 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,976 | **0,940** |
+| micro F1 | 0,976 | **0,941** |
 | micro precision | 0,978 | 0,960 |
-| micro recall | 0,974 | **0,920** |
+| micro recall | 0,974 | **0,922** |
 | `PERSON` F1 | 0,957 | **0,942** |
 | `ADDRESS` F1 | 0,931 | **0,944** |
 | thực thể có cấu trúc | 1,000 | **0,769–1,000** |
@@ -502,7 +502,7 @@ thử nghiệm do chính tổ chức thẻ công bố.
 - **Chưa có mô hình NER nào được huấn luyện.** Đường suy luận ONNX và script
   fine-tune đã có ([`docs/ner.md`](docs/ner.md)), mô hình thì chưa. Đường LLM
   thì đã chạy thật ([`crates/vietpii-llm`](crates/vietpii-llm/README.md)).
-- Recall trên bộ viết tay còn **0,920**, chủ yếu ở các thực thể có cấu trúc viết
+- Recall trên bộ viết tay còn **0,922**, chủ yếu ở các thực thể có cấu trúc viết
   theo dạng mẫu không bắt ([`docs/evaluation.md`](docs/evaluation.md)).
 - Một số bảng tra cứu chưa đối chiếu văn bản gốc
   ([`docs/verification.md`](docs/verification.md)).
