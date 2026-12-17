@@ -3150,3 +3150,110 @@ dãy toàn chữ hoa chưa mở đầu bằng họ.
 không chữa chúng. Bảng độ phủ từ điển ở trên là lý do: chúng không tách được khỏi
 tên dân tộc thiểu số bằng tín hiệu nào đang có.
 
+## 38. Soi toàn bộ 233 mục của bảng từ khóa (2026-12-17)
+
+Bảng ở `context.rs` có **233 mục** cho **18 thực thể**. Mục này là kết quả soi cả
+bảng bằng máy, không bằng mắt.
+
+### Trùng lặp
+
+Trùng nguyên văn trong cùng một thực thể: **không có mục nào**.
+
+Trùng nguyên văn giữa hai thực thể khác nhau, đúng hai:
+
+| mục | thực thể |
+|---|---|
+| `ben b` | `CompanyTaxId` 0,30 · `Person` 0,35 |
+| `so the` | `NationalId` 0,40 · `BankCard` 0,40 |
+
+Cả hai đều **đúng chủ ý**: "Bên B" trong hợp đồng có thể là người hoặc doanh
+nghiệp, và "số thẻ" đứng một mình không nói đó là thẻ ngân hàng hay thẻ căn cước.
+Hai thực thể cùng được cộng điểm rồi cổng cấu trúc của từng recognizer phân xử.
+
+### Chồng chuỗi
+
+87 cặp mục mà mục ngắn là chuỗi con của mục dài thuộc **thực thể khác**. Kiểm
+từng cặp với đúng luật biên từ của `scan` (`is_word_byte`: chữ–số–`_` và mọi byte
+≥ 0x80) thì **64 cặp không bao giờ bắn**: `ba` trong `agribank` vướng `n`, `anh`
+trong `chi nhanh` vướng `n`, `ong` trong `cong ty` vướng `c`, `zalo` trong
+`zalopay` vướng `p`.
+
+**23 cặp thật sự bắn**, gom lại còn mấy nhóm:
+
+| mục ngắn | bắn trong | hệ quả |
+|---|---|---|
+| `the` BankCard 0,25 | 7 mục `HealthInsurance`/`NationalId` | thẻ BHYT cộng điểm cho thẻ ngân hàng |
+| `so the` BankCard+NationalId | `so the bhyt`, `so the bao hiem y te` | như trên, nặng hơn (0,40) |
+| `dia chi` Address 0,35 | `dia chi ip`, `dia chi mac` | địa chỉ IP/MAC cộng điểm cho địa chỉ nhà |
+| `ma so thue` PersonalTaxId 0,40 | `ma so thue doanh nghiep` | nhãn doanh nghiệp cộng điểm cho MST cá nhân |
+| `mst` PersonalTaxId 0,40 | `mst cong ty` | như trên |
+| `cmnd` OldIdCard 0,45 | `cmnd/cccd` | chủ ý: nhãn mơ hồ |
+| `chu`, `co`, `chi`, `bac` Person 0,15 | `chu xe`, `co phan`, `dia chi`… | xưng hô cộng điểm nhẹ |
+
+Không cặp nào trong số này **tự nó** dựng lên một kết quả sai, vì mọi recognizer
+số đều có cổng cấu trúc riêng: số BHYT là hai chữ cái cộng mười ba chữ số nên
+không bao giờ qua nổi cổng 16–19 số và Luhn của thẻ, còn `PersonalTaxId` 10 số
+đòi `PERSONAL_TAX_CUES` nói rõ là của cá nhân. Nên không sửa gì ở đây: đổi sang
+`MatchKind::LeftmostLongest` sẽ làm mất chính những lần cộng điểm chồng mà thiết
+kế đang dựa vào.
+
+### Quét thử từng mục
+
+Mỗi mục được ghép với một giá trị hợp lệ của chính thực thể ấy (`<từ khóa> <giá
+trị>`) rồi chạy qua engine. **213/233 qua ngưỡng 0,40.** Hai mươi mục còn lại:
+
+- **19 mục `CompanyTaxId`** — không phải lỗi bảng mà lỗi kịch bản của tôi:
+  `COMPANY_TAX_ID` được đánh dấu "không phải PII, không che" nên không nằm trong
+  bộ thực thể mặc định. Bật tường minh thì cả 19 mục đều chạy
+  (`cong ty 0101243150` → 0,60, `ma so thue doanh nghiep 0312447781` → 0,65).
+- **3 mục `PersonalTaxId`** (`mst`, `ma so thue`, `ma so thue cua`) với MST 10 số
+  — đúng chủ ý: nhánh 10 số đòi ngữ cảnh nói rõ là của cá nhân.
+- **`ipv4`** — lỗi thật, xem dưới.
+
+Không mục nào rơi vào khoảng "có xuất hiện nhưng dưới ngưỡng", nên không có trọng
+số nào đặt hụt.
+
+### `ipv4` — lỗi bảng từ khóa lôi ra
+
+```
+ip 192.168.1.1            → IP_ADDRESS 0,70
+dia chi ip 192.168.1.1    → IP_ADDRESS 0,70
+ipv4 192.168.1.1          → RỖNG
+ipv4: 192.168.1.1         → IP_ADDRESS 0,70
+```
+
+Chỉ hỏng khi `ipv4` đứng sát địa chỉ qua đúng một dấu cách. Gốc rễ không nằm ở từ
+khóa mà ở `digit_runs`: chữ số `4` của chữ `ipv4` được gộp với địa chỉ phía sau
+thành một dãy **năm** nhóm `[1,3,3,1,1]`, mà `ips` đòi đúng bốn nhóm nên bỏ qua —
+cả địa chỉ biến mất. `ipv6` cũng vậy.
+
+Cùng họ với mục 35, nhưng mục 35 không với tới: ở đó "số" bên trái là một con số
+thật, còn ở đây nó là đuôi của một **từ**. Lỗi có từ trước, đã kiểm bằng cách dựng
+lại `4b3b264` — cả hai bản đều rỗng.
+
+`Q4 0912345678` thì `groups_may_join` của mục 35 đã chặn sẵn (nhóm sau mười chữ
+số, tự nó là một số hoàn chỉnh). Lỗ còn lại đúng ở chỗ số phía sau toàn nhóm
+ngắn — tức là địa chỉ IP.
+
+Bản vá: chữ số dính chữ cái ở đầu dãy thì dấu ngăn sau nó không nối nó với số kế
+tiếp. Cổng chỉ chặn việc **gộp**; dãy dính chữ đứng một mình không đổi, nên
+`DT4660123456789` (1,00), `C1234567` (0,70), `51H-123.45` (0,95) và
+`(028) 3812 4477` (0,65) đều nguyên.
+
+Cả hai bộ đo **không đổi một phần nghìn nào** — chính vì thế lỗi này sống được đến
+giờ: không bộ nào có `ipv4` đứng cạnh một địa chỉ. `digit_runs` vẫn 5,9 ms /
+338 MB/s.
+
+### Mục chưa bao giờ bắn
+
+107/233 mục (46%) không bắn lần nào trên bộ viết tay — `vietcombank`,
+`techcombank`, `mastercard`, `napas`, `hotline`, `vneid`, `bks`… Đây **không phải**
+lý do để bỏ chúng: tên ngân hàng và nhãn giấy tờ có thật ngoài đời, bộ sáu tệp chỉ
+không chứa. Nhưng nó là lý do để quét thử như trên, vì một mục chưa từng được chạy
+có thể sai mà không ai biết — và đó đúng là cách `ipv4` bị lộ.
+
+### Kết luận
+
+Không thêm, không bớt, không đổi trọng số mục nào. Bảng lành; cái sai nằm ở
+`digit_runs`, và chỉ lộ ra khi đem từng mục ra chạy thử.
+

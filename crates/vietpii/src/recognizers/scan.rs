@@ -141,6 +141,10 @@ pub(crate) fn digit_runs(text: &str) -> Vec<DigitRun<'_>> {
             continue;
         }
         let start = i;
+        let starts_after_letter = text[..start]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphabetic);
         let mut digits = String::new();
         let mut groups = Vec::new();
         let mut group = 0usize;
@@ -205,6 +209,24 @@ pub(crate) fn digit_runs(text: &str) -> Vec<DigitRun<'_>> {
                 }
                 // Hình dạng nhóm phải nói được rằng đây là một số, không phải hai.
                 if !groups_may_join(group, next_group, &groups) {
+                    break;
+                }
+                // Chữ số dính vào chữ cái ở đầu dãy thuộc về **từ**, không phải
+                // về một con số, nên dấu ngăn sau nó không nối nó với số kế tiếp.
+                //
+                // `ipv4 192.168.1.1` là ca lộ ra chuyện này: chữ số `4` của
+                // `ipv4` gộp với địa chỉ phía sau thành một dãy năm nhóm
+                // `[1,3,3,1,1]`, mà `ips` đòi đúng bốn nhóm, nên CẢ địa chỉ biến
+                // mất. `ipv6` cũng vậy.
+                //
+                // `Q4 0912345678` thì `groups_may_join` đã chặn sẵn (nhóm sau có
+                // 10 chữ số, tự nó là một số hoàn chỉnh). Lỗ còn lại đúng ở chỗ
+                // số phía sau toàn nhóm ngắn — tức là địa chỉ IP.
+                //
+                // Cổng này chỉ chặn việc GỘP. Một dãy dính chữ mà đứng một mình
+                // không hề đổi, nên mã BHYT `DT4660123456789`, hộ chiếu
+                // `C1234567` và mã vận đơn `SPX884712093577` vẫn như cũ.
+                if starts_after_letter {
                     break;
                 }
                 groups.push(group);
@@ -564,6 +586,26 @@ mod tests {
     ///
     /// Nhóm đầu 10 số, nên luật ở trên sẽ chặn. Nó là ngoại lệ DUY NHẤT, vì
     /// `company_tax` nhận đúng hình dạng này và không hình dạng nào khác.
+    #[test]
+    fn a_digit_glued_to_a_word_does_not_absorb_the_next_number() {
+        // `ipv4` kết thúc bằng một chữ số, nhưng chữ số ấy thuộc về **từ**, không
+        // phải đầu của một con số. Gộp nó qua dấu cách thì địa chỉ IP phía sau
+        // thành nhóm thứ năm của một dãy, và `ips` đòi đúng bốn nhóm nên bỏ qua
+        // — cả địa chỉ biến mất.
+        let r = digit_runs("ipv4 192.168.1.1");
+        let shapes: Vec<&[usize]> = r.iter().map(|x| x.groups.as_slice()).collect();
+        assert_eq!(shapes, vec![&[1usize][..], &[3, 3, 1, 1][..]], "{shapes:?}");
+
+        // Cổng chỉ chặn việc gộp qua dấu ngăn; dãy dính chữ mà đứng một mình thì
+        // không đổi, nên mã BHYT và hộ chiếu vẫn nguyên.
+        let r = digit_runs("DT4660123456789");
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].digits, "4660123456789");
+        let r = digit_runs("C1234567");
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].digits, "1234567");
+    }
+
     #[test]
     fn the_subsidiary_tax_id_shape_is_the_one_exception() {
         let r = digit_runs("0101243150-001");

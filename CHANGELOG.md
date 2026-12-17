@@ -11,6 +11,14 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ### Sửa
 
+- `ipv4 192.168.1.1` không còn mất địa chỉ. Chữ số `4` của chữ `ipv4` bị
+  `digit_runs` gộp với địa chỉ phía sau thành một dãy năm nhóm, mà bộ nhận IP đòi
+  đúng bốn nhóm, nên **cả địa chỉ biến mất** (`ipv6` cũng vậy). Nay chữ số dính
+  chữ cái ở đầu dãy không nối với số kế tiếp qua dấu ngăn; dãy dính chữ đứng một
+  mình thì không đổi, nên mã BHYT, hộ chiếu và biển số vẫn nguyên. Lỗi có từ
+  trước, lộ ra khi quét thử từng mục của bảng từ khóa. Xem mục 38 của
+  `docs/verification.md`.
+
 - Tên người viết hoa toàn bộ không còn bị mất khi đứng sau một từ tình cờ trùng
   một tên gọi có thật. `TÀI XẾ TÊN ĐOÀN MINH KHOÁT` trước đây ra **rỗng**: chữ hoa
   toàn bộ xoá mất ranh giới hoa-thường vốn làm vỡ dãy token, nên vòng cắt từ dẫn
