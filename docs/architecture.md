@@ -133,6 +133,6 @@ phải dùng `partition_point` (helper `words_in` trong `address.rs`), không ph
 
 Xem [`performance.md`](performance.md). Tóm tắt: bốn lỗi `O(n²)` đã sửa (ba lúc
 đầu, một trong recognizer địa chỉ tìm ra khi soát tài liệu) đưa thông lượng lên
-**14,2 MB/s** trên văn bản dày PII và **32,3 MB/s** ở mật độ thực tế, một nhân.
+**12,9 MB/s** trên văn bản dày PII và **28,0 MB/s** ở mật độ thực tế, một nhân.
 Nút thắt còn lại không phải một khâu nào cả, mà là việc có chín lượt quét nối
-tiếp — khâu đắt nhất, recognizer tên người, chỉ chiếm 21,8%.
+tiếp — khâu đắt nhất, recognizer tên người, chỉ chiếm 21,1%.

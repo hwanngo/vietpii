@@ -29,14 +29,14 @@ thư viện PII được dùng rộng rãi nhất — không có bộ nhận di�
 không hiểu số định danh cá nhân, mã số thuế, biển số xe, và nhận tên người Việt
 rất kém.
 
-Trên bộ test tổng hợp 400 mẫu, cả ba cấu hình chịu cùng điều kiện
+Trên bộ test tổng hợp 5 000 mẫu, cả ba cấu hình chịu cùng điều kiện
 ([`bench/comparison.md`](bench/comparison.md)):
 
 | | Precision | **Recall** | F1 |
 |---|---:|---:|---:|
-| Presidio mặc định | 0,136 | **0,367** | 0,198 |
-| Presidio + regex Việt Nam | 0,160 | **0,526** | 0,245 |
-| **vietpii** | **0,971** | **0,969** | **0,970** |
+| Presidio mặc định | 0,129 | **0,368** | 0,191 |
+| Presidio + regex Việt Nam | 0,148 | **0,513** | 0,230 |
+| **vietpii** | **0,976** | **0,973** | **0,975** |
 
 ## Nhận ra những gì
 
@@ -317,7 +317,7 @@ trị**, nên `0912345678` và `+84 912 345 678` dùng chung một nhãn.
 Chỉ dùng luật, **không có mô hình nào**. Hai bộ đo, và con số đáng tin là **bộ
 viết tay**:
 
-| | dữ liệu sinh (45 198 nhãn) | **bộ viết tay** (553 nhãn) |
+| | dữ liệu sinh (47 003 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
 | micro F1 | 0,976 | **0,941** |
 | micro precision | 0,978 | 0,960 |

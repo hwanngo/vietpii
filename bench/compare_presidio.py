@@ -92,11 +92,18 @@ class Score:
     chars: int = 0
 
 
-#: Chỉ so trên bộ thực thể mà vietpii che theo mặc định.
+#: Những thực thể có đối ứng ở **cả hai phía**, tức bề mặt so sánh công bằng.
 #:
-#: `URL` và `COMPANY_TAX_ID` được vietpii phân loại là *không phải dữ liệu cá nhân*
-#: nên engine mặc định không báo ra, trong khi bộ sinh vẫn gắn nhãn cho chúng. Để
-#: nguyên thì bảng sẽ ghi recall 0.000 cho vietpii ở hai dòng ấy và nói sai sự thật.
+#: Không phải cả bộ che mặc định của vietpii — đây là 12 trong 18 loại. Hai lý do
+#: loại, khác nhau:
+#:
+#: * `URL` và `COMPANY_TAX_ID` được vietpii xếp là *không phải dữ liệu cá nhân* nên
+#:   engine mặc định không báo ra, trong khi bộ sinh vẫn gắn nhãn. Để nguyên thì
+#:   bảng ghi recall 0.000 cho **vietpii** và nói sai sự thật.
+#: * `DRIVER_LICENSE`, `DATE_OF_BIRTH`, `DEVICE_ID`, `SOCIAL_INSURANCE`,
+#:   `HEALTH_INSURANCE`, `GEO_LOCATION` không có bộ nhận nào tương ứng ở Presidio.
+#:   Để nguyên thì bảng ghi recall 0.000 cho **Presidio** ở những loại giấy tờ nó
+#:   chưa bao giờ nhận làm — đọc thành lời chê, chứ không phải một phép đo.
 DEFAULT_SET = {
     "NATIONAL_ID", "PERSONAL_TAX_ID", "OLD_ID_CARD", "PASSPORT", "PHONE",
     "EMAIL", "IP_ADDRESS", "BANK_CARD", "BANK_ACCOUNT", "LICENSE_PLATE",

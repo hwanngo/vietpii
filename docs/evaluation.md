@@ -153,7 +153,7 @@ Precision của chúng vẫn ~1,000, nên **chúng bỏ sót chứ không báo b
 con số 0,999–1,000 mà không nói nó là trên dữ liệu sinh.
 
 Khi đọc kết quả, lấy bộ viết tay làm mốc; dữ liệu sinh dùng để chặn hồi quy trên
-diện rộng, vì nó có 45 198 nhãn so với 553.
+diện rộng, vì nó có 47 003 nhãn so với 553.
 
 ### So với mục tiêu thiết kế cho 0.1
 

@@ -3456,3 +3456,65 @@ dãy số đã tách sẵn, không quét lại văn bản lần nào.
 Dạng độ-phút-giây (`21°01'42.6"N 105°48'17.3"E`) chưa nhận: nó hầu như chỉ xuất
 hiện trong văn bản cho người đọc, không phải trong log hay payload — tức không
 phải nơi thư viện này làm việc. Ghi lại để lần sau khỏi phải tìm lại kết luận.
+
+### 41. Rà soát docs sau hai bản vá: bảy con số đã trôi
+
+Câu hỏi "docs update hết chưa" hoá ra không chỉ về `GEO_LOCATION`. Quét toàn bộ
+tài liệu tìm mọi chỗ **khẳng định một con số hiện hành** (bỏ qua ghi chép lịch sử
+của từng bản vá, vốn đúng với lúc ấy):
+
+| Chỗ | Ghi | Thật | Trôi từ |
+|---|---|---|---|
+| `crates/vietpii/README.md`, `vietpii-py`, `vietpii-cli`, `bench/comparison.md`, `docs/performance.md` | micro F1 bộ viết tay **0,936** | **0,941** | bản vá tên viết hoa (mục 37) |
+| `README.md`, `crates/vietpii/README.md`, `docs/evaluation.md` | **45 198** nhãn sinh | **47 003** | mẫu toạ độ thêm vào bộ sinh |
+| `bindings/ruby/README.md` | `# => 19` / `# => 17` | 20 / 18 | `GEO_LOCATION` |
+| `docs/performance.md`, `docs/architecture.md` | 32,3 và 14,2 MB/s | **28,0** và **12,9** | nhiều bản vá chính xác |
+| `docs/performance.md` | khâu chuẩn hóa 152,9 · bỏ dấu 255,5 MB/s | **172,3** · **301,3** | lối tắt ASCII (mục 39) |
+| `docs/performance.md` | song song 68 MB/s | **63 MB/s** | — |
+| `README.md`, `docs/index.md` | so Presidio trên **400 mẫu** | đo lại trên **5 000** | — |
+
+Năm con số đầu là hệ quả của chính hai bản vá hôm nay và các bản vá trước; hai
+con số cuối thì khác, và đáng kể lại.
+
+#### Bảng so Presidio: tự nó đã không tái lập được
+
+`bench/comparison.md` ghi "400 mẫu", trong khi lệnh tái lập **in ngay trong chính
+tệp ấy** sinh 5 000 mẫu. Hai thứ không khớp nhau, nên ai chạy lại theo tài liệu
+cũng ra số khác. Thêm nữa, thêm ba mẫu câu toạ độ vào bộ sinh làm `--seed 42`
+không còn cho đúng bộ dữ liệu cũ.
+
+Đo lại trên đúng lệnh mà tệp tự ghi (5 000 mẫu, 539 507 ký tự), dựng wheel từ
+HEAD:
+
+| Cấu hình | P | R | F1 | Thời gian |
+|---|---:|---:|---:|---:|
+| presidio | 0,129 | 0,368 | 0,191 | 21,2 s |
+| presidio+regex | 0,148 | 0,513 | 0,230 | 21,6 s |
+| **vietpii** | **0,976** | **0,973** | **0,975** | **0,1 s** |
+
+#### `GEO_LOCATION` **không** vào bảng so, và vì sao
+
+`DEFAULT_SET` của `bench/compare_presidio.py` tự mô tả là "bộ thực thể vietpii che
+theo mặc định", nhưng thật ra chỉ có **12** trong 18 loại. Chú thích chỉ giải
+thích việc loại `URL` và `COMPANY_TAX_ID`, không nói gì về `DRIVER_LICENSE`,
+`DATE_OF_BIRTH`, `DEVICE_ID`, `SOCIAL_INSURANCE`, `HEALTH_INSURANCE` — tức tên và
+lời giải thích của nó đã sai từ trước, chỉ là chưa ai hỏi tới.
+
+`GEO_LOCATION` giờ là loại thứ sáu bị loại, và lý do thì khác hẳn hai loại đầu:
+Presidio **không có** bộ nhận nào cho toạ độ. Ánh xạ nó sang `LOCATION` của
+Presidio cũng sai, vì `LOCATION` ở đó là **địa danh**, không phải vĩ độ/kinh độ.
+Để nguyên thì bảng ghi recall 0,000 cho Presidio ở một thứ Presidio chưa bao giờ
+nhận làm — đọc thành lời chê, không phải một phép đo. Chú thích đã viết lại cho
+nói đúng hai lý do khác nhau ấy, và `bench/comparison.md` nói thẳng là bảng chỉ so
+12 loại.
+
+#### Thông lượng: đi lùi, và nói ra
+
+Bản ghi cũ 32,3 MB/s trên văn xuôi nay còn **28,0**. `GEO_LOCATION` chỉ chiếm 1–2%
+của khoảng cách ấy; phần còn lại là các bản vá chính xác trước đó. Đổi thông lượng
+lấy recall là đổi đúng chiều cho một công cụ che PII, nhưng mục tiêu 50 MB/s thì
+xa thêm chứ không gần lại, và điều đó phải nằm trong tài liệu chứ không chỉ trong
+đầu người viết.
+
+Ngược lại, hai khâu chuẩn hóa **nhanh lên**: 152,9 → 172,3 và 255,5 → 301,3 MB/s,
+nhờ lối tắt ASCII ở mục 39.

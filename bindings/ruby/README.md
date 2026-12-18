@@ -72,8 +72,8 @@ offsets are usable directly, with no conversion step.
 ## Entities
 
 ```ruby
-Vietpii.entities.size                                  # => 19
-Vietpii.entities.count { |_, v| v.default }            # => 17
+Vietpii.entities.size                                  # => 20
+Vietpii.entities.count { |_, v| v.default }            # => 18
 Vietpii.entities["PHONE"].sensitivity                  # => "basic"
 Vietpii.entities["PHONE"].default                      # => true
 ```

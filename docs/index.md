@@ -2,7 +2,8 @@
 
 Thư viện mã nguồn mở tìm và che dữ liệu cá nhân (PII) trong văn bản tiếng Việt:
 số định danh cá nhân, mã số thuế, số điện thoại, biển số xe, thẻ bảo hiểm y tế,
-số tài khoản, tên và địa chỉ — 20 loại, bằng luật, không cần mô hình.
+số tài khoản, toạ độ vị trí, tên và địa chỉ — 20 loại, bằng luật, không cần
+mô hình.
 
 Lõi viết bằng Rust. Cùng một lõi phục vụ Rust, dòng lệnh, Python, trình duyệt
 (WebAssembly), Go, Ruby, Java và .NET, và dùng được làm recognizer cho
@@ -20,13 +21,13 @@ thư viện PII được dùng rộng rãi nhất, không có bộ nhận diện
 nó không hiểu số định danh cá nhân, không hiểu mã số thuế hay biển số xe, và
 nhận tên người Việt rất kém.
 
-Trên bộ test tổng hợp 400 mẫu, ba cấu hình chịu cùng điều kiện:
+Trên bộ test tổng hợp 5 000 mẫu, ba cấu hình chịu cùng điều kiện:
 
 | | Precision | Recall | F1 |
 |---|---:|---:|---:|
-| Presidio mặc định | 0,136 | 0,367 | 0,198 |
-| Presidio + regex Việt Nam | 0,160 | 0,526 | 0,245 |
-| **vietpii** | **0,971** | **0,969** | **0,970** |
+| Presidio mặc định | 0,129 | 0,368 | 0,191 |
+| Presidio + regex Việt Nam | 0,148 | 0,513 | 0,230 |
+| **vietpii** | **0,976** | **0,973** | **0,975** |
 
 ## Con số thật, kể cả con số xấu
 
@@ -79,10 +80,12 @@ Mã nguồn ở [github.com/hwanngo/vietpii](https://github.com/hwanngo/vietpii)
 
 vietpii is an open-source library that detects and redacts Vietnamese personal
 data (PII) in text — citizen ID numbers, tax codes, phone numbers, licence
-plates, health insurance cards, bank accounts, names and addresses, 20 entity
+plates, health insurance cards, bank accounts, coordinates, names and
+addresses, 20 entity
 types, using rules rather than a model. One Rust core serves Rust, a CLI,
 Python, the browser via WebAssembly, Go, Ruby, Java and .NET, and works as a
-Presidio recognizer. It scores F1 0.970 against 0.198 for default Presidio on
-the same 400 synthetic samples, and micro F1 0.941 on a harder hand-written set.
+Presidio recognizer. It scores F1 0.975 against 0.191 for default Presidio on
+the same 5,000 synthetic samples, and micro F1 0.941 on a harder hand-written
+set.
 The documentation is written in Vietnamese; the API reference on
 [docs.rs](https://docs.rs/vietpii) is in Vietnamese too.

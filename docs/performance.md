@@ -13,15 +13,25 @@ dưới đã đổi sang MB/s.
 
 | Phép đo | MiB/s | MB/s |
 |---|---:|---:|
-| `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 30,84 | **32,3** |
-| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 13,57 | 14,2 |
-| `redact` + bí danh | 11,57 | 12,1 |
-| chỉ khâu chuẩn hóa | 145,8 | 152,9 |
-| chỉ khâu bỏ dấu | 243,7 | 255,5 |
-| dựng engine | — | 0,3 µs |
+| `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 26,66 | **28,0** |
+| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 12,28 | 12,9 |
+| `redact` + bí danh | 10,50 | 11,0 |
+| chỉ khâu chuẩn hóa | 164,3 | 172,3 |
+| chỉ khâu bỏ dấu | 287,4 | 301,3 |
+| dựng engine | — | 0,48 µs |
 
 Mục tiêu thiết kế là **≥ 50 MB/s mỗi nhân**. **Chưa đạt**: còn thiếu
-khoảng 1,5 lần trên văn bản thực tế.
+khoảng 1,8 lần trên văn bản thực tế.
+
+Hai khâu chuẩn hóa nhanh lên đáng kể so với bản ghi trước (152,9 → 172,3 và
+255,5 → 301,3 MB/s) nhờ một lối tắt ASCII trong `strip_char`: ngữ liệu đo gần như
+toàn ASCII, mà mọi phép kiểm phía dưới — dấu kết hợp, ký tự không hiện hình, phân
+rã — đều trả lời "không" cho byte ASCII. Còn `analyze` thì **chậm đi** so với bản
+ghi trước (32,3 → 28,0 trên văn xuôi), vì từ đó đến nay thêm vài bộ nhận và vài
+cổng kiểm: `GEO_LOCATION` một mình lấy 1–2%, phần còn lại là các bản vá chính xác
+trước đó. Đổi thông lượng lấy recall là đổi đúng chiều cho một công cụ che PII,
+nhưng nó đi xa dần mục tiêu 50 MB/s, và mục cuối tài liệu này nói vì sao chỉ
+*gộp các lượt quét* mới kéo lại được.
 
 ```bash
 cargo bench -p vietpii --bench throughput
@@ -33,25 +43,29 @@ cargo test --release -p vietpii --test scaling -- --ignored --nocapture
 
 ## Thời gian đi đâu
 
-2,00 MB văn bản dày PII → 44 293 ứng viên, 41 139 kết quả, 360 091 token:
+2,00 MB văn bản dày PII → 45 382 ứng viên, 42 222 kết quả, 47 772 lượt khớp từ
+khóa, 71 650 dãy số, 358 416 token:
 
 | Khâu | ms | MB/s | % |
 |---|---:|---:|---:|
-| chuẩn hóa | 18,2 | 110 | 12,0% |
-| quét từ khóa (Aho–Corasick) | 10,8 | 185 | 6,9% |
-| tách dãy chữ số | 5,8 | 348 | 3,7% |
-| tách token | 19,4 | 103 | 12,4% |
-| recognizer số | 20,6 | 97 | 13,5% |
-| recognizer mẫu | 6,7 | 298 | 4,3% |
-| **recognizer tên người** | **33,2** | 60 | **21,8%** |
-| recognizer địa chỉ | 23,1 | 87 | 15,2% |
-| giải quyết chồng lấn | 14,9 | 135 | 9,5% |
-| **tổng** | **152,4** | **13,1** | |
+| chuẩn hóa | 13,0 | 154 | 7,8% |
+| quét từ khóa (Aho–Corasick) | 10,0 | 199 | 6,0% |
+| tách dãy chữ số | 6,2 | 321 | 3,7% |
+| tách token | 22,4 | 89 | 13,5% |
+| recognizer số | 23,1 | 87 | 13,9% |
+| recognizer mẫu | 16,0 | 125 | 9,6% |
+| **recognizer tên người** | **35,1** | 57 | **21,1%** |
+| recognizer địa chỉ | 24,6 | 81 | 14,8% |
+| giải quyết chồng lấn | 15,9 | 126 | 9,5% |
+| **tổng** | **166,4** | **12,0** | |
 
-Không khâu nào là nút thắt: từng khâu chạy 60–348 MB/s, nhưng có chín khâu nối
-tiếp nhau. **Trần của kiến trúc hiện tại là khoảng 13 MB/s trên văn bản dày**, và
+Không khâu nào là nút thắt: từng khâu chạy 57–321 MB/s, nhưng có chín khâu nối
+tiếp nhau. **Trần của kiến trúc hiện tại là khoảng 12 MB/s trên văn bản dày**, và
 đạt 50 MB/s sẽ phải *gộp các lượt quét* lại chứ không tối ưu từng khâu. Khâu đắt
-nhất giờ là recognizer tên người (21,8%).
+nhất giờ là recognizer tên người (21,1%).
+
+Khâu `recognizer mẫu` lên 6,7 → 16,0 ms là chỗ `GEO_LOCATION` nằm, cùng với IPv6
+và MAC thêm vào trước đó. Nó vẫn chạy 125 MB/s, tức vẫn không phải nút thắt.
 
 ### Vì sao không chạy regex trên toàn văn bản
 
@@ -117,7 +131,7 @@ Cả hai nay đếm trước một lượt và đặt **cận trên**. Đây là
 | thời gian | 104,2 ms | 107,0 ms (**+2,7%**) |
 
 Chất lượng không đổi một chữ số nào — lúc đo là 0,975 trên dữ liệu sinh và 0,889
-trên bộ viết tay; các bản vá về sau mới nâng hai số này lên 0,976 và 0,936. Test
+trên bộ viết tay; các bản vá về sau mới nâng hai số này lên 0,976 và 0,941. Test
 tỷ lệ vẫn tuyến tính. Đổi 2,7% thời gian lấy 15% đỉnh bộ nhớ.
 
 ### Vì sao không chỉ sửa phép chia cho rộng tay hơn
@@ -226,15 +240,15 @@ chỗ sai, và chỉ có số đo mới chỉ ra được điều đó.
 ## Chạy song song
 
 Feature `parallel` dùng rayon cho `analyze_batch`. Trên máy 10 nhân, bộ đo chất
-lượng xử lý 2,56 MB trong 38 ms — khoảng **68 MB/s** tổng cộng. Chỉ số trong kế
+lượng xử lý 2,57 MB trong 41 ms — khoảng **63 MB/s** tổng cộng. Chỉ số trong kế
 hoạch là *mỗi nhân*, nên con số này không thay thế được nó, và nó cũng không nói
 gì về tốc độ một nhân.
 
 ## Đạt 50 MB/s sẽ cần gì
 
 Gộp chuẩn hóa, tách token và tách dãy chữ số thành **một** lượt (ba lượt hiện
-nay đọc cùng một bộ nhớ ba lần, cộng lại 43,4 ms = 28% thời gian), và cho
+nay đọc cùng một bộ nhớ ba lần, cộng lại 41,6 ms = 25% thời gian), và cho
 recognizer tên người/địa chỉ dùng chung một lượt quét thay vì mỗi cái một lượt
-(cộng lại 56,3 ms = 37%). Ước tính 2–2,5 lần. Đây là việc của 0.2;
+(cộng lại 59,7 ms = 36%). Ước tính 2–2,5 lần. Đây là việc của 0.2;
 không nên làm trước khi kiến trúc nhận diện đã ổn định, vì gộp lượt quét làm mã
 khó sửa hơn hẳn.
