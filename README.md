@@ -34,9 +34,9 @@ Trên bộ test tổng hợp 5 000 mẫu, cả ba cấu hình chịu cùng đi�
 
 | | Precision | **Recall** | F1 |
 |---|---:|---:|---:|
-| Presidio mặc định | 0,129 | **0,368** | 0,191 |
-| Presidio + regex Việt Nam | 0,148 | **0,513** | 0,230 |
-| **vietpii** | **0,976** | **0,973** | **0,975** |
+| Presidio mặc định | 0,130 | **0,369** | 0,193 |
+| Presidio + regex Việt Nam | 0,148 | **0,512** | 0,230 |
+| **vietpii** | **0,976** | **0,973** | **0,974** |
 
 ## Nhận ra những gì
 
@@ -58,7 +58,7 @@ Trên bộ test tổng hợp 5 000 mẫu, cả ba cấu hình chịu cùng đi�
 | `LICENSE_PLATE` | TT 79/2024/TT-BCA, 20 ký hiệu seri + seri đặc biệt; nhận cả biển cũ 3 và 4 số còn lưu thông theo Điều 39 | ✓ |
 | `DRIVER_LICENSE` | GPLX 12 số theo TT 35/2024/TT-BGTVT; **dài đúng bằng CCCD** nên bắt buộc có từ khóa | ✓ |
 | `DATE_OF_BIRTH` | ngày sinh, 4 dạng viết; **bắt buộc có từ khóa** vì ngày tháng tự nó không phải PII | ✓ |
-| `DEVICE_ID` | IMEI 15 số (kiểm Luhn) và địa chỉ MAC | ✓ |
+| `DEVICE_ID` | IMEI 15 số (kiểm Luhn); địa chỉ MAC, cả lối `aa:bb:…` lẫn lối Cisco `3c5a.b411.2233` | ✓ |
 | `PERSON` | từ điển họ/đệm/tên + ngữ cảnh; mô hình là tùy chọn | ✓ |
 | `ADDRESS` | tín hiệu cấu trúc + danh mục đơn vị hành chính trước và sau sắp xếp 2025 | ✓ |
 | `GEO_LOCATION` | cặp vĩ độ/kinh độ; khung Việt Nam tự đủ, ngoài khung cần từ khóa | ✓ |
@@ -317,12 +317,12 @@ trị**, nên `0912345678` và `+84 912 345 678` dùng chung một nhãn.
 Chỉ dùng luật, **không có mô hình nào**. Hai bộ đo, và con số đáng tin là **bộ
 viết tay**:
 
-| | dữ liệu sinh (47 003 nhãn) | **bộ viết tay** (553 nhãn) |
+| | dữ liệu sinh (46 562 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,976 | **0,942** |
-| micro precision | 0,978 | 0,960 |
-| micro recall | 0,975 | **0,922** |
-| `PERSON` F1 | 0,959 | **0,948** |
+| micro F1 | 0,976 | **0,944** |
+| micro precision | 0,977 | 0,961 |
+| micro recall | 0,974 | **0,928** |
+| `PERSON` F1 | 0,957 | **0,948** |
 | `ADDRESS` F1 | 0,929 | **0,944** |
 | thực thể có cấu trúc | 1,000 | **0,769–1,000** |
 
@@ -335,7 +335,7 @@ không thấy được thứ nó không biết. Khoảng cách nằm gần hết
 
 Đáng chú ý hơn cả: **thực thể có cấu trúc cũng tụt, và tụt mạnh hơn `PERSON`.**
 Trên dữ liệu sinh chúng đạt 1,000 vì bộ sinh viết chúng đúng khuôn; trên bộ viết
-tay thì `SOCIAL_INSURANCE` recall **0,769** và `DRIVER_LICENSE` **0,786**, vì văn
+tay thì `SOCIAL_INSURANCE` recall **0,769** và `DRIVER_LICENSE` **0,857**, vì văn
 bản thật viết chúng theo những cách mẫu không bắt. Precision của chúng vẫn
 **1,000**, nên **chúng bỏ sót chứ không báo bừa**. Đừng trích con số 0,999–1,000
 mà không nói nó là trên dữ liệu sinh.

@@ -12,7 +12,7 @@ pub mod luhn;
 pub mod national_id;
 pub mod phone;
 
-pub use device::{is_imei, is_ipv6_address, is_mac_address};
+pub use device::{is_imei, is_ipv6_address, is_mac_address, is_mac_address_cisco};
 pub use dob::{Dob, check_birth_year, check_dob};
 pub use driver_license::{DriverLicenseInfo, inspect_driver_license};
 pub use insurance::{HealthCard, inspect_health_card, looks_like_social_id};

@@ -25,9 +25,9 @@ Trên bộ test tổng hợp 5 000 mẫu, ba cấu hình chịu cùng điều ki
 
 | | Precision | Recall | F1 |
 |---|---:|---:|---:|
-| Presidio mặc định | 0,129 | 0,368 | 0,191 |
-| Presidio + regex Việt Nam | 0,148 | 0,513 | 0,230 |
-| **vietpii** | **0,976** | **0,973** | **0,975** |
+| Presidio mặc định | 0,130 | 0,369 | 0,193 |
+| Presidio + regex Việt Nam | 0,148 | 0,512 | 0,230 |
+| **vietpii** | **0,976** | **0,973** | **0,974** |
 
 ## Con số thật, kể cả con số xấu
 
@@ -37,15 +37,15 @@ làm khó:
 
 | | Precision | Recall | F1 |
 |---|---:|---:|---:|
-| micro | 0,961 | 0,924 | **0,942** |
-| macro | — | 0,873 | **0,914** |
+| micro | 0,961 | 0,928 | **0,944** |
+| macro | — | 0,881 | **0,919** |
 
 Và trên 96 dòng **không chứa PII nào**, precision vẫn **1,000** — nó không báo
 bừa để lấy recall.
 
 Mấy loại còn bỏ sót nhiều, nói thẳng ra đây (recall trên bộ viết tay): mã số
-thuế cá nhân 0,625 · chứng minh nhân dân cũ 0,625 · mã thiết bị 0,750 · bảo
-hiểm xã hội 0,769 · hộ chiếu 0,778 · giấy phép lái xe 0,786. Phần lớn số bỏ sót
+thuế cá nhân 0,625 · chứng minh nhân dân cũ 0,625 · bảo hiểm xã hội 0,769 · hộ
+chiếu 0,778 · giấy phép lái xe 0,857 · mã thiết bị 0,875. Phần lớn số bỏ sót
 là những ca mà văn bản không có từ khóa nào bên cạnh con số, và dải chữ số thì
 trùng với dải của loại khác — xem [Đo chất lượng](evaluation.md) để biết từng ca.
 
@@ -84,8 +84,8 @@ plates, health insurance cards, bank accounts, coordinates, names and
 addresses, 20 entity
 types, using rules rather than a model. One Rust core serves Rust, a CLI,
 Python, the browser via WebAssembly, Go, Ruby, Java and .NET, and works as a
-Presidio recognizer. It scores F1 0.975 against 0.191 for default Presidio on
-the same 5,000 synthetic samples, and micro F1 0.942 on a harder hand-written
+Presidio recognizer. It scores F1 0.974 against 0.193 for default Presidio on
+the same 5,000 synthetic samples, and micro F1 0.944 on a harder hand-written
 set.
 The documentation is written in Vietnamese; the API reference on
 [docs.rs](https://docs.rs/vietpii) is in Vietnamese too.

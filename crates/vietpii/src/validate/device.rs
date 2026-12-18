@@ -32,8 +32,8 @@ pub fn is_imei(digits: &str) -> bool {
 
 /// Địa chỉ MAC: 6 cặp chữ số hex, ngăn bằng `:` hoặc `-`.
 ///
-/// Chỉ nhận đúng dạng chuẩn hóa 17 ký tự. Dạng Cisco `aabb.ccdd.eeff` không
-/// nhận: nó trùng hình dạng với nhiều mã nội bộ khác.
+/// Chỉ nhận đúng dạng chuẩn hóa 17 ký tự. Dạng Cisco `aabb.ccdd.eeff` đi riêng
+/// qua [`is_mac_address_cisco`], vì nó khác cả độ dài lẫn ký tự ngăn.
 ///
 /// ```
 /// use vietpii::validate::is_mac_address;
@@ -62,6 +62,42 @@ pub fn is_mac_address(s: &str) -> bool {
         }
     }
     true
+}
+
+/// Địa chỉ MAC dạng Cisco: ba nhóm **bốn** chữ số hex, ngăn bằng dấu chấm.
+///
+/// Dạng này do switch và router Cisco, HP, Aruba in ra, và là cách duy nhất một
+/// số phần mềm quản trị mạng hiển thị địa chỉ MAC. Cùng 48 bit như dạng chuẩn,
+/// chỉ gom nhóm khác.
+///
+/// Trước đây tệp này ghi rằng cố tình không nhận dạng Cisco vì "nó trùng hình
+/// dạng với nhiều mã nội bộ khác". Đếm lại trên ngữ liệu thì không tìm thấy một
+/// ca trùng nào — xem mục 43 của `docs/verification.md`. Hình dạng này hẹp hơn
+/// vẻ ngoài của nó: tiền Việt gom nhóm **ba** chữ số, ngày tháng gom `[4,2,2]`,
+/// số phiên bản gom một tới hai chữ số. Phải đúng mười hai ký tự hex gom thành
+/// `[4,4,4]` mới chạm tới.
+///
+/// ```
+/// use vietpii::validate::is_mac_address_cisco;
+/// assert!(is_mac_address_cisco("3c5a.b411.2233"));
+/// assert!(is_mac_address_cisco("0012.3456.7890"));   // toàn chữ số vẫn là MAC
+/// assert!(!is_mac_address_cisco("3c5a.b411.223"));   // nhóm cuối 3 ký tự
+/// assert!(!is_mac_address_cisco("3c5a.b411.22gg"));  // g không phải hex
+/// assert!(!is_mac_address_cisco("3c5ab4112233"));    // không có dấu chấm
+/// assert!(!is_mac_address_cisco("1.234.567"));       // tiền viết lối Việt
+/// ```
+pub fn is_mac_address_cisco(s: &str) -> bool {
+    const CISCO_LEN: usize = 14;
+    if s.len() != CISCO_LEN || !s.is_ascii() {
+        return false;
+    }
+    s.as_bytes().iter().enumerate().all(|(i, c)| {
+        if i % 5 == 4 {
+            *c == b'.'
+        } else {
+            c.is_ascii_hexdigit()
+        }
+    })
 }
 
 /// Chuỗi này có phải một địa chỉ IPv6 **đáng coi là địa chỉ** không.
@@ -121,6 +157,26 @@ mod tests {
     }
 
     #[test]
+    fn cisco_mac_shapes() {
+        assert!(is_mac_address_cisco("ffff.ffff.ffff"));
+        assert!(is_mac_address_cisco("0000.0000.0000"));
+        assert!(is_mac_address_cisco("3C5A.B411.2233"));
+        for bad in [
+            "3c5a.b411.22333",   // nhóm cuối 5 ký tự
+            "3c5a.b411",         // hai nhóm
+            "3c5a.b411.2233.44", // bốn nhóm
+            "3c5ab.411.2233",    // gom sai chỗ
+            "3c5a-b411-2233",    // gạch ngang, không phải lối Cisco
+            "00:1A:2B:3C:4D:5E", // dạng chuẩn có hàm riêng
+            "1.234.567",         // tiền viết lối Việt
+            "2026.12.18",        // ngày tháng
+            "",
+        ] {
+            assert!(!is_mac_address_cisco(bad), "{bad}");
+        }
+    }
+
+    #[test]
     fn mac_shapes() {
         assert!(is_mac_address("FF:FF:FF:FF:FF:FF"));
         assert!(is_mac_address("00-00-00-00-00-00"));
@@ -128,6 +184,7 @@ mod tests {
             "00:1A:2B:3C:4D",
             "00:1A:2B:3C:4D:5E:6F",
             "001A2B3C4D5E",
+            // Dạng Cisco có hàm riêng; hàm này vẫn phải từ chối nó.
             "aabb.ccdd.eeff",
             "00:1A-2B:3C:4D:5E",
             "",

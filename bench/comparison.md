@@ -1,9 +1,9 @@
 # vietpii so với Presidio
 
-5000 mẫu tổng hợp · 539,507 ký tự · khớp chặt (trùng cả nhãn lẫn khoảng).
+5000 mẫu tổng hợp · 537,780 ký tự · khớp chặt (trùng cả nhãn lẫn khoảng).
 
 **Cả ba cấu hình đo trên cùng dữ liệu sinh**, nên con số của `vietpii` ở đây cao
-hơn số trên bộ viết tay (micro F1 0,942 — xem `docs/evaluation.md`). Phép so sánh
+hơn số trên bộ viết tay (micro F1 0,944 — xem `docs/evaluation.md`). Phép so sánh
 vẫn có nghĩa, vì ba cấu hình chịu cùng một lợi thế; chỉ đừng trích riêng con số
 `vietpii` ra khỏi bảng này.
 
@@ -17,26 +17,26 @@ nhận làm. Loại chúng ra là để bảng công bằng, không phải để
 
 | Cấu hình | Precision | **Recall** | F1 | Thời gian |
 |---|---:|---:|---:|---:|
-| presidio | 0.129 | **0.368** | 0.191 | 21.2s |
-| presidio+regex | 0.148 | **0.513** | 0.230 | 21.6s |
-| vietpii | 0.976 | **0.973** | 0.975 | 0.1s |
+| presidio | 0.130 | **0.369** | 0.193 | 21.2s |
+| presidio+regex | 0.148 | **0.512** | 0.230 | 21.5s |
+| vietpii | 0.976 | **0.973** | 0.974 | 0.1s |
 
 ## Recall theo từng thực thể
 
 | Thực thể | Vàng | presidio | presidio+regex | vietpii |
 |---|---:|---:|---:|---:|
 | BANK_ACCOUNT | 332 | 0.000 | 1.000 | 1.000 |
-| CREDIT_CARD | 123 | 0.447 | 0.447 | 1.000 |
-| EMAIL_ADDRESS | 632 | 0.859 | 0.859 | 1.000 |
-| IP_ADDRESS | 274 | 1.000 | 1.000 | 1.000 |
-| LICENSE_PLATE | 356 | 0.000 | 0.506 | 1.000 |
-| LOCATION | 1701 | 0.000 | 0.000 | 0.940 |
-| NATIONAL_ID | 807 | 0.000 | 1.000 | 1.000 |
-| OLD_ID_CARD | 159 | 0.000 | 1.000 | 1.000 |
-| PASSPORT | 314 | 0.000 | 0.000 | 1.000 |
-| PERSON | 3698 | 0.342 | 0.342 | 0.953 |
-| PERSONAL_TAX_ID | 124 | 0.000 | 0.000 | 1.000 |
-| PHONE_NUMBER | 1852 | 0.904 | 0.919 | 0.998 |
+| CREDIT_CARD | 127 | 0.449 | 0.449 | 1.000 |
+| EMAIL_ADDRESS | 625 | 0.861 | 0.861 | 1.000 |
+| IP_ADDRESS | 280 | 1.000 | 1.000 | 1.000 |
+| LICENSE_PLATE | 347 | 0.000 | 0.516 | 1.000 |
+| LOCATION | 1686 | 0.000 | 0.000 | 0.940 |
+| NATIONAL_ID | 795 | 0.000 | 1.000 | 1.000 |
+| OLD_ID_CARD | 151 | 0.000 | 1.000 | 1.000 |
+| PASSPORT | 296 | 0.000 | 0.000 | 1.000 |
+| PERSON | 3730 | 0.337 | 0.337 | 0.953 |
+| PERSONAL_TAX_ID | 128 | 0.000 | 0.000 | 1.000 |
+| PHONE_NUMBER | 1881 | 0.902 | 0.918 | 0.997 |
 
 ### Nhãn chỉ xuất hiện ở phía dự đoán
 
@@ -46,17 +46,17 @@ các loại giấy tờ của Mỹ/Anh trong những dãy số Việt Nam.
 
 | Nhãn | presidio (số lần báo thừa) | presidio+regex (số lần báo thừa) | vietpii (số lần báo thừa) |
 |---|---|---|---|
-| DATE_TIME | 3071 | 3071 | — |
-| MAC_ADDRESS | 94 | 94 | — |
-| MEDICAL_LICENSE | 42 | 42 | — |
-| NRP | 104 | 104 | — |
+| DATE_TIME | 3102 | 3102 | — |
+| MAC_ADDRESS | 92 | 92 | — |
+| MEDICAL_LICENSE | 51 | 51 | — |
+| NRP | 101 | 101 | — |
 | UK_NHS | 60 | 60 | — |
-| URL | 981 | 981 | — |
-| US_BANK_NUMBER | 3842 | 3842 | — |
-| US_DRIVER_LICENSE | 5533 | 5533 | — |
-| US_ITIN | 13 | 13 | — |
-| US_PASSPORT | 214 | 214 | — |
-| US_SSN | 213 | 213 | — |
+| URL | 979 | 979 | — |
+| US_BANK_NUMBER | 3871 | 3871 | — |
+| US_DRIVER_LICENSE | 5487 | 5487 | — |
+| US_ITIN | 11 | 11 | — |
+| US_PASSPORT | 204 | 204 | — |
+| US_SSN | 203 | 203 | — |
 
 ## Đọc bảng này thế nào
 

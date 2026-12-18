@@ -135,6 +135,7 @@ impl Recognizer for PatternRecognizer {
         passports(doc, out);
         health_cards(doc, out);
         mac_addresses(doc, out);
+        cisco_mac_addresses(doc, out);
         ipv6_addresses(doc, out);
         geo_locations(doc, out);
     }
@@ -877,6 +878,75 @@ fn mac_addresses(doc: &Doc<'_>, out: &mut Vec<Finding>) {
             NAME,
         )
         .note("địa chỉ MAC: 6 cặp hex");
+        if let Some(n) = note {
+            f = f.note(n);
+        }
+        out.push(f);
+    }
+}
+
+/// Địa chỉ MAC dạng Cisco `3c5a.b411.2233`.
+///
+/// Đi đường riêng chứ không gộp vào [`mac_addresses`]: ở đó token đầu dài đúng
+/// **hai** ký tự và ký tự ngăn là `:` hoặc `-`, còn ở đây là bốn ký tự và dấu
+/// chấm. Nhét cả hai vào một vòng lặp thì mỗi điều kiện phải rẽ nhánh hai lần.
+///
+/// Điểm nền **0,50**, thấp hơn 0,65 của dạng chuẩn. Đó không phải con số cho
+/// đẹp: `aa:bb:cc:dd:ee:ff` gần như không thể là thứ gì khác, còn mười hai ký tự
+/// hex gom `[4,4,4]` thì về lý vẫn có thể là một mã nội bộ. Cả hai đều trên
+/// ngưỡng 0,40 nên tự đứng được — phải thế, vì **không ca nào** trong hai ca của
+/// `eval/external` có từ khóa nào khớp bảng `DeviceId` ("MAC" trần và "thiết bị"
+/// trần đều không nằm trong đó), nên cổng từ khóa sẽ bỏ sót cả hai.
+///
+/// Đáng nói là vì sao không thêm `mac` trần vào bảng từ khóa cho xong: bỏ dấu
+/// xong `mac` trùng `mắc`, một từ tiếng Việt rất thường gặp. Xem mục 42.
+fn cisco_mac_addresses(doc: &Doc<'_>, out: &mut Vec<Finding>) {
+    const CISCO_LEN: usize = 14;
+    let text = doc.text;
+    let bytes = text.as_bytes();
+    for w in doc.words {
+        // Nhóm đầu: đúng bốn ký tự hex, ngay sau là dấu chấm.
+        if w.raw.len() != 4 || !w.raw.bytes().all(|c| c.is_ascii_hexdigit()) {
+            continue;
+        }
+        if bytes.get(w.end) != Some(&b'.') {
+            continue;
+        }
+        // Không bắt đầu giữa chừng một dãy dài hơn.
+        if w.start > 0
+            && matches!(bytes[w.start - 1], b'.' | b'0'..=b'9' | b'a'..=b'f' | b'A'..=b'F')
+        {
+            continue;
+        }
+        let end = w.start + CISCO_LEN;
+        let Some(cand) = text.get(w.start..end) else {
+            continue;
+        };
+        if !crate::validate::is_mac_address_cisco(cand) {
+            continue;
+        }
+        // Hai đầu không dính thêm hex. Dấu chấm phía sau thì được — câu kết thúc
+        // bằng "…2233." rất thường — trừ khi sau nó lại là bốn ký tự hex nữa,
+        // tức đây là nhóm thứ ba của một thứ bốn nhóm, không phải MAC.
+        if bytes.get(end).is_some_and(u8::is_ascii_hexdigit) {
+            continue;
+        }
+        if bytes.get(end) == Some(&b'.')
+            && text
+                .get(end + 1..end + 5)
+                .is_some_and(|t| t.len() == 4 && t.bytes().all(|c| c.is_ascii_hexdigit()))
+        {
+            continue;
+        }
+        let (b, note) = kw(doc, Entity::DeviceId, w.start..end);
+        let mut f = Finding::new(
+            Entity::DeviceId,
+            w.start..end,
+            (0.50 + b).clamp(0.0, 1.0),
+            cand,
+            NAME,
+        )
+        .note("địa chỉ MAC lối Cisco: ba nhóm bốn hex");
         if let Some(n) = note {
             f = f.note(n);
         }

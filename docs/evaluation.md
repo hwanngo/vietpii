@@ -20,25 +20,25 @@ Ngưỡng 0,40, **chỉ dùng luật** (không có mô hình), 17 thực thể t
 
 | Thực thể | Vàng | P | **R** | F1 | R (khớp phần) |
 |---|---:|---:|---:|---:|---:|
-| NATIONAL_ID | 3 200 | 1,000 | **1,000** | 1,000 | 1,000 |
-| PERSONAL_TAX_ID | 513 | 1,000 | **1,000** | 1,000 | 1,000 |
-| OLD_ID_CARD | 667 | 1,000 | **1,000** | 1,000 | 1,000 |
-| PASSPORT | 1 215 | 1,000 | **1,000** | 1,000 | 1,000 |
-| PHONE | 7 557 | 1,000 | **0,998** | 0,999 | 0,998 |
-| EMAIL | 2 481 | 1,000 | **1,000** | 1,000 | 1,000 |
-| IP_ADDRESS | 1 012 | 1,000 | **1,000** | 1,000 | 1,000 |
-| BANK_CARD | 495 | 1,000 | **1,000** | 1,000 | 1,000 |
-| BANK_ACCOUNT | 1 363 | 1,000 | **1,000** | 1,000 | 1,000 |
-| DRIVER_LICENSE | 353 | 1,000 | **1,000** | 1,000 | 1,000 |
-| DATE_OF_BIRTH | 1 767 | 1,000 | **1,000** | 1,000 | 1,000 |
-| DEVICE_ID | 678 | 1,000 | **1,000** | 1,000 | 1,000 |
-| SOCIAL_INSURANCE | 240 | 1,000 | **1,000** | 1,000 | 1,000 |
+| NATIONAL_ID | 3 140 | 1,000 | **1,000** | 1,000 | 1,000 |
+| PERSONAL_TAX_ID | 500 | 1,000 | **1,000** | 1,000 | 1,000 |
+| OLD_ID_CARD | 646 | 1,000 | **1,000** | 1,000 | 1,000 |
+| PASSPORT | 1 187 | 1,000 | **1,000** | 1,000 | 1,000 |
+| PHONE | 7 498 | 1,000 | **0,998** | 0,999 | 0,998 |
+| EMAIL | 2 440 | 1,000 | **1,000** | 1,000 | 1,000 |
+| IP_ADDRESS | 1 050 | 1,000 | **1,000** | 1,000 | 1,000 |
+| BANK_CARD | 487 | 1,000 | **1,000** | 1,000 | 1,000 |
+| BANK_ACCOUNT | 1 378 | 1,000 | **1,000** | 1,000 | 1,000 |
+| DRIVER_LICENSE | 331 | 1,000 | **1,000** | 1,000 | 1,000 |
+| DATE_OF_BIRTH | 1 744 | 1,000 | **1,000** | 1,000 | 1,000 |
+| DEVICE_ID | 676 | 1,000 | **1,000** | 1,000 | 1,000 |
+| SOCIAL_INSURANCE | 243 | 1,000 | **1,000** | 1,000 | 1,000 |
 | HEALTH_INSURANCE | 503 | 1,000 | **1,000** | 1,000 | 1,000 |
-| LICENSE_PLATE | 1 396 | 1,000 | **1,000** | 1,000 | 1,000 |
-| PERSON | 14 793 | 0,962 | **0,955** | 0,959 | 0,991 |
-| ADDRESS | 6 832 | 0,931 | **0,927** | 0,929 | 0,994 |
-| GEO_LOCATION | 1 938 | 1,000 | **1,000** | 1,000 | 1,000 |
-| **micro** | **47 003** | **0,978** | **0,975** | **0,976** | **0,996** |
+| LICENSE_PLATE | 1 377 | 1,000 | **1,000** | 1,000 | 1,000 |
+| PERSON | 14 646 | 0,961 | **0,953** | 0,957 | 0,991 |
+| ADDRESS | 6 786 | 0,930 | **0,927** | 0,929 | 0,995 |
+| GEO_LOCATION | 1 930 | 1,000 | **1,000** | 1,000 | 1,000 |
+| **micro** | **46 562** | **0,977** | **0,974** | **0,976** | **0,996** |
 
 macro F1 0,994 · macro recall 0,993
 
@@ -116,51 +116,51 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | BANK_ACCOUNT | 21 | 0,947 | **0,857** | 0,900 | 0,900 |
 | DRIVER_LICENSE | 14 | 1,000 | **0,857** | 0,923 | 0,923 |
 | DATE_OF_BIRTH | 29 | 1,000 | **0,931** | 0,964 | 0,964 |
-| DEVICE_ID | 16 | 1,000 | **0,750** | 0,857 | 0,857 |
+| DEVICE_ID | 16 | 1,000 | **0,875** | 0,933 | 0,933 |
 | SOCIAL_INSURANCE | 13 | 1,000 | **0,769** | 0,870 | 0,870 |
 | HEALTH_INSURANCE | 10 | 1,000 | **1,000** | 1,000 | 1,000 |
 | LICENSE_PLATE | 24 | 0,917 | **0,917** | 0,917 | 0,917 |
 | PERSON | 181 | 0,945 | **0,950** | 0,948 | 0,983 |
 | ADDRESS | 45 | 0,955 | **0,933** | 0,944 | 0,989 |
-| **micro** | **553** | **0,961** | **0,924** | **0,942** | **0,957** |
+| **micro** | **553** | **0,961** | **0,928** | **0,944** | **0,959** |
 
-macro F1 0,914 · macro recall 0,873
+macro F1 0,919 · macro recall 0,881
 
 ### Hai bảng nói hai chuyện khác nhau
 
 | | dữ liệu sinh | bộ viết tay |
 |---|---|---|
-| PERSON F1 | 0,959 | **0,948** |
+| PERSON F1 | 0,957 | **0,948** |
 | ADDRESS F1 | 0,929 | **0,944** |
-| micro F1 | 0,976 | **0,942** |
-| macro F1 | 0,994 | **0,914** |
-| precision micro | 0,978 | 0,960 |
-| recall micro | 0,975 | **0,922** |
+| micro F1 | 0,976 | **0,944** |
+| macro F1 | 0,994 | **0,919** |
+| precision micro | 0,977 | 0,961 |
+| recall micro | 0,974 | **0,928** |
 
 Dữ liệu sinh nói **tốt hơn thực tế**, vì bộ sinh bốc tên, địa danh và định dạng
 từ **chính những từ điển mà bộ nhận dùng** — nó không thấy được thứ nó không
-biết. Khoảng cách nằm gần hết ở **recall** (0,975 so với 0,922): văn bản thật có
+biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,928): văn bản thật có
 những dạng bộ sinh không tạo ra — viết hoa toàn bộ, hoa-thường lẫn, mã hóa URL,
 tên dán liền địa chỉ do lỗi ghép cột. Precision thì gần nhau và file mẫu âm đạt
 1,000, tức **không báo thừa**.
 
 **Điều dễ bị bỏ qua: thực thể có cấu trúc cũng tụt, và tụt mạnh hơn PERSON.** Trên
 dữ liệu sinh chúng đạt 1,000 vì bộ sinh viết chúng đúng khuôn. Trên bộ viết tay,
-`PERSONAL_TAX_ID` recall **0,625**, `OLD_ID_CARD` **0,625**, `DEVICE_ID`
-**0,750**, `SOCIAL_INSURANCE` **0,769** — vì văn bản thật viết chúng theo những
+`PERSONAL_TAX_ID` recall **0,625**, `OLD_ID_CARD` **0,625**,
+`SOCIAL_INSURANCE` **0,769**, `DEVICE_ID` **0,875** — vì văn bản thật viết chúng theo những
 cách mẫu không bắt: dán liền số khác, thiếu từ khóa ngữ cảnh, định dạng lạ.
 Precision của chúng vẫn ~1,000, nên **chúng bỏ sót chứ không báo bừa**. Đừng trích
 con số 0,999–1,000 mà không nói nó là trên dữ liệu sinh.
 
 Khi đọc kết quả, lấy bộ viết tay làm mốc; dữ liệu sinh dùng để chặn hồi quy trên
-diện rộng, vì nó có 47 003 nhãn so với 553.
+diện rộng, vì nó có 46 562 nhãn so với 553.
 
 ### So với mục tiêu thiết kế cho 0.1
 
 | Mục tiêu | Đích | Đo được | |
 |---|---|---|---|
 | F1 thực thể có cấu trúc | ≥ 0,95 | 1,000 sinh · **0,769–1,000 viết tay** | ⚠️ đạt trên dữ liệu sinh, chưa đạt trên bộ viết tay (`EMAIL` và `HEALTH_INSURANCE` đã đạt tuyệt đối) |
-| F1 tên người và địa chỉ | ≥ 0,80 | 0,959 / 0,929 sinh · 0,948 / 0,944 viết tay | ✅ (chưa cần mô hình) |
+| F1 tên người và địa chỉ | ≥ 0,80 | 0,957 / 0,929 sinh · 0,948 / 0,944 viết tay | ✅ (chưa cần mô hình) |
 | Thông lượng, chỉ-luật | ≥ 50 MB/s mỗi nhân | xem `docs/performance.md` | ❌ |
 
 ## Cách tính
@@ -169,7 +169,7 @@ diện rộng, vì nó có 47 003 nhãn so với 553.
 nhau. Hai con số được báo riêng, không trộn.
 
 Khoảng cách giữa hai cột nói lên điều gì đó. Trên bộ viết tay, `ADDRESS` có F1
-khớp chặt **0,944** nhưng khớp phần **0,989**, và `PERSON` 0,942 so với 0,975 —
+khớp chặt **0,944** nhưng khớp phần **0,989**, và `PERSON` 0,948 so với 0,981 —
 nghĩa là engine gần như luôn *tìm thấy* thực thể, chỉ đôi khi lấy biên hơi rộng
 hoặc hơi hẹp. Với việc che PII thì sai biên ít nguy hiểm hơn bỏ sót, nên đây là
 kiểu sai chấp nhận được.

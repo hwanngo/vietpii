@@ -560,19 +560,28 @@ pub fn device_id<R: Rng>(rng: &mut R) -> String {
         body.push(luhn_check_digit(&body));
         body
     } else {
-        let sep = if rng.random_bool(0.8) { ':' } else { '-' };
         let upper = rng.random_bool(0.6);
-        (0..6)
-            .map(|_| {
-                let b = rng.random_range(0..256u32);
-                if upper {
-                    format!("{b:02X}")
-                } else {
-                    format!("{b:02x}")
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(&sep.to_string())
+        let hex = |b: u32| {
+            if upper {
+                format!("{b:02X}")
+            } else {
+                format!("{b:02x}")
+            }
+        };
+        let bytes: Vec<String> = (0..6).map(|_| hex(rng.random_range(0..256u32))).collect();
+        // Một phần năm viết lối Cisco `3c5a.b411.2233`, cách switch Cisco, HP và
+        // Aruba in ra. Giữ đúng một nhãn như hai lối kia, chỉ đổi cách gom nhóm,
+        // nên số nhãn vàng của DEVICE_ID không đổi.
+        if rng.random_bool(0.2) {
+            bytes
+                .chunks(2)
+                .map(|p| p.concat())
+                .collect::<Vec<_>>()
+                .join(".")
+        } else {
+            let sep = if rng.random_bool(0.8) { ":" } else { "-" };
+            bytes.join(sep)
+        }
     }
 }
 
@@ -738,17 +747,23 @@ mod tests {
     fn generated_device_ids_cover_both_kinds() {
         let mut rng = rng();
         let (mut imei, mut mac) = (0, 0);
+        let mut cisco = 0;
         for _ in 0..500 {
             let d = device_id(&mut rng);
             if d.contains(':') || d.contains('-') {
                 assert!(vietpii::validate::is_mac_address(&d), "{d}");
                 mac += 1;
+            } else if d.contains('.') {
+                assert!(vietpii::validate::is_mac_address_cisco(&d), "{d}");
+                cisco += 1;
             } else {
                 assert!(vietpii::validate::is_imei(&d), "{d}");
                 imei += 1;
             }
         }
-        assert!(imei > 150 && mac > 150, "imei {imei}, mac {mac}");
+        assert!(imei > 150 && mac > 100, "imei {imei}, mac {mac}");
+        // Một phần năm của nửa MAC, nên chừng 50 trong 500.
+        assert!(cisco > 20, "cisco {cisco}");
     }
 
     #[test]

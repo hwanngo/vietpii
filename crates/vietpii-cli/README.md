@@ -94,7 +94,7 @@ In cả 20 nhãn kèm mức nhạy cảm và nhãn nào nằm trong bộ che m�
 ## Chất lượng và hạn chế
 
 Xem [`README` của thư viện](https://github.com/hwanngo/vietpii#readme). Tóm tắt:
-F1 0,976 trên dữ liệu tự sinh và 0,942 trên bộ viết tay — **hai con số nói hai
+F1 0,976 trên dữ liệu tự sinh và 0,944 trên bộ viết tay — **hai con số nói hai
 chuyện khác nhau**, và con số thứ hai mới gần thực tế.
 
 ## Giấy phép

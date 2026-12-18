@@ -3628,3 +3628,91 @@ lớp vừa vá, và chữa nó cần một cơ chế khác: danh sách những 
 tín hiệu chứ không phải là tín hiệu. Hiện chỉ tìm được **đúng một** từ ghép như
 thế trong cả tệp, nên dựng hẳn một cơ chế cho một mục là thừa. Ghi lại ở đây để
 nếu gặp thêm ca nữa thì đã có bằng chứng sẵn mà làm.
+
+### 43. Lối Cisco của địa chỉ MAC: một lời từ chối không có số đo đỡ lưng
+
+`eval/external` bỏ sót `3c5a.b411.2233` hai lần. Không phải quên cài: `validate/
+device.rs` ghi hẳn rằng **cố tình** không nhận, *"dạng Cisco `aabb.ccdd.eeff`
+không nhận: nó trùng hình dạng với nhiều mã nội bộ khác"*, và có cả một test canh
+`!is_mac_address("aabb.ccdd.eeff")`.
+
+Một quyết định đã ghi lý do thì không lật bằng cảm tính. Đếm hình dạng
+`[4].[4].[4]` trên toàn bộ ngữ liệu:
+
+| Ngữ liệu | hex `[4.4.4]` | bất kỳ chữ-số `[4.4.4]` |
+|---|---:|---:|
+| `eval/external` (6 tệp) | 2 | 2 |
+| bộ sinh, 20 000 mẫu | 0 | 0 |
+
+Cả hai lần đều là chính địa chỉ MAC ấy. **Không một ca trùng hình dạng nào**, kể
+cả khi nới ra mọi ký tự chữ-số chứ không riêng hex. Hình dạng này hẹp hơn vẻ
+ngoài của nó: tiền Việt gom nhóm **ba** chữ số (`1.234.567`), ngày tháng gom
+`[4,2,2]`, số phiên bản gom một tới hai chữ số. Phải đúng mười hai ký tự hex gom
+`[4,4,4]` mới chạm tới. Lời từ chối cũ là một khẳng định không có số đo đỡ lưng.
+
+#### Vì sao không phải là cổng từ khóa
+
+Cách an toàn nhất, và cũng là cách tôi định làm, là nhận nhưng để điểm nền dưới
+ngưỡng rồi bắt phải có từ khóa — đúng lối `OLD_ID_CARD` và `BANK_ACCOUNT` đang
+dùng. Nhưng tra bảng `DeviceId` thì nó có `dia chi mac`, `mac address`,
+`ma thiet bi`, `so imei`… mà **không** có `mac` trần hay `thiet bi` trần. Hai ca
+của bộ dữ liệu viết:
+
+```
+Phần mềm quản trị hiển thị MAC kiểu Cisco: 3c5a.b411.2233.
+Thiết bị trong phòng: 3c-5a-b4-11-22-33, 3c5a.b411.2233, …
+```
+
+Không ca nào có từ khóa khớp — đúng như điểm 0,65 trần của địa chỉ MAC dạng chuẩn
+ở câu thứ hai đã nói sẵn. Cổng từ khóa sẽ bỏ sót **cả hai**, tức chữa mà không
+chữa được gì.
+
+Thêm `mac` trần vào bảng cho xong thì càng không: bỏ dấu xong `mac` trùng `mắc`,
+một từ tiếng Việt rất thường gặp — đúng cái bẫy mục 42 vừa gỡ. Thêm nó vào là tự
+tay dựng lại cái bẫy ấy ở một bảng khác.
+
+Nên: nhận tự đứng, **điểm nền 0,50** thay vì 0,65 của dạng chuẩn.
+`aa:bb:cc:dd:ee:ff` gần như không thể là thứ gì khác, còn `[4,4,4]` hex thì về lý
+vẫn có thể là một mã nội bộ; chênh 0,15 là nói ra chênh lệch bằng chứng ấy, và cả
+hai đều trên ngưỡng 0,40 nên đều tự đứng được.
+
+#### Chốt hai đầu
+
+`1234.5678.9012.3456` có ba nhóm đầu đúng hình dạng, nên không chốt phía sau thì
+nó lọt. Nhưng chốt cứng "sau không được là dấu chấm" thì hỏng câu kết thúc bằng
+`…2233.` — chính là ca thứ nhất của bộ dữ liệu. Chốt đúng là: sau không được là
+hex, và nếu sau là dấu chấm thì **tiếp theo nữa** không được là bốn ký tự hex.
+
+#### Bộ sinh cũng học lối viết ấy
+
+Một phần năm số MAC của bộ sinh nay viết lối Cisco. Việc này đáng làm vì con số
+0,976 ngoài bìa được chấm trên bộ sinh: để một lối viết nằm ngoài bộ sinh nghĩa
+là con số ấy lặng lẽ không tính nó — đúng kiểu trôi mà mục 41 vừa dọn.
+
+Giá phải trả là thật: `device_id` nay rút thêm một số ngẫu nhiên, nên cả luồng
+RNG của `--seed 42` dịch, và **mọi** số nhãn vàng đổi theo (47 003 → 46 562).
+PERSON F1 0,959 → 0,957 **không phải hồi quy** — đó là một mẫu 20 000 khác; cổng
+`--baseline` vẫn báo "không có thực thể nào tụt recall quá 0.010". Docs đã sửa
+theo số đo mới.
+
+#### Đo
+
+| | Trước | Sau |
+|---|---|---|
+| viết tay, DEVICE_ID recall | 0,750 | **0,875** |
+| viết tay, DEVICE_ID F1 | 0,857 | **0,933** |
+| viết tay, DEVICE_ID precision | 1,000 | **1,000** |
+| viết tay, micro F1 | 0,942 | **0,944** |
+| viết tay, macro F1 | 0,914 | **0,919** |
+| sinh, DEVICE_ID | 1,000 | **1,000** |
+| thông lượng `analyze` | 26,44 MiB/s | **26,44 MiB/s** |
+
+Thông lượng đứng yên: vòng quét mới chỉ chạm token dài đúng bốn ký tự và toàn
+hex, thứ gần như không có trong văn bản thường.
+
+Hai ca DEVICE_ID còn sót lại là cùng một IMEI `353247102991237`, **fail Luhn**
+(mod 10 ra 8). Chữ số thứ 15 của IMEI *là* chữ số kiểm Luhn theo 3GPP TS 23.003,
+nên số này không phải IMEI hợp lệ; `490154203237518` (Luhn đúng) cho 1,00. Đây là
+lỗi của bộ dữ liệu, không phải của bộ nhận — và tôi **không sửa bộ dữ liệu**, vì
+sửa theo hướng làm số của mình đẹp lên là tự chấm bài mình. Ghi lại để lần sau đọc
+bảng thì biết 0,875 ấy đã là trần của bộ dữ liệu hiện tại.

@@ -1,7 +1,7 @@
 {
   "seed": 42,
   "samples": 20000,
-  "bytes": 2565495,
+  "bytes": 2554438,
   "threshold": 0.4,
   "ner": false,
   "analyze_ms": 0.0,
@@ -10,12 +10,12 @@
     {
       "entity": "NATIONAL_ID",
       "strict": {
-        "tp": 3200,
+        "tp": 3140,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 3200,
+        "tp": 3140,
         "fp": 0,
         "fn_": 0
       }
@@ -23,12 +23,12 @@
     {
       "entity": "PERSONAL_TAX_ID",
       "strict": {
-        "tp": 513,
+        "tp": 500,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 513,
+        "tp": 500,
         "fp": 0,
         "fn_": 0
       }
@@ -36,12 +36,12 @@
     {
       "entity": "OLD_ID_CARD",
       "strict": {
-        "tp": 667,
+        "tp": 646,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 667,
+        "tp": 646,
         "fp": 0,
         "fn_": 0
       }
@@ -49,12 +49,12 @@
     {
       "entity": "PASSPORT",
       "strict": {
-        "tp": 1215,
+        "tp": 1187,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 1215,
+        "tp": 1187,
         "fp": 0,
         "fn_": 0
       }
@@ -62,25 +62,25 @@
     {
       "entity": "PHONE",
       "strict": {
-        "tp": 7539,
+        "tp": 7482,
         "fp": 3,
-        "fn_": 18
+        "fn_": 16
       },
       "partial": {
-        "tp": 7539,
+        "tp": 7482,
         "fp": 3,
-        "fn_": 18
+        "fn_": 16
       }
     },
     {
       "entity": "EMAIL",
       "strict": {
-        "tp": 2481,
+        "tp": 2440,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 2481,
+        "tp": 2440,
         "fp": 0,
         "fn_": 0
       }
@@ -88,12 +88,12 @@
     {
       "entity": "IP_ADDRESS",
       "strict": {
-        "tp": 1012,
+        "tp": 1050,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 1012,
+        "tp": 1050,
         "fp": 0,
         "fn_": 0
       }
@@ -101,12 +101,12 @@
     {
       "entity": "BANK_CARD",
       "strict": {
-        "tp": 495,
+        "tp": 487,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 495,
+        "tp": 487,
         "fp": 0,
         "fn_": 0
       }
@@ -114,12 +114,12 @@
     {
       "entity": "BANK_ACCOUNT",
       "strict": {
-        "tp": 1363,
+        "tp": 1378,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 1363,
+        "tp": 1378,
         "fp": 0,
         "fn_": 0
       }
@@ -127,12 +127,12 @@
     {
       "entity": "DRIVER_LICENSE",
       "strict": {
-        "tp": 353,
+        "tp": 331,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 353,
+        "tp": 331,
         "fp": 0,
         "fn_": 0
       }
@@ -140,12 +140,12 @@
     {
       "entity": "DATE_OF_BIRTH",
       "strict": {
-        "tp": 1767,
+        "tp": 1744,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 1767,
+        "tp": 1744,
         "fp": 0,
         "fn_": 0
       }
@@ -153,12 +153,12 @@
     {
       "entity": "DEVICE_ID",
       "strict": {
-        "tp": 678,
+        "tp": 676,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 678,
+        "tp": 676,
         "fp": 0,
         "fn_": 0
       }
@@ -166,12 +166,12 @@
     {
       "entity": "SOCIAL_INSURANCE",
       "strict": {
-        "tp": 240,
+        "tp": 243,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 240,
+        "tp": 243,
         "fp": 0,
         "fn_": 0
       }
@@ -192,12 +192,12 @@
     {
       "entity": "LICENSE_PLATE",
       "strict": {
-        "tp": 1396,
+        "tp": 1377,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 1396,
+        "tp": 1377,
         "fp": 0,
         "fn_": 0
       }
@@ -205,53 +205,53 @@
     {
       "entity": "PERSON",
       "strict": {
-        "tp": 14127,
-        "fp": 551,
-        "fn_": 666
+        "tp": 13951,
+        "fp": 572,
+        "fn_": 695
       },
       "partial": {
-        "tp": 14663,
-        "fp": 15,
-        "fn_": 130
+        "tp": 14510,
+        "fp": 13,
+        "fn_": 136
       }
     },
     {
       "entity": "ADDRESS",
       "strict": {
-        "tp": 6330,
-        "fp": 469,
-        "fn_": 502
+        "tp": 6289,
+        "fp": 470,
+        "fn_": 497
       },
       "partial": {
-        "tp": 6794,
-        "fp": 5,
-        "fn_": 38
+        "tp": 6753,
+        "fp": 6,
+        "fn_": 33
       }
     },
     {
       "entity": "GEO_LOCATION",
       "strict": {
-        "tp": 1938,
+        "tp": 1930,
         "fp": 0,
         "fn_": 0
       },
       "partial": {
-        "tp": 1938,
+        "tp": 1930,
         "fp": 0,
         "fn_": 0
       }
     }
   ],
   "micro_strict": {
-    "tp": 45817,
-    "fp": 1023,
-    "fn_": 1186
+    "tp": 45354,
+    "fp": 1045,
+    "fn_": 1208
   },
   "micro_partial": {
-    "tp": 46817,
-    "fp": 23,
-    "fn_": 186
+    "tp": 46377,
+    "fp": 22,
+    "fn_": 185
   },
-  "macro_f1_strict": 0.9936710923091613,
-  "macro_recall_strict": 0.9932843920449975
+  "macro_f1_strict": 0.9935502063129336,
+  "macro_recall_strict": 0.993176324808912
 }

@@ -28,6 +28,20 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ### Sửa
 
+- **Địa chỉ MAC lối Cisco** (`3c5a.b411.2233`, ba nhóm bốn hex) nay được nhận.
+  Trước đây bị từ chối hẳn, với ghi chú rằng nó "trùng hình dạng với nhiều mã nội
+  bộ khác" — đếm lại trên cả `eval/external` lẫn 20 000 mẫu sinh thì hình dạng
+  `[4].[4].[4]` xuất hiện **đúng hai lần**, cả hai đều là MAC thật, không một ca
+  trùng nào. Điểm nền 0,50, thấp hơn 0,65 của lối `aa:bb:cc:dd:ee:ff` vì bằng
+  chứng hình dạng yếu hơn, nhưng vẫn tự trên ngưỡng: cổng từ khóa sẽ bỏ sót cả
+  hai ca, vì bảng `DeviceId` không có `mac` trần (bỏ dấu xong trùng `mắc`) hay
+  `thiet bi` trần. Bộ sinh nay cũng viết một phần năm số MAC theo lối này, nên
+  con số chất lượng mới tính cả nó — việc ấy làm luồng RNG của `--seed 42` dịch,
+  nên mọi số nhãn vàng đổi (47 003 → 46 562) và PERSON F1 0,959 → 0,957 là **mẫu
+  khác**, không phải hồi quy. Bộ viết tay: DEVICE_ID recall 0,750 → **0,875**, F1
+  0,857 → **0,933**, precision giữ 1,000, micro 0,942 → **0,944**. Thông lượng
+  không đổi. Xem mục 43 của `docs/verification.md`.
+
 - **Từ khoá địa chỉ nay xét dấu**, nên một chữ thường không còn xoá mất cái tên
   đứng sau nó. `address_cues.txt` chỉ có dạng bỏ dấu, nên `tờ` (trong "giấy tờ")
   trùng `tổ`, `bạn`/`bàn` trùng `bản`, `tình` trùng `tỉnh` — mà
