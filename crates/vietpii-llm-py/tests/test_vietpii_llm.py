@@ -161,5 +161,7 @@ def test_hash_requires_a_key(server):
 
 
 def test_engine_entities_default_set(server):
+    # Bộ che mặc định của `vietpii`. Thêm một thực thể vào bộ ấy thì sửa cả con
+    # số ở đây — đúng chỗ này đã làm đỏ CI khi `GEO_LOCATION` được thêm.
     e = engine_for(server)
-    assert len(e.entities()) == 17
+    assert len(e.entities()) == 18
