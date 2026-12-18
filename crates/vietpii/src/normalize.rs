@@ -17,7 +17,7 @@
 
 use std::ops::Range;
 use unicode_normalization::UnicodeNormalization;
-use unicode_normalization::char::{decompose_canonical, is_combining_mark};
+use unicode_normalization::char::{decompose_canonical, decompose_compatible, is_combining_mark};
 
 /// Văn bản đã bỏ dấu và chuyển chữ thường, kèm ánh xạ về văn bản gốc.
 #[derive(Debug, Clone)]
@@ -36,7 +36,14 @@ pub struct Normalized {
 /// Dùng phân rã canonical của Unicode nên không phải tự bảo trì bảng dấu
 /// tiếng Việt; chỉ `đ`/`Đ` phải xử lý riêng vì nó không phân rã được.
 fn strip_char(c: char) -> Option<char> {
-    if is_combining_mark(c) {
+    // Lối tắt cho ASCII. Không phải tối ưu hoá sớm: ngữ liệu đo thực tế gần như
+    // toàn ASCII, và mỗi phép kiểm phía dưới (dấu kết hợp, không hiện hình,
+    // phân rã) đều trả lời "không" cho mọi byte ASCII. Mọi ký tự vô hình trong
+    // `is_invisible` đều từ U+00AD trở lên, nên lối tắt này không bỏ sót cái nào.
+    if c.is_ascii() {
+        return Some(c.to_ascii_lowercase());
+    }
+    if is_combining_mark(c) || is_invisible(c) {
         return None;
     }
     let base = match c {
@@ -52,12 +59,66 @@ fn strip_char(c: char) -> Option<char> {
                     first = Some(d);
                 }
             });
-            first.unwrap_or(c)
+            let base = first.unwrap_or(c);
+            // Dạng tương thích về đúng MỘT ký tự ASCII thì lấy ký tự ASCII ấy.
+            //
+            // Phân rã canonical không chạm tới chữ và số dạng fullwidth: `０`
+            // U+FF10 không phân rã, nên `０９１２３４５６７８` không hề thành
+            // `0912345678` và `digit_runs` thấy một dãy không có chữ số nào —
+            // số điện thoại biến mất sạch, không phải điểm thấp. Cũng vậy với
+            // `ＣＣＣＤ`, với `＠` U+FF20 trong email, và với dấu chấm fullwidth
+            // `．` dùng làm dấu ngăn.
+            //
+            // Chốt "đúng một ký tự ASCII" là chỗ giữ cho phép này hẹp: `½`
+            // U+00BD ra `1⁄2` (ba ký tự) và `㎡` U+33A1 ra `m2` (hai ký tự) nên
+            // cả hai đi đường cũ, không làm một ký tự gốc nở ra nhiều ký tự
+            // chuẩn hóa. Những gì lọt qua đều là ký tự mà người đọc vốn đã coi
+            // là chữ ASCII đó.
+            if !base.is_ascii() {
+                let mut only = None;
+                let mut many = false;
+                decompose_compatible(base, |d| match only {
+                    None => only = Some(d),
+                    Some(_) => many = true,
+                });
+                if let Some(d) = only
+                    && !many
+                    && d.is_ascii()
+                {
+                    return Some(d.to_ascii_lowercase());
+                }
+            }
+            base
         }
     };
     // `to_lowercase` của Unicode có thể sinh nhiều ký tự (ví dụ 'İ'); lấy ký tự
     // đầu để giữ quan hệ 1 ký tự gốc -> tối đa 1 ký tự chuẩn hóa.
     Some(base.to_lowercase().next().unwrap_or(base))
+}
+
+/// Ký tự định dạng không hiện hình, không mang nghĩa cho việc so khớp.
+///
+/// Đây là một lỗ che PII thật, không phải chuyện lý thuyết: một dấu nối mềm
+/// `U+00AD` hay một khoảng trắng rộng-không `U+200B` lọt vào giữa `0912345678`
+/// — Word chèn cái thứ nhất khi ngắt dòng, dán từ web hay sinh ra cái thứ hai —
+/// thì `digit_runs` thấy hai nhóm `[4, 6]` thay vì một số mười chữ số, và số
+/// điện thoại **mất hẳn** chứ không phải tụt điểm. Nhìn bằng mắt thì văn bản
+/// trước và sau khi che giống hệt nhau, nên lỗi này lặng lẽ.
+///
+/// Bỏ hẳn chúng là đúng với chính luật mà `strip_char` đã theo cho dấu kết hợp:
+/// cái gì không hiện lên thì không được đổi kết quả so khớp. Danh sách liệt kê
+/// tay thay vì tra phạm trù `Cf` của Unicode, vì nó chỉ cần phủ những ký tự
+/// **thật sự** đi lạc vào văn bản Việt (soạn thảo, dán web, xuất PDF), và liệt
+/// kê tay thì đọc được và kiểm được.
+pub(crate) fn is_invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00ad}'            // dấu nối mềm
+            | '\u{200b}'..='\u{200f}' // rộng-không, nối/không nối, dấu chiều viết
+            | '\u{2028}'..='\u{202e}' // ngắt dòng/đoạn, nhúng và ghi đè chiều viết
+            | '\u{2060}'..='\u{2064}' // nối từ, dấu toán học vô hình
+            | '\u{feff}' // dấu thứ tự byte
+    )
 }
 
 /// Độ dài dãy escape `%XX` liền nhau bắt đầu tại `at`, tính theo byte gốc.
@@ -285,6 +346,31 @@ mod tests {
         assert_eq!(fold("Ðặng Ðình Ðức"), "dang dinh duc");
         assert_eq!(fold("Ðỗ"), fold("Đỗ"));
         assert_eq!(fold("Phố Lãn Ông, Hoàn Kiếm"), "pho lan ong, hoan kiem");
+    }
+
+    #[test]
+    fn invisible_formatting_characters_vanish() {
+        // Dấu nối mềm của Word và khoảng trắng rộng-không của web: mắt không
+        // thấy, nên so khớp cũng không được thấy.
+        assert_eq!(fold("Nguy\u{00ad}ễn V\u{200b}ăn A"), "nguyen van a");
+        assert_eq!(fold("0912\u{200b}345678"), "0912345678");
+        assert_eq!(fold("a\u{200d}b\u{feff}c"), "abc");
+        // Span gốc vẫn phải bao trọn ký tự vô hình, nếu không thì che hụt byte.
+        let original = "0912\u{200b}345678";
+        let n = Normalized::new(original);
+        assert_eq!(n.text(), "0912345678");
+        assert_eq!(n.to_original(0..10), 0..original.len());
+    }
+
+    #[test]
+    fn fullwidth_forms_fold_to_ascii() {
+        assert_eq!(fold("０９１２３４５６７８"), "0912345678");
+        assert_eq!(fold("ＣＣＣＤ"), "cccd");
+        assert_eq!(fold("ａ＠ｂ．ｃｏｍ"), "a@b.com");
+        // Hẹp có chủ ý: dạng tương thích dài hơn một ký tự thì để nguyên, nên
+        // một ký tự gốc không nở ra nhiều ký tự chuẩn hóa.
+        assert_eq!(fold("½"), "½");
+        assert_eq!(fold("㎡"), "㎡");
     }
 
     #[test]

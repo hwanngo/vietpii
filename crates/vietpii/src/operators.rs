@@ -27,7 +27,9 @@ use sha2::Sha256;
 use std::collections::HashMap;
 
 /// Cách thay thế một giá trị PII.
-#[derive(Debug, Clone, PartialEq)]
+///
+/// `Debug` được viết tay để **không in khóa HMAC**: xem [`Operator::fmt`].
+#[derive(Clone, PartialEq)]
 pub enum Operator {
     /// Thay bằng nhãn loại: `<PHONE>`.
     Label,
@@ -59,6 +61,52 @@ pub enum Operator {
         /// Khóa HMAC, nếu muốn bí danh ổn định giữa các văn bản.
         key: Option<Vec<u8>>,
     },
+}
+
+impl std::fmt::Debug for Operator {
+    /// In khóa HMAC thành `<khóa đã ẩn>` thay vì các byte của nó.
+    ///
+    /// Bản `derive` in thẳng `key: [115, 105, 101, 117, ...]`, nên chỉ cần một
+    /// dòng `tracing::debug!(?config)` hay một `unwrap()` báo lỗi kèm cấu hình
+    /// là khóa nằm trong log. Mà khóa ấy là thứ duy nhất ngăn người đọc log thử
+    /// lại toàn bộ không gian giá trị: một số di động Việt Nam chỉ có chừng
+    /// 10^9 khả năng, dò hết bằng HMAC-SHA256 là việc của vài phút trên máy để
+    /// bàn. Có khóa thì `<PHONE:3f9a1c>` trở lại thành số thật.
+    ///
+    /// Độ dài khóa vẫn in ra: nó giúp dò lỗi "quên đặt khóa" mà không nói gì về
+    /// nội dung.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Label => f.write_str("Label"),
+            Self::Remove => f.write_str("Remove"),
+            Self::Mask { keep_last, ch } => f
+                .debug_struct("Mask")
+                .field("keep_last", keep_last)
+                .field("ch", ch)
+                .finish(),
+            Self::Hash { key, len } => f
+                .debug_struct("Hash")
+                .field("key", &RedactedKey(Some(key.len())))
+                .field("len", len)
+                .finish(),
+            Self::Pseudonymize { key } => f
+                .debug_struct("Pseudonymize")
+                .field("key", &RedactedKey(key.as_ref().map(Vec::len)))
+                .finish(),
+        }
+    }
+}
+
+/// Chỗ đứng của một khóa trong bản in `Debug`.
+struct RedactedKey(Option<usize>);
+
+impl std::fmt::Debug for RedactedKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.0 {
+            Some(n) => write!(f, "<khóa đã ẩn, {n} byte>"),
+            None => f.write_str("None"),
+        }
+    }
 }
 
 impl Default for Operator {
@@ -297,6 +345,36 @@ mod tests {
             ],
         };
         assert_eq!(r.restore(), "A và B");
+    }
+
+    #[test]
+    fn debug_never_prints_the_key() {
+        let shown = format!(
+            "{:?}",
+            Operator::Hash {
+                key: b"sieu-bi-mat".to_vec(),
+                len: 8,
+            }
+        );
+        assert!(!shown.contains("sieu-bi-mat"), "{shown}");
+        assert!(
+            !shown.contains("115"),
+            "byte của khóa cũng không được lọt: {shown}"
+        );
+        assert!(shown.contains("11 byte"), "{shown}");
+
+        let aliased = format!(
+            "{:?}",
+            Operator::Pseudonymize {
+                key: Some(vec![7; 32])
+            }
+        );
+        assert!(!aliased.contains('7'), "{aliased}");
+        assert!(aliased.contains("32 byte"), "{aliased}");
+        assert_eq!(
+            format!("{:?}", Operator::Pseudonymize { key: None }),
+            "Pseudonymize { key: None }"
+        );
     }
 
     #[test]

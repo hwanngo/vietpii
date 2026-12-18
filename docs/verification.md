@@ -3257,3 +3257,87 @@ có thể sai mà không ai biết — và đó đúng là cách `ipv4` bị l�
 Không thêm, không bớt, không đổi trọng số mục nào. Bảng lành; cái sai nằm ở
 `digit_runs`, và chỉ lộ ra khi đem từng mục ra chạy thử.
 
+### 39. Ký tự không hiện hình: một lỗ che PII lặng lẽ
+
+Soi lại dưới ba góc — bảo mật, tiếng Việt, pháp lý — chỉ góc bảo mật tìm ra lỗi.
+Câu hỏi: **cái gì nhìn giống PII nhưng không khớp?** Dò mười đường, bảy đường lành:
+
+| nguyên văn | trước | sau |
+|---|---|---|
+| `dt 0912345678` | PHONE 1,00 | PHONE 1,00 |
+| `dt 0912<U+200B>345678` | **(rỗng)** | PHONE 1,00 |
+| `dt 0912<U+00AD>345678` | **(rỗng)** | PHONE 1,00 |
+| `CCCD 0011<U+00AD>99012345` | **(rỗng)** | NATIONAL_ID 0,95 |
+| `ông Nguy<U+200D>ễn Văn Anh` | **(rỗng)** | PERSON 0,79 |
+| `dt 0912<U+00A0>345<U+00A0>678` | PHONE 1,00 | PHONE 1,00 |
+| `ông Nguyen V<U+0430>n Anh` (а Kirin) | PERSON 0,64 | PERSON 0,64 |
+| `ＣＣＣＤ ００１１９９０１２３４５` | (rỗng) | (rỗng) — xem dưới |
+
+Khoảng trắng không ngắt `U+00A0` vốn đã nằm trong `is_separator`, còn chữ `а`
+Kirin chỉ làm tụt điểm chứ không mất dấu. Bốn dòng đậm là lỗi thật, và đều **mất
+hẳn** chứ không tụt điểm: dãy `0912345678` vỡ thành `[4, 6]`, hai nhóm ngắn mà
+không nhóm nào đủ dài để tự là một số.
+
+Điều làm lỗi này đáng sợ hơn những lỗi khác trong tài liệu này: **nhìn bằng mắt
+thì văn bản trước và sau khi che giống hệt nhau.** Người kiểm tra mở bản đã che,
+thấy `dt 0912345678` còn nguyên, và không có cách nào biết tại sao — ký tự gây ra
+chuyện đó không hiện lên.
+
+Và nó không phải ca dựng ra để thử: Word chèn dấu nối mềm `U+00AD` ở chỗ ngắt
+dòng, còn dán từ web để lại khoảng trắng rộng-không `U+200B`. Hai nguồn này đúng
+là nơi dữ liệu đi vào một công cụ che PII.
+
+Bản vá đặt ở **hai** nơi, vì `strip_char` chuẩn hóa cho đường chữ còn `digit_runs`
+quét thẳng văn bản gốc để span trỏ vào byte gốc:
+
+- `normalize::is_invisible` — bỏ hẳn `U+00AD`, `U+200B..U+200F`, `U+2028..U+202E`,
+  `U+2060..U+2064`, `U+FEFF`. Cùng luật đã áp cho dấu kết hợp: cái gì không hiện
+  lên thì không được đổi kết quả so khớp.
+- `digit_runs` — đi qua ký tự vô hình mà không đóng nhóm đang đếm; `left`,
+  `right` và `starts_after_letter` cũng nhìn xuyên qua chúng.
+
+Span vẫn bao trọn ký tự vô hình, nên `redact` không để sót byte nào:
+`dt 0912<U+200B>345678 hết` ra đúng `dt <PHONE_1> hết`.
+
+#### Chữ số fullwidth: vá một nửa, và vì sao dừng ở đó
+
+`strip_char` nay gộp mọi ký tự có **dạng tương thích về đúng một ký tự ASCII**:
+`０` U+FF10 → `0`, `Ｃ` → `c`, `＠` U+FF20 → `@`. Chốt "đúng một ký tự" giữ phép
+này hẹp — `½` ra `1⁄2` và `㎡` ra `m2` nên cả hai đi đường cũ.
+
+Nhưng `digit_runs` quét **byte** của văn bản gốc và hỏi `is_ascii_digit` ở sáu
+chỗ, trong đó hai chỗ đếm độ dài nhóm kế tiếp bằng `take_while` trên byte. Cho nó
+hiểu chữ số fullwidth nghĩa là giải mã ký tự ở mọi byte không phải chữ số — đúng
+trên vòng nóng nhất của thư viện, nơi mục tiêu đang là nâng thông lượng lên
+50 MB/s chứ không phải hạ xuống. Nên `ＣＣＣＤ ００１１９９０１２３４５` vẫn ra
+rỗng, và đó là một lựa chọn có ý thức: chữ số fullwidth không đến từ bộ gõ tiếng
+Việt, nó đến từ bộ gõ CJK và vài bản xuất bảng tính, tức hiếm hơn hẳn dấu nối mềm
+của Word. Ghi lại đây để lần sau ai đọc cũng biết nó còn đó.
+
+Lối tắt ASCII thêm vào `strip_char` cho lại nhiều hơn phần đã mất: `fold`
++18,4%, `normalize` +12,7%, `analyze` gần như đứng yên (−0,9%). Ngữ liệu đo gần
+như toàn ASCII, mà mọi phép kiểm phía dưới đều trả lời "không" cho byte ASCII.
+
+#### Khóa HMAC lọt vào log
+
+Cùng đợt soi, một lỗi thứ hai không liên quan tới nhận dạng: `Operator` dẫn xuất
+`Debug`, nên `tracing::debug!(?config)` in thẳng `key: [115, 105, ...]`. Khóa ấy
+là thứ duy nhất ngăn người đọc log thử lại toàn bộ không gian giá trị — một số di
+động Việt Nam chỉ chừng 10^9 khả năng, dò hết bằng HMAC-SHA256 là việc vài phút.
+`Debug` nay viết tay, in `<khóa đã ẩn, 11 byte>`; giữ độ dài để còn dò được lỗi
+"quên đặt khóa".
+
+#### Hai góc không tìm ra gì
+
+**Tiếng Việt.** Dấu kiểu cũ và kiểu mới đều qua: `Hoà`/`Hòa`, `Thuý`/`Thúy`,
+`Qúy`/`Quý` cùng ra PERSON trên ngưỡng (0,74–0,82; chênh lệch là do
+`accent_confidence`, không phải do bỏ sót). Tỉnh sau sáp nhập 2025 và tỉnh đã bị
+xoá đều nhận: Phú Thọ, Lâm Đồng, Đắk Lắk, Bình Dương, Hà Tây đều ra ADDRESS
+0,65–0,68. NFC/NFD đã có test từ trước.
+
+**Pháp lý.** Phân loại 19 thực thể theo Điều 3/Điều 4 NĐ 356/2025/NĐ-CP đã được
+sửa ở mục 11 và vẫn đúng. Một khoảng trống còn lại, ghi để quyết sau: Điều 4 xếp
+*"vị trí của cá nhân được xác định qua dịch vụ định vị"* vào nhóm **nhạy cảm**, mà
+vietpii không có recognizer nào cho toạ độ — `vi tri 10.762622, 106.660172` và
+`{"lat":10.762622,"lon":106.660172}` đều ra rỗng. Đây là một thực thể **mới**, nên
+không tự thêm.

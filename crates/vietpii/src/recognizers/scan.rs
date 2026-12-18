@@ -1,5 +1,7 @@
 //! Tách văn bản thành dãy chữ số và token chữ, một lượt duy nhất.
 
+use crate::normalize::is_invisible;
+
 /// Một dãy chữ số liên tục, có thể có dấu phân cách bên trong.
 ///
 /// `0912.345.678` là một dãy: `raw` giữ nguyên văn, `digits` chỉ còn chữ số.
@@ -143,8 +145,9 @@ pub(crate) fn digit_runs(text: &str) -> Vec<DigitRun<'_>> {
         let start = i;
         let starts_after_letter = text[..start]
             .chars()
-            .next_back()
-            .is_some_and(char::is_alphabetic);
+            .rev()
+            .find(|c| !is_invisible(*c))
+            .is_some_and(|c| c.is_alphabetic());
         let mut digits = String::new();
         let mut groups = Vec::new();
         let mut group = 0usize;
@@ -200,6 +203,23 @@ pub(crate) fn digit_runs(text: &str) -> Vec<DigitRun<'_>> {
                     continue;
                 }
             }
+            // Ký tự không hiện hình không ngăn cách gì cả: đi qua nó, giữ
+            // nguyên nhóm đang đếm.
+            //
+            // Đây là lỗ che PII lặng lẽ nhất tìm được: Word chèn dấu nối mềm
+            // `U+00AD` ở chỗ ngắt dòng, còn dán từ web hay để lại khoảng trắng
+            // rộng-không `U+200B`. Một cái lọt vào giữa `0912345678` thì dãy vỡ
+            // thành `[4, 6]` — hai nhóm ngắn, không nhóm nào đủ dài để là số —
+            // và số điện thoại **mất hẳn**, không phải tụt điểm. Nhìn bằng mắt
+            // thì bản gốc và bản đã che giống hệt nhau.
+            //
+            // `strip_char` đã bỏ chúng khỏi chuỗi chuẩn hóa, nhưng `digit_runs`
+            // quét **văn bản gốc** để span trỏ thẳng vào byte gốc, nên chốt này
+            // phải có mặt ở cả hai nơi.
+            if is_invisible(c) {
+                i = next;
+                continue;
+            }
             if is_separator(c) && next < b.len() && b[next].is_ascii_digit() {
                 // Chỉ gộp khi nhóm tiếp theo còn vừa trong giới hạn; nếu không,
                 // kết thúc dãy ở đây và để nhóm sau thành một dãy riêng.
@@ -238,8 +258,8 @@ pub(crate) fn digit_runs(text: &str) -> Vec<DigitRun<'_>> {
         }
         groups.push(group);
 
-        let left = text[..start].chars().next_back();
-        let right = text[end..].chars().next();
+        let left = text[..start].chars().rev().find(|c| !is_invisible(*c));
+        let right = text[end..].chars().find(|c| !is_invisible(*c));
         out.push(DigitRun {
             start,
             end,
@@ -604,6 +624,23 @@ mod tests {
         let r = digit_runs("C1234567");
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].digits, "1234567");
+    }
+
+    #[test]
+    fn an_invisible_character_does_not_split_a_number() {
+        // Dấu nối mềm (Word, chỗ ngắt dòng) và khoảng trắng rộng-không (dán từ
+        // web): trước bản vá, mỗi cái cắt số thành hai nhóm ngắn và cả số biến
+        // mất.
+        for text in [
+            "0912\u{00ad}345678",
+            "0912\u{200b}345678",
+            "09\u{200d}1234\u{feff}5678",
+        ] {
+            let runs = digit_runs(text);
+            assert_eq!(runs.len(), 1, "{text:?} phải là MỘT dãy");
+            assert_eq!(runs[0].digits, "0912345678", "{text:?}");
+            assert_eq!(runs[0].groups, vec![10], "{text:?} phải là một nhóm");
+        }
     }
 
     #[test]
