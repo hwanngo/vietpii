@@ -15,8 +15,8 @@ class TestVietpii < Minitest::Test
   end
 
   def test_entity_catalogue
-    assert_equal 19, Vietpii.entities.size
-    assert_equal 17, Vietpii.entities.count { |_, v| v.default }
+    assert_equal 20, Vietpii.entities.size
+    assert_equal 18, Vietpii.entities.count { |_, v| v.default }
     assert Vietpii.entities.key?("PHONE")
   end
 

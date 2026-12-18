@@ -2,12 +2,12 @@
 //!
 //! Phát hiện và che dữ liệu cá nhân trong văn bản tiếng Việt.
 //!
-//! `vietpii` recognises **19 entity kinds, 17 of them redacted by default**:
+//! `vietpii` recognises **20 entity kinds, 18 of them redacted by default**:
 //! national ID, tax ID, the old 9-digit ID card, passport, phone, email, IP
 //! address, bank card and account numbers, licence plate, person names and
 //! addresses.
 //!
-//! Nhận diện 19 loại thực thể, trong đó 17 loại được che sẵn. Hai con số này có
+//! Nhận diện 20 loại thực thể, trong đó 18 loại được che sẵn. Hai con số này có
 //! test giữ cho khớp code (`doc_counts_match_the_crate_docs` trong `entity.rs`):
 //! thêm một `Entity` mà quên sửa dòng này thì test đỏ.
 //!

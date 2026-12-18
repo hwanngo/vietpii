@@ -22,7 +22,7 @@
 //! Regex vẫn là nơi duy nhất định nghĩa định dạng — nó chỉ được gọi trên vài
 //! chục byte quanh mỗi ứng viên thay vì trên toàn bộ đầu vào.
 
-use super::{Doc, Recognizer, scan::Word};
+use super::{Doc, Recognizer, scan::DigitRun, scan::Word};
 use crate::entity::Entity;
 use crate::finding::Finding;
 use regex::Regex;
@@ -122,6 +122,7 @@ impl Recognizer for PatternRecognizer {
             Entity::Passport,
             Entity::HealthInsurance,
             Entity::DeviceId,
+            Entity::GeoLocation,
         ]
     }
 
@@ -135,6 +136,197 @@ impl Recognizer for PatternRecognizer {
         health_cards(doc, out);
         mac_addresses(doc, out);
         ipv6_addresses(doc, out);
+        geo_locations(doc, out);
+    }
+}
+
+/// Vĩ độ của phần đất liền và biển đảo Việt Nam, làm tròn ra ngoài.
+///
+/// Cực bắc là Lũng Cú (Hà Giang) ở 23°23'B, cực nam là mũi Cà Mau ở 8°34'B, và
+/// quần đảo Trường Sa kéo xuống dưới 7°B. Lấy 6,5..=23,5 là bao trọn với một
+/// biên dự phòng.
+const VN_LAT: std::ops::RangeInclusive<f64> = 6.5..=23.5;
+
+/// Kinh độ của phần đất liền và biển đảo Việt Nam, làm tròn ra ngoài.
+///
+/// Đất liền từ 102°09'Đ (A Pa Chải) tới 109°28'Đ (mũi Đôi), còn Trường Sa vươn
+/// sang 117°Đ+. Lấy 102,0..=118,0.
+///
+/// Điều đáng giá nhất ở hai khoảng này là chúng **rời nhau**: không số nào vừa
+/// là vĩ độ vừa là kinh độ Việt Nam. Nhờ thế thứ tự `lat,lon` (quy ước của hầu
+/// hết API) và `lon,lat` (quy ước của GeoJSON) tự phân biệt được, không phải
+/// đoán và cũng không phải bắt người dùng khai.
+const VN_LON: std::ops::RangeInclusive<f64> = 102.0..=118.0;
+
+/// Phần thập phân tối thiểu để một cặp số tự nó là toạ độ, không cần từ khóa.
+///
+/// Bốn chữ số là khoảng 11 m — đủ hẹp để chỉ một chỗ. Cổng này tồn tại vì **dấu
+/// chấm trong tiếng Việt là dấu phần nghìn**: `10.762, 106.660` đọc theo lối
+/// Việt là hai số tiền "mười nghìn bảy trăm sáu hai" và "một trăm linh sáu
+/// nghìn sáu trăm sáu mươi", mà đọc theo lối toạ độ lại là một điểm ở Sài Gòn.
+/// Ba chữ số sau dấu chấm là đúng hình dạng nhóm phần nghìn, nên cặp ấy thật sự
+/// nhập nhằng và chỉ được nhận khi có từ khóa.
+///
+/// Cặp nhóm phần nghìn **đầy đủ** thì đã bị loại từ trước: `10.762.622` là một
+/// dãy ba nhóm, mà cổng dưới chỉ nhận dãy đúng hai nhóm.
+const GEO_MIN_FRACTION: usize = 4;
+
+/// Chuỗi nằm giữa hai dãy số có đúng là một dấu ngăn của cặp toạ độ không.
+///
+/// Hai hình dạng được nhận, và đều phải có **một thứ gì đó** nối hai con số lại:
+///
+/// - một dấu phẩy: `, `, `,"lon":`, `, longitude: `, `,lng=`;
+/// - hoặc một tên khóa, khi không có dấu phẩy: `lat=10.762622 lon=106.660172`.
+///   Đây là cách log viết nhiều nhất, và bản đầu của cổng này — đòi đúng một dấu
+///   phẩy — bỏ sót đúng một phần ba bộ sinh vì nó.
+///
+/// Khoảng trắng trần thì **không**: `10.7500 106.2500` không có gì nói hai số ấy
+/// thuộc về nhau, và hai ô cạnh nhau trong một bảng trông y hệt thế.
+///
+/// Giới hạn 24 byte giữ cho nó không với qua nửa câu để ghép hai con số chẳng
+/// liên quan.
+fn geo_gap(gap: &str) -> bool {
+    if gap.len() > 24 {
+        return false;
+    }
+    let commas = gap.bytes().filter(|b| *b == b',').count();
+    if commas > 1 {
+        return false;
+    }
+    let shape_ok = gap
+        .bytes()
+        .all(|b| b == b',' || b == b'=' || b.is_ascii_whitespace() || is_geo_key_byte(b));
+    let named = gap.bytes().any(|b| b.is_ascii_alphabetic());
+    shape_ok && (commas == 1 || named)
+}
+
+/// Ký tự được phép trong phần tên khóa của dấu ngăn.
+fn is_geo_key_byte(b: u8) -> bool {
+    b.is_ascii_alphabetic() || matches!(b, b'"' | b'\'' | b':' | b'_' | b'-')
+}
+
+/// Đọc một dãy đúng hai nhóm thành số thực, kèm độ dài phần thập phân.
+///
+/// Trả `None` cho mọi hình dạng khác, kể cả `10.762.622` (ba nhóm, tức nhóm
+/// phần nghìn) và `192.168` — cái sau có hai nhóm nhưng đi qua `ips` trước.
+fn geo_number(run: &DigitRun<'_>) -> Option<(f64, usize)> {
+    if run.groups.len() != 2 {
+        return None;
+    }
+    let (int, frac) = run.raw.split_once('.')?;
+    if frac.contains('.') || int.is_empty() || frac.is_empty() {
+        return None;
+    }
+    Some((run.raw.parse::<f64>().ok()?, frac.len()))
+}
+
+/// Toạ độ vị trí: một cặp số thập phân đọc được thành vĩ độ và kinh độ.
+///
+/// Điều 4 NĐ 356/2025/NĐ-CP xếp *"vị trí của cá nhân được xác định qua dịch vụ
+/// định vị"* vào dữ liệu cá nhân **nhạy cảm**, và chỗ nó rò rỉ nhiều nhất là
+/// đúng loại dữ liệu thư viện này nhắm tới: log của ứng dụng di động, payload
+/// JSON, bản ghi chuyến xe.
+///
+/// # Hai mức bằng chứng
+///
+/// Cặp **trong khung Việt Nam** với từ bốn chữ số thập phân trở lên tự nó là đủ:
+/// hai khoảng giá trị rời nhau, nên một cặp rơi đúng vào chúng theo một trong
+/// hai thứ tự là chuyện khó xảy ra tình cờ. Đây là cùng một lối nghĩ đã dùng cho
+/// CCCD: cấu trúc hợp lệ là bằng chứng, không phải từ khóa.
+///
+/// Cặp **ngoài khung** chỉ được nhận khi có từ khóa. Người Việt đi nước ngoài
+/// thì toạ độ của họ vẫn là dữ liệu vị trí của họ, nên bỏ hẳn là sai; nhưng
+/// `|vĩ độ| <= 90, |kinh độ| <= 180` thì rộng đến mức gần như mọi cặp số thập
+/// phân đều lọt, nên tự nó không thể là bằng chứng.
+///
+/// # Chưa nhận
+///
+/// Dạng độ-phút-giây (`21°01'42.6"N 105°48'17.3"E`) chưa nhận: nó hầu như chỉ
+/// xuất hiện trong văn bản cho người đọc, không phải trong log hay payload —
+/// tức không phải nơi thư viện này làm việc.
+fn geo_locations(doc: &Doc<'_>, out: &mut Vec<Finding>) {
+    for pair in doc.runs.windows(2) {
+        let (a, b) = (&pair[0], &pair[1]);
+        let Some((mut x, fx)) = geo_number(a) else {
+            continue;
+        };
+        let Some((mut y, fy)) = geo_number(b) else {
+            continue;
+        };
+        if !geo_gap(&doc.text[a.end..b.start]) {
+            continue;
+        }
+
+        // Dấu trừ ngay trước một dãy thuộc về con số. Chỉ cần cho mức toàn cầu:
+        // khung Việt Nam nằm trọn ở bắc bán cầu và đông bán cầu.
+        let start = if a.left == Some('-') {
+            a.start - 1
+        } else {
+            a.start
+        };
+        if start < a.start {
+            x = -x;
+        }
+        if b.left == Some('-') {
+            y = -y;
+        }
+        // Hai đầu của cặp không được giáp chữ hoặc số: `v1.2345, 6.7890` là số
+        // phiên bản dính vào tên, không phải một vị trí.
+        let left = doc.text[..start].chars().next_back();
+        if left.is_some_and(char::is_alphanumeric) || b.right.is_some_and(char::is_alphanumeric) {
+            continue;
+        }
+
+        let in_vn = (VN_LAT.contains(&x) && VN_LON.contains(&y))
+            || (VN_LON.contains(&x) && VN_LAT.contains(&y));
+        let plausible = (-90.0..=90.0).contains(&x) && (-180.0..=180.0).contains(&y)
+            || (-180.0..=180.0).contains(&x) && (-90.0..=90.0).contains(&y);
+
+        let (base, note) = if in_vn && fx >= GEO_MIN_FRACTION && fy >= GEO_MIN_FRACTION {
+            (0.55, "cặp vĩ độ/kinh độ nằm trong khung Việt Nam")
+        } else if plausible && fx >= 2 && fy >= 2 {
+            (
+                0.20,
+                "cặp số đọc được thành vĩ độ/kinh độ, ngoài khung Việt Nam",
+            )
+        } else {
+            continue;
+        };
+
+        // Một cặp, **hai** kết quả — mỗi con số một span.
+        //
+        // Một span phủ cả cặp đọc xuôi hơn trong văn xuôi, nhưng nó nuốt cả phần
+        // nằm giữa, và phần ấy có khi là cấu trúc của tài liệu:
+        // `{"lat":10.762622,"lon":106.660172}` sẽ ra
+        // `{"lat":<GEO_LOCATION_1>}` — **mất hẳn khóa `"lon"`**, tức bản đã che
+        // không còn nói được rằng ở đó từng có một kinh độ. Hai span thì ra
+        // `{"lat":<GEO_LOCATION_1>,"lon":<GEO_LOCATION_2>}`: cả hai khóa còn
+        // nguyên, ai đọc cũng thấy cái gì đã bị che ở đâu.
+        //
+        // Nói cho đúng: bản đã che **không** còn là JSON phân tích được, vì nhãn
+        // nằm ở chỗ một số không có nháy. Nhưng đó đúng với mọi trường số của
+        // thư viện này, không riêng toạ độ, và chữa nó là việc của người gọi.
+        // Cái hai span chữa được là mất khóa — chuyện chỉ toạ độ mới gặp, vì chỉ
+        // toạ độ mới là một thực thể trải trên hai trường.
+        //
+        // Quyết định vẫn là của **cặp**: một con số đứng một mình không bao giờ
+        // ra kết quả, nó chỉ thừa hưởng điểm của cặp mà nó thuộc về.
+        let whole = start..b.end;
+        let (boost, which) = kw(doc, Entity::GeoLocation, whole);
+        for span in [start..a.end, b.start..b.end] {
+            let mut f = Finding::new(
+                Entity::GeoLocation,
+                span.clone(),
+                base + boost,
+                &doc.text[span],
+                NAME,
+            )
+            .note(note);
+            if let Some(n) = which.clone() {
+                f = f.note(n);
+            }
+            out.push(f);
+        }
     }
 }
 

@@ -61,6 +61,7 @@ Trên bộ test tổng hợp 400 mẫu, cả ba cấu hình chịu cùng điều
 | `DEVICE_ID` | IMEI 15 số (kiểm Luhn) và địa chỉ MAC | ✓ |
 | `PERSON` | từ điển họ/đệm/tên + ngữ cảnh; mô hình là tùy chọn | ✓ |
 | `ADDRESS` | tín hiệu cấu trúc + danh mục đơn vị hành chính trước và sau sắp xếp 2025 | ✓ |
+| `GEO_LOCATION` | cặp vĩ độ/kinh độ; khung Việt Nam tự đủ, ngoài khung cần từ khóa | ✓ |
 
 ## Cài đặt
 
@@ -320,9 +321,9 @@ viết tay**:
 |---|---:|---:|
 | micro F1 | 0,976 | **0,941** |
 | micro precision | 0,978 | 0,960 |
-| micro recall | 0,974 | **0,922** |
-| `PERSON` F1 | 0,957 | **0,942** |
-| `ADDRESS` F1 | 0,931 | **0,944** |
+| micro recall | 0,975 | **0,922** |
+| `PERSON` F1 | 0,959 | **0,945** |
+| `ADDRESS` F1 | 0,929 | **0,944** |
 | thực thể có cấu trúc | 1,000 | **0,769–1,000** |
 
 `PERSON` và `ADDRESS` vượt mục tiêu thiết kế 0,80 trên **cả hai** bộ, chưa

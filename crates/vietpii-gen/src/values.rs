@@ -492,6 +492,20 @@ pub fn health_insurance<R: Rng>(rng: &mut R) -> String {
     )
 }
 
+/// Vĩ độ trong khung Việt Nam, sáu chữ số thập phân.
+///
+/// Sáu chữ số là độ chính xác GPS của điện thoại thường thấy trong log, khoảng
+/// 10 cm. Khoảng 8,2..=23,3 là đất liền, hẹp hơn khoảng mà engine chấp nhận
+/// (6,5..=23,5) một chút, nên mẫu sinh ra luôn nằm trọn bên trong.
+pub fn geo_lat<R: Rng>(rng: &mut R) -> String {
+    format!("{:.6}", rng.random_range(8.2..23.3_f64))
+}
+
+/// Kinh độ trong khung Việt Nam, sáu chữ số thập phân.
+pub fn geo_lon<R: Rng>(rng: &mut R) -> String {
+    format!("{:.6}", rng.random_range(102.3..109.4_f64))
+}
+
 /// Số giấy phép lái xe: 12 chữ số theo TT 35/2024/TT-BGTVT.
 ///
 /// `mã tỉnh (2) + thế kỷ&giới tính (1) + năm sát hạch (2) + số thứ tự (7)`.

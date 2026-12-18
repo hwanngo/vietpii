@@ -20,26 +20,30 @@ Ngưỡng 0,40, **chỉ dùng luật** (không có mô hình), 17 thực thể t
 
 | Thực thể | Vàng | P | **R** | F1 | R (khớp phần) |
 |---|---:|---:|---:|---:|---:|
-| NATIONAL_ID | 3 195 | 1,000 | **1,000** | 1,000 | 1,000 |
-| PERSONAL_TAX_ID | 518 | 1,000 | **1,000** | 1,000 | 1,000 |
-| OLD_ID_CARD | 642 | 1,000 | **1,000** | 1,000 | 1,000 |
-| PASSPORT | 1 175 | 1,000 | **1,000** | 1,000 | 1,000 |
-| PHONE | 7 471 | 0,999 | **0,998** | 0,999 | 0,998 |
-| EMAIL | 2 794 | 1,000 | **1,000** | 1,000 | 1,000 |
-| IP_ADDRESS | 2 006 | 1,000 | **1,000** | 1,000 | 1,000 |
-| BANK_CARD | 511 | 1,000 | **1,000** | 1,000 | 1,000 |
-| BANK_ACCOUNT | 1 318 | 1,000 | **1,000** | 1,000 | 1,000 |
-| DRIVER_LICENSE | 323 | 1,000 | **1,000** | 1,000 | 1,000 |
-| DATE_OF_BIRTH | 1 686 | 1,000 | **1,000** | 1,000 | 1,000 |
-| DEVICE_ID | 367 | 1,000 | **1,000** | 1,000 | 1,000 |
-| SOCIAL_INSURANCE | 226 | 1,000 | **1,000** | 1,000 | 1,000 |
-| HEALTH_INSURANCE | 461 | 1,000 | **1,000** | 1,000 | 1,000 |
-| LICENSE_PLATE | 1 370 | 1,000 | **1,000** | 1,000 | 1,000 |
-| PERSON | 14 370 | 0,961 | **0,953** | 0,957 | 0,991 |
-| ADDRESS | 6 765 | 0,933 | **0,928** | 0,931 | 0,994 |
-| **micro** | **45 198** | **0,978** | **0,974** | **0,976** | **0,996** |
+| NATIONAL_ID | 3 200 | 1,000 | **1,000** | 1,000 | 1,000 |
+| PERSONAL_TAX_ID | 513 | 1,000 | **1,000** | 1,000 | 1,000 |
+| OLD_ID_CARD | 667 | 1,000 | **1,000** | 1,000 | 1,000 |
+| PASSPORT | 1 215 | 1,000 | **1,000** | 1,000 | 1,000 |
+| PHONE | 7 557 | 1,000 | **0,998** | 0,999 | 0,998 |
+| EMAIL | 2 481 | 1,000 | **1,000** | 1,000 | 1,000 |
+| IP_ADDRESS | 1 012 | 1,000 | **1,000** | 1,000 | 1,000 |
+| BANK_CARD | 495 | 1,000 | **1,000** | 1,000 | 1,000 |
+| BANK_ACCOUNT | 1 363 | 1,000 | **1,000** | 1,000 | 1,000 |
+| DRIVER_LICENSE | 353 | 1,000 | **1,000** | 1,000 | 1,000 |
+| DATE_OF_BIRTH | 1 767 | 1,000 | **1,000** | 1,000 | 1,000 |
+| DEVICE_ID | 678 | 1,000 | **1,000** | 1,000 | 1,000 |
+| SOCIAL_INSURANCE | 240 | 1,000 | **1,000** | 1,000 | 1,000 |
+| HEALTH_INSURANCE | 503 | 1,000 | **1,000** | 1,000 | 1,000 |
+| LICENSE_PLATE | 1 396 | 1,000 | **1,000** | 1,000 | 1,000 |
+| PERSON | 14 793 | 0,962 | **0,955** | 0,959 | 0,991 |
+| ADDRESS | 6 832 | 0,931 | **0,927** | 0,929 | 0,994 |
+| GEO_LOCATION | 1 938 | 1,000 | **1,000** | 1,000 | 1,000 |
+| **micro** | **47 003** | **0,978** | **0,975** | **0,976** | **0,996** |
 
-macro F1 0,993 · macro recall 0,993
+macro F1 0,994 · macro recall 0,993
+
+Số nhãn vàng của mọi thực thể đổi so với đợt trước vì bộ mẫu có thêm ba câu cho
+toạ độ: cùng một hạt giống nhưng rút từ một tập mẫu khác thì phân bố khác.
 
 ### Bộ viết tay — 444 mẫu, 553 nhãn
 
@@ -126,16 +130,16 @@ macro F1 0,914 · macro recall 0,873
 
 | | dữ liệu sinh | bộ viết tay |
 |---|---|---|
-| PERSON F1 | 0,957 | **0,942** |
-| ADDRESS F1 | 0,931 | **0,944** |
+| PERSON F1 | 0,959 | **0,945** |
+| ADDRESS F1 | 0,929 | **0,944** |
 | micro F1 | 0,976 | **0,941** |
-| macro F1 | 0,993 | **0,914** |
+| macro F1 | 0,994 | **0,914** |
 | precision micro | 0,978 | 0,960 |
-| recall micro | 0,974 | **0,922** |
+| recall micro | 0,975 | **0,922** |
 
 Dữ liệu sinh nói **tốt hơn thực tế**, vì bộ sinh bốc tên, địa danh và định dạng
 từ **chính những từ điển mà bộ nhận dùng** — nó không thấy được thứ nó không
-biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,922): văn bản thật có
+biết. Khoảng cách nằm gần hết ở **recall** (0,975 so với 0,922): văn bản thật có
 những dạng bộ sinh không tạo ra — viết hoa toàn bộ, hoa-thường lẫn, mã hóa URL,
 tên dán liền địa chỉ do lỗi ghép cột. Precision thì gần nhau và file mẫu âm đạt
 1,000, tức **không báo thừa**.
@@ -156,7 +160,7 @@ diện rộng, vì nó có 45 198 nhãn so với 553.
 | Mục tiêu | Đích | Đo được | |
 |---|---|---|---|
 | F1 thực thể có cấu trúc | ≥ 0,95 | 1,000 sinh · **0,769–1,000 viết tay** | ⚠️ đạt trên dữ liệu sinh, chưa đạt trên bộ viết tay (`EMAIL` và `HEALTH_INSURANCE` đã đạt tuyệt đối) |
-| F1 tên người và địa chỉ | ≥ 0,80 | 0,957 / 0,931 sinh · 0,942 / 0,944 viết tay | ✅ (chưa cần mô hình) |
+| F1 tên người và địa chỉ | ≥ 0,80 | 0,959 / 0,929 sinh · 0,945 / 0,944 viết tay | ✅ (chưa cần mô hình) |
 | Thông lượng, chỉ-luật | ≥ 50 MB/s mỗi nhân | xem `docs/performance.md` | ❌ |
 
 ## Cách tính

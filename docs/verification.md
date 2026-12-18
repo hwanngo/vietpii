@@ -3341,3 +3341,118 @@ sửa ở mục 11 và vẫn đúng. Một khoảng trống còn lại, ghi đ�
 vietpii không có recognizer nào cho toạ độ — `vi tri 10.762622, 106.660172` và
 `{"lat":10.762622,"lon":106.660172}` đều ra rỗng. Đây là một thực thể **mới**, nên
 không tự thêm.
+
+### 40. `GEO_LOCATION` — một nhóm được luật gọi tên mà độ phủ bằng không
+
+Mục 39 ghi lại khoảng trống này; đây là phần vá nó.
+
+#### Căn cứ
+
+Điều 4 NĐ 356/2025/NĐ-CP liệt kê dữ liệu cá nhân **nhạy cảm**, trong đó có
+*"vị trí của cá nhân được xác định qua dịch vụ định vị"* — cùng nhóm với chủng
+tộc, tôn giáo, sức khoẻ và sinh trắc học. Số thứ tự của khoản này các nguồn ghi
+không thống nhất (mục h ở bản này, mục viii ở bản khác), nên ở đây chỉ dẫn nội
+dung chứ không dẫn số khoản.
+
+Trước bản vá, cả ba dạng dưới đây đều ra **rỗng**:
+
+```
+vi tri 10.762622, 106.660172
+toa do GPS: 21.028511,105.804817
+{"lat":10.762622,"lon":106.660172}
+```
+
+#### Bằng chứng là khoảng giá trị, không phải từ khóa
+
+Vĩ độ Việt Nam nằm trong 6,5–23,5 (Lũng Cú 23°23'B, mũi Cà Mau 8°34'B, Trường Sa
+xuống dưới 7°B), kinh độ trong 102–118 (A Pa Chải 102°09'Đ, mũi Đôi 109°28'Đ,
+Trường Sa sang 117°Đ+). Điều đáng giá nhất: **hai khoảng này rời nhau.** Không số
+nào vừa là vĩ độ vừa là kinh độ Việt Nam, nên:
+
+- một cặp rơi đúng vào chúng theo một trong hai thứ tự là chuyện khó xảy ra tình
+  cờ — đủ để tự nó là bằng chứng, như cấu trúc hợp lệ của một CCCD;
+- thứ tự `lat,lon` (quy ước của hầu hết API) và `lon,lat` (quy ước của GeoJSON)
+  **tự phân biệt được**, không phải đoán và cũng không phải bắt người dùng khai.
+
+Ngoài khung Việt Nam thì `|vĩ độ| ≤ 90, |kinh độ| ≤ 180` rộng đến mức gần như mọi
+cặp số thập phân đều lọt, nên ở đó phải có từ khóa. Bỏ hẳn cặp ngoài khung là
+sai: người Việt đi nước ngoài thì toạ độ của họ vẫn là dữ liệu vị trí của họ.
+
+#### Ba cổng, mỗi cổng chặn một thứ cụ thể
+
+**Dấu chấm trong tiếng Việt là dấu phần nghìn.** `10.762, 106.660` đọc lối Việt
+là hai số tiền, đọc lối toạ độ là một điểm ở Sài Gòn. Hai cổng xử việc này:
+
+- dãy phải có **đúng hai nhóm**, nên `10.762.622` (ba nhóm, tức nhóm phần nghìn
+  đầy đủ) bị loại từ đầu;
+- phần thập phân phải từ **bốn** chữ số cho đường không-từ-khóa. Đúng ba chữ số
+  là đúng hình dạng nhóm phần nghìn, nên cặp ấy thật sự nhập nhằng và chỉ được
+  nhận khi có từ khóa.
+
+**Dấu ngăn phải nối hai con số lại.** Bản đầu đòi đúng một dấu phẩy, và bộ sinh
+đã bắt ngay: recall dừng ở **0,663** — hụt đúng một phần ba, là một trong ba mẫu
+câu, cái viết `lat=10.762622 lon=106.660172`. Đó là cách log viết nhiều nhất.
+Nới ra: dấu ngăn được là một dấu phẩy, **hoặc** một tên khóa khi không có dấu
+phẩy. Khoảng trắng trần thì không — `10.7500 106.2500` không có gì nói hai số ấy
+thuộc về nhau, mà hai ô cạnh nhau trong một bảng trông y hệt thế. Sau khi nới:
+**1,000**.
+
+#### `lat` và `lon` cố tình không nằm trong bảng từ khóa
+
+Dù chúng là khóa JSON phổ biến nhất. Đếm trên `eval/external`: `lat` khớp 14 lần
+và `lon` 4 lần, **không lần nào là toạ độ** — chúng là dạng đã bỏ dấu của `Lạt`
+(Đà Lạt), `Lát`, `Lon`. Biên từ không cứu được, vì đó là *cả* từ. Nhận ra toạ độ
+dựa vào khoảng giá trị nên thiếu hai khóa này không mất gì; thêm vào thì mỗi lần
+nhắc Đà Lạt lại là một lần cộng điểm sai chỗ.
+
+`vi tri` thì giữ, dù "vị trí công việc" cũng là tiếng Việt thường: từ khóa không
+bao giờ **dựng** ra kết quả, nó chỉ cộng điểm cho một cặp đã qua cổng cấu trúc,
+mà "vị trí thứ 3" không qua nổi cổng ấy.
+
+#### Một cặp, hai span
+
+Đây là thực thể duy nhất trải trên **hai** trường, nên câu hỏi "một span hay hai"
+là mới. Một span phủ cả cặp đọc xuôi hơn trong văn xuôi, nhưng nó nuốt cả phần
+nằm giữa:
+
+```
+{"lat":10.762622,"lon":106.660172}   ->   {"lat":<GEO_LOCATION_1>}
+```
+
+Khóa `"lon"` mất hẳn, và bản đã che không còn nói được rằng ở đó từng có một kinh
+độ. Hai span thì ra `{"lat":<GEO_LOCATION_1>,"lon":<GEO_LOCATION_2>}`: cả hai khóa
+còn nguyên. Nói cho đúng, bản đã che vẫn **không** phân tích được thành JSON, vì
+nhãn nằm ở chỗ một số không có nháy — nhưng điều đó đúng với mọi trường số của
+thư viện này, không riêng toạ độ. Cái hai span chữa được là mất khóa.
+
+Quyết định vẫn là của **cặp**: một con số đứng một mình không bao giờ ra kết quả,
+`vị trí 10.762622` vẫn rỗng.
+
+#### Đo
+
+| | bộ sinh (20 000, hạt 42) | bộ viết tay (444 mẫu) |
+|---|---|---|
+| `GEO_LOCATION` | P 1,000 · R 1,000 · F1 1,000 (1 938 nhãn) | không có ca nào |
+| micro | 0,978 / 0,975 / 0,976 | 0,960 / 0,922 / **0,941** — không đổi |
+| macro F1 | 0,994 | 0,914 — không đổi |
+
+Bộ viết tay **không** được thêm ca toạ độ nào. Thêm nhãn vàng cho đúng thực thể
+mình vừa viết là tự chấm bài mình; bộ ấy giữ nguyên, và dòng "không có ca nào" ở
+trên là sự thật cần nói ra chứ không phải chỗ trống cần lấp. Thay vào đó là 13
+test trong `crates/vietpii/tests/geo_location.rs`, trong đó sáu test là **canh
+âm**: số tiền lối Việt, ba chữ số thập phân, số phiên bản, khoảng trắng trần,
+một số đứng một mình, và `Đà Lạt 48.8566, 2.3522`.
+
+Số nhãn vàng của **mọi** thực thể trên bộ sinh đổi so với đợt trước, vì bộ mẫu có
+thêm ba câu: cùng một hạt giống nhưng rút từ một tập mẫu khác thì phân bố khác.
+`PERSON` 0,957 → 0,959 và `ADDRESS` 0,931 → 0,929 là chuyện của phân bố ấy, không
+phải của bản vá.
+
+Giá phải trả: `analyze` chậm đi 1–2%. Bộ nhận chỉ duyệt `doc.runs.windows(2)` trên
+dãy số đã tách sẵn, không quét lại văn bản lần nào.
+
+#### Chưa nhận
+
+Dạng độ-phút-giây (`21°01'42.6"N 105°48'17.3"E`) chưa nhận: nó hầu như chỉ xuất
+hiện trong văn bản cho người đọc, không phải trong log hay payload — tức không
+phải nơi thư viện này làm việc. Ghi lại để lần sau khỏi phải tìm lại kết luận.

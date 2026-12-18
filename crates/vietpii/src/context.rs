@@ -377,6 +377,36 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
             ["license", "licence", "driver license", "driving license"]
         ),
         kw!(BankAccount, 0.40, ["acc", "account", "bank account"]),
+        // Toạ độ vị trí.
+        //
+        // `lat` và `lon` KHÔNG có ở đây, dù chúng là khóa JSON phổ biến nhất.
+        // Đếm trên `eval/external`: `lat` khớp 14 lần và `lon` 4 lần, không lần
+        // nào là toạ độ — chúng là dạng đã bỏ dấu của `Lạt` (Đà Lạt), `Lát`,
+        // `Lon`. Biên từ không cứu được, vì đó là **cả** từ. Nhận ra toạ độ dựa
+        // vào khoảng giá trị và hình dạng phần thập phân, nên thiếu hai khóa này
+        // không làm mất gì ở dạng JSON thường gặp; thêm vào thì mỗi lần nhắc Đà
+        // Lạt lại là một lần cộng điểm sai chỗ.
+        //
+        // `vi tri` thì giữ, dù "vị trí công việc" cũng là tiếng Việt thường: từ
+        // khóa không bao giờ **dựng** ra kết quả, nó chỉ cộng điểm cho một cặp
+        // số đã qua được cổng cấu trúc, mà "vị trí thứ 3" không qua nổi cổng ấy.
+        kw!(
+            GeoLocation,
+            0.40,
+            [
+                "toa do",
+                "vi tri",
+                "gps",
+                "vi do",
+                "kinh do",
+                "latitude",
+                "longitude",
+                "geolocation",
+                "dinh vi",
+                "toa do gps",
+                "vi tri hien tai"
+            ]
+        ),
     ];
     groups.iter().flat_map(|g| g.iter()).collect()
 });

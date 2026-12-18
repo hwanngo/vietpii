@@ -78,7 +78,7 @@ cứu chứ không khôi phục được.
 vietpii entities
 ```
 
-In cả 19 nhãn kèm mức nhạy cảm và nhãn nào nằm trong bộ che mặc định (17 trong
+In cả 20 nhãn kèm mức nhạy cảm và nhãn nào nằm trong bộ che mặc định (18 trong
 19; `COMPANY_TAX_ID` và `URL` không phải PII cá nhân nên không che).
 
 ## Tùy chọn đáng biết

@@ -2,7 +2,7 @@
 
 Thư viện mã nguồn mở tìm và che dữ liệu cá nhân (PII) trong văn bản tiếng Việt:
 số định danh cá nhân, mã số thuế, số điện thoại, biển số xe, thẻ bảo hiểm y tế,
-số tài khoản, tên và địa chỉ — 19 loại, bằng luật, không cần mô hình.
+số tài khoản, tên và địa chỉ — 20 loại, bằng luật, không cần mô hình.
 
 Lõi viết bằng Rust. Cùng một lõi phục vụ Rust, dòng lệnh, Python, trình duyệt
 (WebAssembly), Go, Ruby, Java và .NET, và dùng được làm recognizer cho
@@ -79,7 +79,7 @@ Mã nguồn ở [github.com/hwanngo/vietpii](https://github.com/hwanngo/vietpii)
 
 vietpii is an open-source library that detects and redacts Vietnamese personal
 data (PII) in text — citizen ID numbers, tax codes, phone numbers, licence
-plates, health insurance cards, bank accounts, names and addresses, 19 entity
+plates, health insurance cards, bank accounts, names and addresses, 20 entity
 types, using rules rather than a model. One Rust core serves Rust, a CLI,
 Python, the browser via WebAssembly, Go, Ruby, Java and .NET, and works as a
 Presidio recognizer. It scores F1 0.970 against 0.198 for default Presidio on

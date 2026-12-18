@@ -9,7 +9,40 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- Thực thể **`GEO_LOCATION`**: cặp vĩ độ/kinh độ, che sẵn. Điều 4 NĐ
+  356/2025/NĐ-CP gọi tên *"vị trí của cá nhân được xác định qua dịch vụ định vị"*
+  là dữ liệu cá nhân **nhạy cảm**, mà thư viện trước đây không nhận một dạng toạ
+  độ nào. Bằng chứng chính là **khoảng giá trị**: vĩ độ (6,5–23,5) và kinh độ
+  (102–118) của Việt Nam rời nhau, nên một cặp rơi đúng vào chúng tự nó là đủ, và
+  thứ tự `lat,lon` hay `lon,lat` (GeoJSON) tự phân biệt được. Ngoài khung Việt Nam
+  thì cần từ khóa. Nhận `10.762622, 106.660172`, `{"lat":…,"lon":…}`,
+  `lat=… lon=…`, `geo:…`, `latitude: …, longitude: …`. Không nhận số tiền viết
+  theo lối Việt (`10.762.622, 106.660.172`), số phiên bản, hay hai số chỉ cách
+  nhau một khoảng trắng. Một cặp cho **hai** kết quả, mỗi con số một span, để che
+  xong vẫn còn khóa `"lon"`. Trên bộ sinh: P 1,000 · R 1,000 · F1 1,000; bộ viết
+  tay không có ca toạ độ nào nên các chỉ số khác **không đổi**. Thông lượng
+  `analyze` giảm chừng 1–2%. Số thực thể: 19 → **20**, bộ che mặc định 17 → **18**.
+  Xem mục 40 của `docs/verification.md`.
+
 ### Sửa
+
+- Ký tự không hiện hình không còn cắt một con số làm đôi. Dấu nối mềm `U+00AD`
+  (Word chèn khi ngắt dòng) hay khoảng trắng rộng-không `U+200B` (dán từ web) lọt
+  vào giữa `0912345678` làm dãy vỡ thành hai nhóm ngắn và **số biến mất hẳn** —
+  mà bản đã che nhìn bằng mắt thì giống hệt bản gốc, nên lỗi này lặng lẽ. Nay
+  `strip_char` bỏ hẳn chúng và `digit_runs` đi xuyên qua chúng mà không đóng nhóm.
+  Span vẫn bao trọn, nên che không sót byte. Cũng trong đợt này, `strip_char` gộp
+  mọi ký tự có dạng tương thích về đúng một ký tự ASCII (`０`→`0`, `＠`→`@`) cho
+  đường chữ và từ khóa; đường số thì chưa, có chủ ý. Một lối tắt ASCII thêm vào
+  `strip_char` làm `fold` nhanh thêm 18,4% và `normalize` 12,7%. Xem mục 39 của
+  `docs/verification.md`.
+
+- `Operator` không còn in khóa HMAC ra log. Bản `derive(Debug)` in thẳng từng
+  byte của khóa, nên một dòng `tracing::debug!(?config)` là đủ để khóa nằm trong
+  log — mà khóa ấy là thứ duy nhất ngăn người đọc log dò ngược `<PHONE:3f9a1c>`
+  về số thật. `Debug` nay viết tay, chỉ in độ dài khóa.
 
 - `ipv4 192.168.1.1` không còn mất địa chỉ. Chữ số `4` của chữ `ipv4` bị
   `digit_runs` gộp với địa chỉ phía sau thành một dãy năm nhóm, mà bộ nhận IP đòi

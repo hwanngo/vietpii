@@ -17,7 +17,7 @@ làm kết quả nhiễu hơn, chứ không làm mất những gì luật đã b
 ## Vì sao cả hai đều là tùy chọn, không phải mặc định
 
 Chế độ chỉ-luật đạt F1 **0,942** cho `PERSON` và **0,944** cho `ADDRESS` trên bộ
-viết tay (0,957 / 0,931 trên dữ liệu sinh) — vượt mục tiêu thiết kế 0,80. Và
+viết tay (0,959 / 0,929 trên dữ liệu sinh) — vượt mục tiêu thiết kế 0,80. Và
 nó:
 
 - chạy trong WebAssembly (ONNX Runtime thì không, không dễ; LLM thì càng không);

@@ -188,6 +188,11 @@ impl Generator {
             "DATE_OF_BIRTH" => (values::date_of_birth(r), Some(Entity::DateOfBirth)),
             "DEVICE_ID" => (values::device_id(r), Some(Entity::DeviceId)),
             "PLATE" => (values::plate(r), Some(Entity::LicensePlate)),
+            // Toạ độ là thực thể duy nhất trải trên **hai** trường, nên mẫu viết
+            // nó thành hai chỗ cần điền và mỗi chỗ là một nhãn vàng riêng —
+            // đúng bằng hai kết quả mà engine trả về cho một cặp.
+            "GEO_LAT" => (values::geo_lat(r), Some(Entity::GeoLocation)),
+            "GEO_LON" => (values::geo_lon(r), Some(Entity::GeoLocation)),
             "ADDRESS" => {
                 let post = rand::Rng::random_bool(r, self.post_2025_ratio);
                 (values::address(r, post), Some(Entity::Address))

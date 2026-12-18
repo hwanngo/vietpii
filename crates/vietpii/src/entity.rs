@@ -89,6 +89,7 @@ entities! {
     LicensePlate  = "LICENSE_PLATE",   Basic,       true,  "Biển số xe";
     Person        = "PERSON",          Basic,       true,  "Tên người";
     Address       = "ADDRESS",         Basic,       true,  "Địa chỉ";
+    GeoLocation   = "GEO_LOCATION",    Sensitive,   true,  "Toạ độ vị trí (vĩ độ, kinh độ)";
 }
 
 impl Entity {
@@ -165,7 +166,7 @@ mod tests {
             assert!(seen.insert(e.label()), "nhãn trùng: {}", e.label());
             assert_eq!(e.label().parse::<Entity>().unwrap(), *e);
         }
-        assert_eq!(seen.len(), 19);
+        assert_eq!(seen.len(), 20);
     }
 
     #[test]
@@ -182,7 +183,10 @@ mod tests {
         assert!(d.contains(&Entity::DriverLicense));
         assert!(d.contains(&Entity::DateOfBirth));
         assert!(d.contains(&Entity::DeviceId));
-        assert_eq!(d.len(), 17);
+        // Điều 4 NĐ 356/2025/NĐ-CP gọi tên "vị trí của cá nhân được xác định qua
+        // dịch vụ định vị" là dữ liệu nhạy cảm, nên toạ độ che sẵn.
+        assert!(d.contains(&Entity::GeoLocation));
+        assert_eq!(d.len(), 18);
     }
 
     #[test]
@@ -231,12 +235,12 @@ mod serde_tests {
     fn doc_counts_match_the_crate_docs() {
         assert_eq!(
             Entity::ALL.len(),
-            19,
+            20,
             "đổi số này thì phải sửa cả doc đầu lib.rs và docs/evaluation.md"
         );
         assert_eq!(
             Entity::default_set().len(),
-            17,
+            18,
             "đổi số này thì phải sửa cả doc đầu lib.rs và docs/evaluation.md"
         );
     }

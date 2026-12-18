@@ -26,7 +26,7 @@ assert_eq!(out.restore(), "Gọi 0912345678 cho anh An");
 
 ## Nhận ra
 
-**19 loại**, 17 trong bộ che mặc định:
+**20 loại**, 18 trong bộ che mặc định:
 
 Số định danh cá nhân (CCCD) · mã số thuế cá nhân và doanh nghiệp · CMND 9 số ·
 hộ chiếu · giấy phép lái xe · bảo hiểm xã hội · bảo hiểm y tế · ngày sinh ·
@@ -42,8 +42,8 @@ WebAssembly.
 | | dữ liệu sinh (45 198 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
 | micro F1 | 0,976 | **0,936** |
-| `PERSON` F1 | 0,957 | **0,942** |
-| `ADDRESS` F1 | 0,931 | **0,944** |
+| `PERSON` F1 | 0,959 | **0,945** |
+| `ADDRESS` F1 | 0,929 | **0,944** |
 
 Lấy bộ viết tay làm mốc; dữ liệu sinh nói tốt hơn thực tế vì bộ sinh dùng chính
 từ điển của bộ nhận. Chi tiết: `docs/evaluation.md`.

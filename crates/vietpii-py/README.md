@@ -73,7 +73,7 @@ text[f.start:f.end]                      # SAI
 | `analyze(text, **kw)` | danh sách `Finding` |
 | `redact(text, **kw)` | một `Redaction` |
 | `redact_jsonl(lines, field, **kw)` | che theo dòng JSONL |
-| `entity_labels()` | 19 nhãn |
+| `entity_labels()` | 20 nhãn |
 | `describe_entities()` | nhãn kèm mức nhạy cảm và bộ che mặc định |
 | `Engine(**kw)` | giữ lại cấu hình: `analyze`, `analyze_batch`, `redact`, `entities` |
 | `DEFAULT_THRESHOLD` | `0.40` |

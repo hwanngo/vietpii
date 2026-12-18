@@ -152,7 +152,7 @@ e.entities;   // những thực thể engine này đang bật
 e.free();     // xem mục dưới
 ```
 
-Thư viện nhận **19 loại thực thể**, trong đó **17 loại bật sẵn**. Hai loại còn
+Thư viện nhận **20 loại thực thể**, trong đó **18 loại bật sẵn**. Hai loại còn
 lại phải xin rõ ràng qua `entities`. Danh sách đầy đủ kèm mô tả và mức nhạy cảm:
 
 ```js

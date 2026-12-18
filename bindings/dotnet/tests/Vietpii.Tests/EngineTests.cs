@@ -38,12 +38,12 @@ public class EngineTests
     }
 
     [Fact]
-    public void Catalog_lists_19_entities_of_which_17_are_on_by_default()
+    public void Catalog_lists_20_entities_of_which_18_are_on_by_default()
     {
         var all = Library.Entities;
 
-        Assert.Equal(19, all.Count);
-        Assert.Equal(17, all.Count(e => e.InDefaultSet));
+        Assert.Equal(20, all.Count);
+        Assert.Equal(18, all.Count(e => e.InDefaultSet));
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class EngineTests
 
         var enabled = engine.Entities;
 
-        Assert.Equal(17, enabled.Count);
+        Assert.Equal(18, enabled.Count);
         Assert.Equal(enabled.OrderBy(x => x, StringComparer.Ordinal), enabled);
         Assert.Contains("PHONE", enabled);
     }

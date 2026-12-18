@@ -5,7 +5,7 @@ Detect and redact personal data (PII) in Vietnamese text, from Ruby.
 Phát hiện và che dữ liệu cá nhân trong văn bản tiếng Việt.
 
 Ruby bindings over the Rust core through its C ABI. The default engine
-**loads no model and reads no file** — it recognises 19 entity kinds,
+**loads no model and reads no file** — it recognises 20 entity kinds,
 17 of them redacted by default, using rules alone.
 
 ## Install

@@ -107,6 +107,11 @@ pub const SCENARIOS: &[Scenario] = &[
             "{DATE} user={EMAIL} ip={IP} action=login status=ok version={MISC}",
             "ERROR {DATE} request_id={ORDER} ip={IP} phone={PHONE} msg=timeout",
             "Audit: {PERSON} truy cập hồ sơ {ORDER} từ {IP} lúc {DATE}.",
+            // Toạ độ không cần từ khóa — khoảng giá trị đã đủ — nên một mẫu
+            // cố tình không có chữ nào nói đây là vị trí.
+            "{DATE} driver={PERSON} lat={GEO_LAT} lon={GEO_LON} speed={MISC}",
+            "GPS {DATE}: {GEO_LAT}, {GEO_LON} — thiết bị {DEVICE_ID}",
+            "Chuyến {ORDER} kết thúc tại {GEO_LAT}, {GEO_LON}, tài xế {PERSON} {PHONE}.",
         ],
     },
     Scenario {
@@ -153,7 +158,7 @@ mod tests {
     fn counts_match_the_numbers_in_docs() {
         assert_eq!(
             (SCENARIOS.len(), template_count()),
-            (10, 58),
+            (10, 61),
             "số tình huống hoặc số mẫu đã đổi — cập nhật `docs/evaluation.md` \
              rồi sửa con số trong test này"
         );
@@ -185,6 +190,8 @@ mod tests {
             "AGE",
             "PLATE",
             "ADDRESS",
+            "GEO_LAT",
+            "GEO_LON",
             "AMOUNT",
             "ORDER",
             "DATE",
