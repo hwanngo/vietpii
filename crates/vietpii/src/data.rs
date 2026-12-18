@@ -186,8 +186,34 @@ pub static HONORIFICS: LazyLock<HashSet<&'static str>> =
     LazyLock::new(|| words(HONORIFICS_TXT).collect());
 
 /// Từ chỉ loại địa chỉ / tổ chức. Xem `data/address_cues.txt`.
-pub static ADDRESS_CUES: LazyLock<Vec<&'static str>> =
-    LazyLock::new(|| by_len_desc(ADDRESS_CUES_TXT));
+/// Tín hiệu địa chỉ / tổ chức: (dạng đã bỏ dấu, các cách viết có dấu).
+///
+/// Sắp dài trước theo độ dài **dạng bỏ dấu**, vì phép khớp chạy trên bản bỏ dấu
+/// và cần từ khóa cụ thể nhất thắng ("khu pho" trước "pho").
+///
+/// Giữ cả hai dạng vì bỏ dấu xong nhiều tín hiệu trùng đúng một từ thường: "tổ"
+/// trùng "tờ" (giấy tờ), "bản" trùng "bạn", "quán" trùng "quan", "tỉnh" trùng
+/// "tình". Khớp trên bản bỏ dấu để chịu được văn bản gõ không dấu, rồi xác nhận
+/// lại bằng dấu để không chặn oan một cái tên thật — y như [`ADMIN_UNIT_FORMS`].
+/// Xem `data/address_cues.txt`.
+pub static ADDRESS_CUE_FORMS: LazyLock<Vec<(String, Vec<String>)>> = LazyLock::new(|| {
+    let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for cue in words(ADDRESS_CUES_TXT) {
+        map.entry(crate::normalize::fold(cue))
+            .or_default()
+            .push(crate::normalize::nfc_lower(cue));
+    }
+    let mut v: Vec<(String, Vec<String>)> = map
+        .into_iter()
+        .map(|(k, mut vs)| {
+            vs.sort_unstable();
+            vs.dedup();
+            (k, vs)
+        })
+        .collect();
+    v.sort_unstable_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.0.cmp(&b.0)));
+    v
+});
 
 /// Từ đệm trong tên doanh nghiệp. Xem `data/org_fillers.txt`.
 pub static ORG_FILLERS: LazyLock<Vec<&'static str>> =
@@ -471,10 +497,54 @@ mod tests {
     /// `Nhà sách Sơn Ca` và `Quán cà phê Mai Khuê`, gần chắc là dán nhầm từ phần
     /// ghi chú xuống phần dữ liệu. Chúng ngồi đó không làm gì, lại được sắp lên
     /// đầu danh sách vì dài nhất. Xem mục 28 của `docs/verification.md`.
+    ///
+    /// `address_cues.txt` nay **có dấu** và được bỏ dấu lúc nạp, nên nó không còn
+    /// thuộc test này; chỗ canh nó là
+    /// [`every_accented_cue_really_carries_accents`].
+    /// Mọi tín hiệu địa chỉ phải thật sự mang dấu, trừ mấy chữ viết tắt.
+    ///
+    /// Một mục bị gõ thiếu dấu không làm test nào khác đỏ: nó chỉ lặng lẽ quay về
+    /// hành vi cũ, tức luôn chặn, vì `accent_confidence` trả 0,5 cho văn bản
+    /// không dấu. Hỏng kiểu đó không ai thấy, nên phải canh thẳng vào dữ liệu.
+    #[test]
+    fn every_accented_cue_really_carries_accents() {
+        // Viết tắt thì dạng gốc chính là dạng bỏ dấu; `accent_confidence` trả
+        // 1,0 cho chúng, nên chúng đứng ngoài quy tắc.
+        const ABBREVIATIONS: [&str; 4] = ["tp", "kp", "cty", "kcn"];
+        for (folded, accented) in ADDRESS_CUE_FORMS.iter() {
+            if ABBREVIATIONS.contains(&folded.as_str()) {
+                assert_eq!(
+                    accented.as_slice(),
+                    std::slice::from_ref(folded),
+                    "viết tắt `{folded}` phải trùng đúng dạng bỏ dấu của nó"
+                );
+                continue;
+            }
+            for a in accented {
+                assert!(
+                    !a.is_ascii(),
+                    "`{a}` (dạng bỏ dấu `{folded}`) không mang dấu nào: \
+                     tín hiệu này sẽ luôn chặn, kể cả khi văn bản viết một từ khác"
+                );
+                assert_eq!(
+                    &crate::normalize::fold(a),
+                    folded,
+                    "`{a}` bỏ dấu ra khác khóa `{folded}` của chính nó"
+                );
+            }
+        }
+        // Hai tín hiệu cùng một dạng bỏ dấu là chuyện bình thường và phải giữ
+        // được: "quán" (quán ăn) và "quận" (đơn vị hành chính).
+        let quan = ADDRESS_CUE_FORMS
+            .iter()
+            .find(|(f, _)| f == "quan")
+            .expect("`quan` phải có trong bảng");
+        assert_eq!(quan.1, vec!["quán".to_string(), "quận".to_string()]);
+    }
+
     #[test]
     fn folded_dictionaries_have_no_unreachable_entries() {
         for (name, set) in [
-            ("address_cues", &*ADDRESS_CUES),
             ("org_fillers", &*ORG_FILLERS),
             ("role_prefixes", &*ROLE_PREFIXES),
         ] {

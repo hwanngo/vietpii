@@ -13,8 +13,8 @@ dưới đã đổi sang MB/s.
 
 | Phép đo | MiB/s | MB/s |
 |---|---:|---:|
-| `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 26,66 | **28,0** |
-| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 12,28 | 12,9 |
+| `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 26,42 | **27,7** |
+| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 12,09 | 12,7 |
 | `redact` + bí danh | 10,50 | 11,0 |
 | chỉ khâu chuẩn hóa | 164,3 | 172,3 |
 | chỉ khâu bỏ dấu | 287,4 | 301,3 |
@@ -27,7 +27,7 @@ Hai khâu chuẩn hóa nhanh lên đáng kể so với bản ghi trước (152,9
 255,5 → 301,3 MB/s) nhờ một lối tắt ASCII trong `strip_char`: ngữ liệu đo gần như
 toàn ASCII, mà mọi phép kiểm phía dưới — dấu kết hợp, ký tự không hiện hình, phân
 rã — đều trả lời "không" cho byte ASCII. Còn `analyze` thì **chậm đi** so với bản
-ghi trước (32,3 → 28,0 trên văn xuôi), vì từ đó đến nay thêm vài bộ nhận và vài
+ghi trước (32,3 → 27,7 trên văn xuôi), vì từ đó đến nay thêm vài bộ nhận và vài
 cổng kiểm: `GEO_LOCATION` một mình lấy 1–2%, phần còn lại là các bản vá chính xác
 trước đó. Đổi thông lượng lấy recall là đổi đúng chiều cho một công cụ che PII,
 nhưng nó đi xa dần mục tiêu 50 MB/s, và mục cuối tài liệu này nói vì sao chỉ

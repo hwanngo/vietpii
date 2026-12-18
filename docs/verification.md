@@ -3518,3 +3518,113 @@ xa thêm chứ không gần lại, và điều đó phải nằm trong tài li�
 
 Ngược lại, hai khâu chuẩn hóa **nhanh lên**: 152,9 → 172,3 và 255,5 → 301,3 MB/s,
 nhờ lối tắt ASCII ở mục 39.
+
+### 42. `tờ` không phải `tổ`: một cổng chặn ăn mất tên người
+
+Bộ dữ liệu viết tay bỏ sót `Thạch Sô Phi` trong câu *"Nhóm hồ sơ thiếu giấy tờ:
+Thạch Sô Phi, Sùng Thị Máy, Hoàng Thị Lả, Điểu Văn Lôi"*, trong khi **ba tên còn
+lại đều nhận được**. Đoán đầu tiên — `Thạch` là họ Khmer, chắc thiếu trong từ
+điển — sai: `ông Thạch Sô Phi` cho 0,74.
+
+Thay tên ở vị trí đầu danh sách bằng chính ba tên kia thì **tên nào cũng mất**.
+Cắt dần tiền tố thì lộ ra thủ phạm là **một chữ**:
+
+| Tiền tố | Kết quả |
+|---|---|
+| (không có) | `PERSON 0,60 "Hoàng Thị Lả"` |
+| `hồ sơ: ` | `PERSON 0,60` |
+| `Nhóm: ` | `PERSON 0,60` |
+| **`tờ: `** | **rỗng** |
+
+`tờ` bỏ dấu ra `to`, và `to` nằm trong `address_cues.txt` để bắt `tổ` (tổ dân
+phố). `preceded_by_address_cue` là một **cổng loại trừ cứng** — `return None`,
+không điểm, không ứng viên — nên một chữ trong `giấy tờ` xoá sạch cái tên đứng
+sau nó.
+
+#### Không phải một chữ, mà cả một lớp
+
+Thử mọi tín hiệu trong tệp với các từ thường trùng nó sau khi bỏ dấu:
+
+| Tín hiệu | Nghĩa định bắt | Từ thường bị chặn oan |
+|---|---|---|
+| `to` | tổ (dân phố) | **tờ** (giấy tờ), tô, tỏ, tớ |
+| `ban` | bản (làng) | **bạn**, bàn, bán |
+| `tinh` | tỉnh | **tình**, tĩnh |
+| `quan` | quán / quận | **quan** (cơ quan) |
+| `pho` | phố | phở, phó |
+| `xa` | xã | xa, xá, xả |
+| `ap` | ấp | áp |
+| `lang` | làng | láng, lãng, lạng |
+| `ngo` | ngõ | ngô |
+| `tiem` | tiệm | tiêm |
+| `toa` | tòa | toa |
+| `hem` | hẻm | hèm |
+| `thon` | thôn | thon |
+
+Những câu tiếng Việt hoàn toàn bình thường, trước bản vá đều **mất tên**:
+
+```
+Hồ sơ gồm giấy tờ Nguyễn Văn An đã nộp hôm qua.   -> (rỗng)
+Bạn Trần Thị Mai Khuyên đã đóng học phí.          -> (rỗng)
+Bàn Sùng Thị Máy ngồi ở cuối lớp.                 -> (rỗng)
+Tình Hoàng Thị Lả và Điểu Văn Lôi rất tốt.        -> chỉ thấy tên thứ hai
+```
+
+"Giấy tờ" là từ vựng của đúng loại văn bản mà công cụ này sinh ra để đọc.
+
+#### Bản vá: dùng lại thứ đã có sẵn
+
+Đầu `address_cues.txt` cho thấy người viết **đã biết** việc bỏ dấu sinh ra va
+chạm — họ ghi hẳn rằng cố tình không đưa `cho` (chợ), `cau` (cầu), `song` (sông),
+`nui` (núi), `ho` (hồ) vào, vì bỏ dấu xong chúng trùng từ cực phổ biến. Cách chữa
+của họ là **bỏ bớt tín hiệu**, vì tệp chỉ có dạng bỏ dấu nên không còn cách nào
+khác. Họ sót `to`, và `to` thì không thể bỏ: `tổ` là đơn vị địa chỉ thật.
+
+Nhưng cơ chế cần thiết đã nằm sẵn trong kho, có test từ trước:
+`accent_confidence("Tô", &["tổ"]) == 0.0`. `admin_units.csv` và `surnames.txt`
+đều giữ dạng **có dấu** rồi bỏ dấu lúc nạp, khớp trên bản bỏ dấu để chịu được văn
+bản gõ không dấu, rồi xác nhận lại bằng dấu. Chỉ `address_cues.txt` là đứng ngoài
+nếp ấy. Bản vá kéo nó vào:
+
+* tệp từ khoá viết có dấu (`tổ`, `bản`, `quán`, `quận`, `tiệm vàng`…), nhiều cách
+  viết của cùng một dạng bỏ dấu thì mỗi cách một dòng;
+* `ADDRESS_CUE_FORMS` thay `ADDRESS_CUES`, sắp dài trước theo độ dài **dạng bỏ
+  dấu** vì phép khớp chạy trên bản bỏ dấu;
+* cổng chặn ánh xạ vị trí từ khoá ngược về văn bản gốc (`Normalized::to_original`)
+  rồi gọi `accent_confidence_prepared`, và **chỉ bỏ chặn khi điểm bằng 0,0**.
+
+Nửa điểm cố ý ngả về phía chặn: văn bản gõ không dấu không phân biệt được `tổ`
+với `tờ`, mà báo thừa một tên người thì lộ dữ liệu, còn chặn oan chỉ mất một
+nhãn. `duong Nguyen Trai`, `nha sach Son Ca`, `cong ty Minh Khoi` vì thế vẫn bị
+chặn y như trước.
+
+#### Đo
+
+| Bộ | Trước | Sau |
+|---|---|---|
+| viết tay, PERSON recall | 0,945 | **0,950** |
+| viết tay, PERSON F1 | 0,945 | **0,948** |
+| viết tay, micro F1 | 0,941 | **0,942** |
+| sinh, mọi con số | — | **không đổi một phần nghìn nào** |
+
+PERSON precision đứng yên ở 0,945: bản vá không thêm một báo thừa nào.
+
+Bộ sinh **không đổi gì cả**, và đó mới là điều đáng nói: nó viết địa chỉ bằng
+đúng tín hiệu có dấu, nên tín hiệu vẫn chặn; và nó không bao giờ viết "giấy tờ
+Nguyễn Văn An". Một bộ sinh dựng từ chính từ điển của bộ nhận **về mặt cấu trúc
+không nhìn thấy được** lớp lỗi này. Bộ viết tay bắt được đúng một ca; mười hai ca
+còn lại phải đi dò từng tín hiệu mới ra.
+
+Giá: `analyze` mất khoảng **1%** thông lượng (28,0 → 27,7 MB/s trên văn xuôi) cho
+một phép ánh xạ vị trí và một phép so dấu trên mỗi ứng viên có tín hiệu đứng
+trước.
+
+#### Chỗ còn hở, đã đo và cố ý để lại
+
+`Cơ quan Nguyễn Văn An đang công tác ở Hà Nội` **vẫn** mất tên. `quan` trong "cơ
+quan" không mang dấu nào, nên `accent_confidence` trả 0,5 — không phải "dấu nói
+từ khác", mà là "không có dấu để mà nói". Đây là lớp va chạm **không dấu**, khác
+lớp vừa vá, và chữa nó cần một cơ chế khác: danh sách những từ ghép chỉ *chứa*
+tín hiệu chứ không phải là tín hiệu. Hiện chỉ tìm được **đúng một** từ ghép như
+thế trong cả tệp, nên dựng hẳn một cơ chế cho một mục là thừa. Ghi lại ở đây để
+nếu gặp thêm ca nữa thì đã có bằng chứng sẵn mà làm.

@@ -28,6 +28,20 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ### Sửa
 
+- **Từ khoá địa chỉ nay xét dấu**, nên một chữ thường không còn xoá mất cái tên
+  đứng sau nó. `address_cues.txt` chỉ có dạng bỏ dấu, nên `tờ` (trong "giấy tờ")
+  trùng `tổ`, `bạn`/`bàn` trùng `bản`, `tình` trùng `tỉnh` — mà
+  `preceded_by_address_cue` là cổng loại trừ **cứng**, nên "Hồ sơ gồm giấy tờ
+  Nguyễn Văn An", "Bạn Trần Thị Mai Khuyên", "Bàn Sùng Thị Máy" đều mất tên hoàn
+  toàn. Tệp từ khoá nay viết **có dấu** và được bỏ dấu lúc nạp, khớp trên bản bỏ
+  dấu rồi xác nhận lại bằng dấu — đúng nếp `admin_units.csv` và `surnames.txt`
+  vẫn dùng, với `accent_confidence` vốn đã có test từ trước. Văn bản gõ không dấu
+  giữ nguyên hành vi cũ là chặn, vì ở đó không có dấu nào để phân biệt. Bộ viết
+  tay: PERSON recall 0,945 → **0,950**, F1 0,945 → **0,948**, micro 0,941 →
+  **0,942**, precision không đổi; bộ sinh không đổi một phần nghìn nào — nó viết
+  địa chỉ bằng đúng tín hiệu có dấu nên **về cấu trúc không thấy được** lỗi này.
+  Giá: `analyze` mất chừng 1% thông lượng. Xem mục 42 của `docs/verification.md`.
+
 - Ký tự không hiện hình không còn cắt một con số làm đôi. Dấu nối mềm `U+00AD`
   (Word chèn khi ngắt dòng) hay khoảng trắng rộng-không `U+200B` (dán từ web) lọt
   vào giữa `0912345678` làm dãy vỡ thành hai nhóm ngắn và **số biến mất hẳn** —

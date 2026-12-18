@@ -37,7 +37,7 @@ làm khó:
 
 | | Precision | Recall | F1 |
 |---|---:|---:|---:|
-| micro | 0,960 | 0,922 | **0,941** |
+| micro | 0,961 | 0,924 | **0,942** |
 | macro | — | 0,873 | **0,914** |
 
 Và trên 96 dòng **không chứa PII nào**, precision vẫn **1,000** — nó không báo
@@ -85,7 +85,7 @@ addresses, 20 entity
 types, using rules rather than a model. One Rust core serves Rust, a CLI,
 Python, the browser via WebAssembly, Go, Ruby, Java and .NET, and works as a
 Presidio recognizer. It scores F1 0.975 against 0.191 for default Presidio on
-the same 5,000 synthetic samples, and micro F1 0.941 on a harder hand-written
+the same 5,000 synthetic samples, and micro F1 0.942 on a harder hand-written
 set.
 The documentation is written in Vietnamese; the API reference on
 [docs.rs](https://docs.rs/vietpii) is in Vietnamese too.

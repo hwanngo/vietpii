@@ -14,7 +14,7 @@
 
 use super::{Doc, Recognizer, Word};
 use crate::data::{
-    ADDRESS_CUES, ADMIN_UNITS, ETHNIC_SURNAMES, HONORIFICS, ORG_FILLERS, ROLE_PREFIXES,
+    ADDRESS_CUE_FORMS, ADMIN_UNITS, ETHNIC_SURNAMES, HONORIFICS, ORG_FILLERS, ROLE_PREFIXES,
     is_viet_syllable, name_token_confidence_folded, surname_confidence_folded,
 };
 use crate::entity::Entity;
@@ -390,16 +390,27 @@ fn strip_org_fillers(mut before: &str) -> &str {
 }
 
 /// Ngay trước dãy có từ chỉ địa chỉ / tổ chức không.
+///
+/// Khớp trên bản đã bỏ dấu, để chịu được văn bản gõ không dấu, rồi **xác nhận
+/// lại bằng dấu**: nếu văn bản gốc có dấu và dấu ấy cho ra một từ khác thì đây
+/// không phải tín hiệu địa chỉ. Thiếu bước ấy thì "giấy tờ Nguyễn Văn An",
+/// "bạn Trần Thị Mai Khuyên" và "cơ quan Nguyễn Văn An" đều mất tên, vì bỏ dấu
+/// xong `tờ`, `bạn`, `quan` trùng `tổ`, `bản`, `quán`. Xem mục 42 của
+/// `docs/verification.md`.
 fn preceded_by_address_cue(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<String> {
     let start = run[0].start;
+    let window = start.saturating_sub(40)..start;
+    // `before` là tiền tố của lát cắt này, nên hai bên bắt đầu cùng một chỗ: đó
+    // là cái cho phép đổi độ dài trong `before` thành vị trí tuyệt đối bên dưới.
+    let base = doc.norm.from_original(window.start);
     let before = doc
-        .folded(start.saturating_sub(40)..start)
+        .folded(window)
         .trim_end_matches(|c: char| !c.is_alphanumeric());
     let before = strip_org_fillers(before);
-    ADDRESS_CUES
+    ADDRESS_CUE_FORMS
         .iter()
-        .find(|cue| {
-            if !before.ends_with(**cue) {
+        .find(|(cue, accented)| {
+            if !before.ends_with(cue.as_str()) {
                 return false;
             }
             let head = &before[..before.len() - cue.len()];
@@ -407,6 +418,14 @@ fn preceded_by_address_cue(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<String> {
                 .chars()
                 .next_back()
                 .is_some_and(|c| c.is_alphanumeric())
+            {
+                return false;
+            }
+            // Dấu trong văn bản gốc nói một từ khác thì không chặn.
+            let nspan = (base + head.len())..(base + before.len());
+            let ospan = doc.norm.to_original(nspan);
+            if let Some(original) = doc.text.get(ospan)
+                && crate::normalize::accent_confidence_prepared(original, cue, accented) == 0.0
             {
                 return false;
             }
@@ -420,7 +439,7 @@ fn preceded_by_address_cue(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<String> {
                         .is_none_or(|c| !c.is_alphanumeric())
             })
         })
-        .map(|c| (*c).to_string())
+        .map(|(cue, _)| cue.clone())
 }
 
 /// Các mức điểm nền, theo loại bằng chứng mạnh nhất tìm được về một dãy token.
@@ -845,6 +864,50 @@ mod tests {
         // Vẫn phải chặn khi đúng là địa chỉ.
         assert!(persons("tại bản Nà Pán").is_empty());
         assert!(persons("số 12 đường Lê Lợi").is_empty());
+    }
+
+    #[test]
+    fn a_cue_written_with_different_accents_is_a_different_word() {
+        // Bỏ dấu xong `tờ` trùng `tổ`, `bạn` trùng `bản`, `tình` trùng `tỉnh`,
+        // `bàn` trùng `bản`. Khớp trên bản bỏ dấu mà không xác nhận lại bằng dấu
+        // thì mỗi câu dưới đây mất một cái tên thật — và không câu nào trong số
+        // này là ca hiếm: "giấy tờ" là từ của chính thứ văn bản công cụ này đọc.
+        assert_eq!(
+            persons("Hồ sơ gồm giấy tờ Nguyễn Văn An đã nộp"),
+            vec!["Nguyễn Văn An"]
+        );
+        assert_eq!(
+            persons("Bạn Trần Thị Mai Khuyên đã đóng học phí"),
+            vec!["Trần Thị Mai Khuyên"]
+        );
+        assert_eq!(
+            persons("Bàn Sùng Thị Máy ngồi cuối lớp"),
+            vec!["Sùng Thị Máy"]
+        );
+        assert_eq!(
+            persons("Tình Hoàng Thị Lả và Điểu Văn Lôi rất tốt"),
+            vec!["Hoàng Thị Lả", "Điểu Văn Lôi"]
+        );
+
+        // Và vẫn chặn khi dấu đúng là dấu của tín hiệu địa chỉ.
+        //
+        // "tổ 4 Hoàng Văn Thụ" KHÔNG nằm ở đây: `4` chen vào giữa nên cổng này
+        // không với tới, và cái dẹp nó là bộ nhận ADDRESS cùng phép bỏ kết quả
+        // nằm trong kết quả khác — một đường khác hẳn. Xem `tests/address.rs`.
+        assert!(persons("bản Hoàng Thị Lả").is_empty());
+        assert!(persons("Quán Phở Hoàng mở từ 6h").is_empty());
+        assert!(persons("Tiệm vàng Kim Hoàn Lệ Trâm").is_empty());
+    }
+
+    #[test]
+    fn an_unaccented_cue_still_suppresses() {
+        // Văn bản gõ không dấu không phân biệt được `tổ` với `tờ`, nên ở đó phải
+        // giữ nguyên hành vi cũ là chặn. Nửa điểm của `accent_confidence` cố ý
+        // ngả về phía chặn: báo thừa một tên người thì lộ dữ liệu, còn chặn oan
+        // chỉ mất một nhãn, và bản có dấu — dạng thường gặp hơn — đã đúng.
+        assert!(persons("duong Nguyen Trai").is_empty());
+        assert!(persons("nha sach Son Ca").is_empty());
+        assert!(persons("cong ty Minh Khoi").is_empty());
     }
 
     #[test]

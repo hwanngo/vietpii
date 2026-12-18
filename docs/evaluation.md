@@ -120,9 +120,9 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | SOCIAL_INSURANCE | 13 | 1,000 | **0,769** | 0,870 | 0,870 |
 | HEALTH_INSURANCE | 10 | 1,000 | **1,000** | 1,000 | 1,000 |
 | LICENSE_PLATE | 24 | 0,917 | **0,917** | 0,917 | 0,917 |
-| PERSON | 181 | 0,945 | **0,945** | 0,945 | 0,978 |
+| PERSON | 181 | 0,945 | **0,950** | 0,948 | 0,983 |
 | ADDRESS | 45 | 0,955 | **0,933** | 0,944 | 0,989 |
-| **micro** | **553** | **0,960** | **0,922** | **0,941** | **0,956** |
+| **micro** | **553** | **0,961** | **0,924** | **0,942** | **0,957** |
 
 macro F1 0,914 · macro recall 0,873
 
@@ -130,9 +130,9 @@ macro F1 0,914 · macro recall 0,873
 
 | | dữ liệu sinh | bộ viết tay |
 |---|---|---|
-| PERSON F1 | 0,959 | **0,945** |
+| PERSON F1 | 0,959 | **0,948** |
 | ADDRESS F1 | 0,929 | **0,944** |
-| micro F1 | 0,976 | **0,941** |
+| micro F1 | 0,976 | **0,942** |
 | macro F1 | 0,994 | **0,914** |
 | precision micro | 0,978 | 0,960 |
 | recall micro | 0,975 | **0,922** |
@@ -160,7 +160,7 @@ diện rộng, vì nó có 47 003 nhãn so với 553.
 | Mục tiêu | Đích | Đo được | |
 |---|---|---|---|
 | F1 thực thể có cấu trúc | ≥ 0,95 | 1,000 sinh · **0,769–1,000 viết tay** | ⚠️ đạt trên dữ liệu sinh, chưa đạt trên bộ viết tay (`EMAIL` và `HEALTH_INSURANCE` đã đạt tuyệt đối) |
-| F1 tên người và địa chỉ | ≥ 0,80 | 0,959 / 0,929 sinh · 0,945 / 0,944 viết tay | ✅ (chưa cần mô hình) |
+| F1 tên người và địa chỉ | ≥ 0,80 | 0,959 / 0,929 sinh · 0,948 / 0,944 viết tay | ✅ (chưa cần mô hình) |
 | Thông lượng, chỉ-luật | ≥ 50 MB/s mỗi nhân | xem `docs/performance.md` | ❌ |
 
 ## Cách tính

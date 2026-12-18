@@ -1,78 +1,96 @@
-# Từ chỉ loại địa chỉ / tổ chức. Nếu một trong các từ này đứng NGAY TRƯỚC dãy
-# ứng viên thì dãy đó là tên đường, tên phường hay tên cơ sở, không phải tên
-# người: "Đường Nguyễn Trãi", "Nhà sách Sơn Ca".
+# Từ chỉ loại địa chỉ / tổ chức, viết **có dấu**. Nếu một trong các từ này đứng
+# NGAY TRƯỚC dãy ứng viên thì dãy đó là tên đường, tên phường hay tên cơ sở,
+# không phải tên người: "Đường Nguyễn Trãi", "Nhà sách Sơn Ca".
+#
+# Vì sao có dấu: so khớp chạy trên bản đã bỏ dấu, để chịu được văn bản gõ không
+# dấu, rồi **xác nhận lại bằng dấu** — y như `admin_units.csv` và `surnames.txt`.
+# Nếu tệp này chỉ có dạng bỏ dấu thì "tờ" (giấy tờ), "bạn", "bàn", "quan",
+# "tình" đều chặn oan một cái tên thật, vì bỏ dấu xong chúng trùng "tổ", "bản",
+# "quán", "tỉnh". Xem mục 42 của docs/verification.md.
+#
+# Nhiều cách viết có dấu của cùng một dạng bỏ dấu thì mỗi cách một dòng: "quán"
+# và "quận" cùng cho "quan", "tòa" và "toà" cùng cho "toa".
 #
 # Khớp theo HẬU TỐ của đoạn văn bản phía trước, nên nạp xong được sắp dài trước
-# để từ khóa cụ thể nhất thắng ("khu pho" trước "pho").
+# — theo độ dài **dạng bỏ dấu** — để từ khóa cụ thể nhất thắng ("khu phố" trước
+# "phố").
 #
-# Cố tình KHÔNG đưa vào: "cho" (chợ), "cau" (cầu), "song" (sông), "nui" (núi),
-# "ho" (hồ). Sau khi bỏ dấu chúng trùng những từ cực kỳ phổ biến ("cho" là giới
-# từ, "song" là liên từ), nên dùng làm dấu hiệu địa chỉ sẽ chặn oan rất nhiều.
-duong
-pho
-ngo
-ngach
-hem
-thon
-xom
-ap
-ban
-buon
-lang
-phuong
-xa
-quan
-huyen
-tinh
-thanh pho
+# Viết tắt không có dấu ("tp", "kp", "cty", "kcn") thì dạng gốc chính là dạng bỏ
+# dấu, và `accent_confidence` trả 1,0 cho chúng. Mọi mục còn lại BẮT BUỘC có ít
+# nhất một chữ mang dấu, nếu không nó âm thầm quay về hành vi cũ là luôn chặn;
+# `every_accented_cue_really_carries_accents` canh đúng chỗ đó.
+#
+# Cố tình KHÔNG đưa vào: "chợ", "cầu", "sông", "núi", "hồ". Chúng trùng những từ
+# cực kỳ phổ biến sau khi bỏ dấu ("cho" là giới từ, "song" là liên từ), nên dù
+# nay đã xét dấu thì văn bản gõ không dấu — rất thường gặp — vẫn chặn oan.
+đường
+phố
+ngõ
+ngách
+hẻm
+thôn
+xóm
+ấp
+bản
+buôn
+làng
+phường
+xã
+quán
+quận
+huyện
+tỉnh
+thành phố
 tp
-thi tran
-thi xa
-khu pho
+thị trấn
+thị xã
+khu phố
 kp
-to
-cum
-chung cu
-toa
-khach san
-benh vien
-truong
-cong ty
+tổ
+cụm
+chung cư
+tòa
+toà
+khách sạn
+bệnh viện
+trường
+công ty
 cty
-nha hang
-sieu thi
-quoc lo
+nhà hàng
+siêu thị
+quốc lộ
 kcn
-nha sach
-quan ca phe
-quan an
-cua hang
-tiem
-nha thuoc
-trung tam
+nhà sách
+quán cà phê
+quán ăn
+cửa hàng
+tiệm
+nhà thuốc
+trung tâm
 
 # Cụm "loại cơ sở + mặt hàng" phải viết đủ cả cụm. Từ khóa khớp theo HẬU TỐ của
-# đoạn ngay trước ứng viên, nên `tiem` một mình không chạm được "Tiệm vàng Kim
-# Hoàn Lệ Trâm": `vàng` chen vào giữa. Không đưa `vang`, `banh`, `thuoc` vào
+# đoạn ngay trước ứng viên, nên `tiệm` một mình không chạm được "Tiệm vàng Kim
+# Hoàn Lệ Trâm": `vàng` chen vào giữa. Không đưa `vàng`, `bánh`, `thuốc` vào
 # `org_fillers.txt` để bỏ bớt, vì chúng là từ thường và cũng là thành tố tên
 # người; liệt kê cụm thì hẹp và kiểm được. Xem mục 28 của docs/verification.md.
 #
-# KHÔNG đưa vào: "ho kinh doanh", "doanh nghiep". Doanh nghiệp hay được đặt đúng
+# KHÔNG đưa vào: "hộ kinh doanh", "doanh nghiệp". Doanh nghiệp hay được đặt đúng
 # bằng tên chủ ("Hộ kinh doanh Nguyễn Văn An"), nên chặn ở đó là mất tên người
 # thật chứ không phải tránh báo thừa.
-tiem vang
-hieu vang
-tiem banh
-tiem thuoc
-hieu thuoc
-tiem tap hoa
-tiem cat toc
-tiem sua xe
-quan com
-quan pho
-quan bia
-nha xe
-nha may
-xi nghiep
-chi nhanh
-hop tac xa
+tiệm vàng
+hiệu vàng
+tiệm bánh
+tiệm thuốc
+hiệu thuốc
+tiệm tạp hóa
+tiệm tạp hoá
+tiệm cắt tóc
+tiệm sửa xe
+quán cơm
+quán phở
+quán bia
+nhà xe
+nhà máy
+xí nghiệp
+chi nhánh
+hợp tác xã
