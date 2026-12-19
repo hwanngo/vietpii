@@ -59,9 +59,10 @@ echo "=============== Node · npm"
 mkdir -p "$WORK/node-app" && cp node-app/package.json node-app/main.mjs "$WORK/node-app/"
 (
   cd "$WORK/node-app"
-  # `@next`, không phải thẻ mặc định: mọi bản đang công khai đều là prerelease,
-  # và `latest` còn trỏ một bản cũ hơn. Đây đúng là lệnh README bảo người ta
-  # dùng, nên bài này đo thứ người ta thật sự cài.
+  # `@next`, không phải thẻ mặc định. Mọi bản đang công khai đều là prerelease,
+  # nên `latest` cũng trỏ một prerelease — npm bắt `latest` phải trỏ vào đâu đó.
+  # Vẫn ghi `@next` vì đó đúng là lệnh README bảo người ta dùng, và vì khi 0.1.0
+  # ra thì `latest` sẽ là bản ổn định còn bài này vẫn phải đo bản mới nhất.
   npm install --silent vietpii-wasm@next
   node main.mjs
 )
