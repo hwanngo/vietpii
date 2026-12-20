@@ -18,13 +18,15 @@ văn bản gốc
     ├─4─► nguồn mô hình ───────► span từ ONNX, hoặc từ LLM, hoặc từ bản cài
     │     (tùy chọn)             `NerEngine` của bạn — CHỈ THÊM, không xóa
     │
-    ├─5─► giải quyết chồng lấn ► bao trùm → span rộng hơn
+    ├─5─► đồng hiện diện ─────► ứng viên dưới ngưỡng + người cùng dòng → +0,18
+    │
+    ├─6─► giải quyết chồng lấn ► bao trùm → span rộng hơn
     │                            chồng một phần → điểm cao hơn
     │
-    └─6─► operator ───────────► văn bản đã che + bảng ánh xạ khôi phục
+    └─7─► operator ───────────► văn bản đã che + bảng ánh xạ khôi phục
 ```
 
-Bước 1–3 và 5–6 không cần mô hình nào. Đó là lý do thư viện chạy được trong
+Bước 1–3 và 5–7 không cần mô hình nào. Đó là lý do thư viện chạy được trong
 WebAssembly và khởi động trong 0,3 µs.
 
 Bước 4 là một trait công khai, `vietpii::NerEngine`, nối vào bằng
@@ -79,6 +81,21 @@ từ khóa ở phía sau thường thuộc về câu khác.
 Chỉ nhãn ở gần mới phân biệt được, nên `PHONE` bị trừ điểm khi một nhãn đối thủ
 (`COMPANY_TAX_ID`, `BANK_ACCOUNT`…) ở gần hơn bất kỳ nhãn điện thoại nào.
 
+**Đồng hiện diện là bằng chứng hạng hai.** Vài thực thể không có cấu trúc nào tự
+kiểm được, nên recognizer bắt buộc phải thấy từ khóa mới báo — và cổng ấy đánh
+rơi trọn những bản ghi viết theo lối liệt kê, nơi không có nhãn nào cả. Vắng từ
+khóa, recognizer vẫn phát ra một **ứng viên dưới ngưỡng** (0,25), rồi một lượt
+hậu kỳ trong `cooccurrence.rs` cộng 0,18 nếu **cùng dòng** có một `PERSON`,
+`PHONE` hay `EMAIL` đã tự qua vạch. Kết quả 0,43 — qua ngưỡng, nhưng thấp hơn
+hẳn cùng dãy số khi có từ khóa, vì bằng chứng gián tiếp thì điểm phải nói rõ là
+gián tiếp.
+
+Lượt này **chỉ chạm hai thực thể**: `PASSPORT` và `OLD_ID_CARD`. Đồng hiện diện
+chỉ nói "dãy này là về một người", không nói nó là loại giấy tờ nào, nên với
+những hình dạng mà nhiều nhãn cùng nhận — mười chữ số trần trụi, mười hai chữ số
+— nâng điểm chỉ đổi một bỏ sót lấy một nhãn sai. Ba lần nới rộng đều bị số đo
+bác; xem mục 46 của [`verification.md`](verification.md).
+
 ## Giải quyết chồng lấn
 
 Hai bước, đều `O(n log n)`:
@@ -132,7 +149,7 @@ phải dùng `partition_point` (helper `words_in` trong `address.rs`), không ph
 ## Hiệu năng
 
 Xem [`performance.md`](performance.md). Tóm tắt: bốn lỗi `O(n²)` đã sửa, rồi một
-đợt **gộp các lượt quét** đưa thông lượng lên **15,8 MB/s** trên văn bản dày PII
+đợt **gộp các lượt quét** đưa thông lượng lên **15,6 MB/s** trên văn bản dày PII
 và **≈ 50 MB/s** ở mật độ thực tế, một nhân — sát vạch mục tiêu. Chuẩn hóa
 và tách token nay là một lượt, năm mẫu của `pattern.rs` dùng chung một lượt
 token, và hai lượt quét toàn văn bản không cần tồn tại đã bị bỏ. Trên văn bản dày

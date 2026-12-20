@@ -25,6 +25,12 @@ const RIGHT_WINDOW: usize = 24;
 
 const NAME: &str = "numeric";
 
+/// Điểm của một ứng viên phát ra khi cổng từ khóa không đóng được.
+///
+/// Nằm dưới ngưỡng mặc định 0.40, nên tự nó không bao giờ được báo ra: nó chỉ
+/// tồn tại để lượt đồng hiện diện có cái mà nâng. Xem [`crate::cooccurrence`].
+const PROVISIONAL: f32 = 0.25;
+
 pub(crate) struct NumericRecognizer;
 
 impl Recognizer for NumericRecognizer {
@@ -564,11 +570,31 @@ fn old_id_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     if run.digits.len() != 9 {
         return;
     }
-    // Không có checksum và dễ nhầm với mọi thứ, nên bắt buộc có từ khóa đứng trước.
+    // Không có checksum và dễ nhầm với mọi thứ, nên từ khóa đứng trước là bằng
+    // chứng chính. Vắng nó, dãy số vẫn được phát ra làm **ứng viên dưới ngưỡng**:
+    // một CMND trong bản ghi liệt kê không có nhãn nào, và chỗ duy nhất còn lại
+    // để tìm bằng chứng là cái tên đứng cạnh. Xem `crate::cooccurrence`.
     if !doc
         .ctx
         .has_before(Entity::OldIdCard, run.start..run.end, LEFT_WINDOW)
     {
+        // Ứng viên thì phải qua những cổng mà đường có từ khóa không cần: không
+        // có nhãn nào thì một số tiền chín chữ số trông y hệt một số CMND.
+        if run.looks_like_grouped_amount() || followed_by_currency(doc, run) {
+            return;
+        }
+        emit(
+            out,
+            Finding::new(
+                Entity::OldIdCard,
+                run.start..run.end,
+                PROVISIONAL,
+                run.raw,
+                NAME,
+            )
+            .note("CMND 9 số: không có cách kiểm tra và không có từ khóa đứng trước")
+            .note("ứng viên dưới ngưỡng, chờ dấu hiệu đồng hiện diện"),
+        );
         return;
     }
     let (b, note) = boost(doc, Entity::OldIdCard, run);

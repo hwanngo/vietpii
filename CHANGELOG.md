@@ -11,6 +11,29 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ### Thêm
 
+- **Dấu hiệu đồng hiện diện cho hộ chiếu và CMND 9 số.** Hai thực thể này không
+  có cấu trúc nào tự kiểm được, nên recognizer bắt buộc phải thấy từ khóa
+  (`CMND`, `hộ chiếu`) mới báo — và cổng ấy đánh rơi trọn những bản ghi viết theo
+  lối liệt kê, nơi không có nhãn nào cả: `Bùi Quang Thản → 183774521 →
+  0345112334`. Vắng từ khóa, recognizer nay vẫn phát ra một **ứng viên dưới
+  ngưỡng** (0,25), rồi một lượt hậu kỳ cộng 0,18 nếu **cùng dòng** có một
+  `PERSON`, `PHONE` hay `EMAIL` đã tự qua vạch — thành 0,43, qua ngưỡng nhưng
+  thấp hơn hẳn cùng dãy số khi có từ khóa. Neo phải tự qua vạch, không được chồng
+  lên chính ứng viên, và phải cùng dòng. Bộ viết tay: `OLD_ID_CARD` F1 0,769 →
+  **1,000**, `PASSPORT` 0,875 → **0,941**, micro 0,944 → **0,948**, macro F1
+  0,919 → **0,936**, macro recall 0,881 → **0,910**. **Micro precision không rơi
+  một phần nghìn nào trên cả hai bộ**, và bộ sinh 20 000 mẫu khớp baseline từng
+  chữ số. Thông lượng văn bản dày đặc PII 15,8 → 15,6 MB/s (−1,2%), văn xuôi thực
+  tế không đổi; đỉnh bộ nhớ 41,4× → 41,3×.
+
+  Ba lần nới rộng đều **bị số đo bác** và đã gỡ: `DATE_OF_BIRTH` (bộ sinh
+  precision 1,000 → 0,345, vì nó rải ngày chứng từ trong cùng dải năm với ngày
+  sinh), `NATIONAL_ID` (bộ sinh 1,000 → 0,732), và nhóm mười chữ số
+  `PERSONAL_TAX_ID`/`SOCIAL_INSURANCE`/`BANK_ACCOUNT` (recall gần như không lên,
+  precision rơi tới 0,379). Lý do chung: đồng hiện diện chỉ nói dãy số là **về một
+  người**, không nói nó là **loại giấy tờ nào**. Xem mục 46 của
+  `docs/verification.md`.
+
 - Thực thể **`GEO_LOCATION`**: cặp vĩ độ/kinh độ, che sẵn. Điều 4 NĐ
   356/2025/NĐ-CP gọi tên *"vị trí của cá nhân được xác định qua dịch vụ định vị"*
   là dữ liệu cá nhân **nhạy cảm**, mà thư viện trước đây không nhận một dạng toạ
@@ -29,7 +52,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 ### Đổi
 
 - **Gộp các lượt quét: thông lượng một nhân 27,7 → ≈ 50 MB/s** trên văn xuôi mật
-  độ PII thực tế (+80%), 12,7 → 15,8 MB/s trên văn bản dày đặc PII (+25%).
+  độ PII thực tế (+80%), 12,7 → 15,8 MB/s trên văn bản dày đặc PII (+25%; mục
+  đồng hiện diện ở trên sau đó lấy lại 1,2%, còn 15,6).
   `redact` + bí danh 11,0 → 13,1 MB/s. Đó là **sát vạch** mục tiêu thiết kế 50
   MB/s, không phải vượt: hai lần chạy cho 49,92–50,03 MB/s. **Độ chính xác không đổi
   một chữ số nào** ở cả hai bộ đánh giá, và test tỷ lệ vẫn tuyến tính. Bốn việc,

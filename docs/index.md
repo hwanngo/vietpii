@@ -37,17 +37,16 @@ làm khó:
 
 | | Precision | Recall | F1 |
 |---|---:|---:|---:|
-| micro | 0,961 | 0,928 | **0,944** |
-| macro | — | 0,881 | **0,919** |
+| micro | 0,961 | 0,935 | **0,948** |
+| macro | — | 0,910 | **0,936** |
 
 Và trên 96 dòng **không chứa PII nào**, precision vẫn **1,000** — nó không báo
 bừa để lấy recall.
 
 Mấy loại còn bỏ sót nhiều, nói thẳng ra đây (recall trên bộ viết tay): mã số
-thuế cá nhân 0,625 · chứng minh nhân dân cũ 0,625 · bảo hiểm xã hội 0,769 · hộ
-chiếu 0,778 · giấy phép lái xe 0,857 · mã thiết bị 0,875. Phần lớn số bỏ sót
-là những ca mà văn bản không có từ khóa nào bên cạnh con số, và dải chữ số thì
-trùng với dải của loại khác — xem [Đo chất lượng](evaluation.md) để biết từng ca.
+thuế cá nhân 0,625 · bảo hiểm xã hội 0,769 · giấy phép lái xe 0,857 · mã thiết
+bị 0,875 · hộ chiếu 0,889. Phần lớn số bỏ sót là những ca mà văn bản không có từ
+khóa nào bên cạnh con số, và dải chữ số thì trùng với dải của loại khác — xem [Đo chất lượng](evaluation.md) để biết từng ca.
 
 ## Cài
 
@@ -85,7 +84,7 @@ addresses, 20 entity
 types, using rules rather than a model. One Rust core serves Rust, a CLI,
 Python, the browser via WebAssembly, Go, Ruby, Java and .NET, and works as a
 Presidio recognizer. It scores F1 0.974 against 0.193 for default Presidio on
-the same 5,000 synthetic samples, and micro F1 0.944 on a harder hand-written
+the same 5,000 synthetic samples, and micro F1 0.948 on a harder hand-written
 set.
 The documentation is written in Vietnamese; the API reference on
 [docs.rs](https://docs.rs/vietpii) is in Vietnamese too.

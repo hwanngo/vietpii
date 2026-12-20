@@ -64,6 +64,7 @@
 #![doc(test(attr(deny(warnings))))]
 
 mod context;
+mod cooccurrence;
 mod engine;
 mod finding;
 mod recognizers;

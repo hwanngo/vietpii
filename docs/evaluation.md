@@ -107,8 +107,8 @@ cargo run --release -p vietpii-eval -- --external eval/external
 |---|---:|---:|---:|---:|---:|
 | NATIONAL_ID | 39 | 0,971 | **0,872** | 0,919 | 0,919 |
 | PERSONAL_TAX_ID | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
-| OLD_ID_CARD | 8 | 1,000 | **0,625** | 0,769 | 0,769 |
-| PASSPORT | 9 | 1,000 | **0,778** | 0,875 | 0,875 |
+| OLD_ID_CARD | 8 | 1,000 | **1,000** | 1,000 | 1,000 |
+| PASSPORT | 9 | 1,000 | **0,889** | 0,941 | 0,941 |
 | PHONE | 83 | 0,965 | **0,988** | 0,976 | 0,976 |
 | EMAIL | 32 | 1,000 | **1,000** | 1,000 | 1,000 |
 | IP_ADDRESS | 11 | 0,917 | **1,000** | 0,957 | 0,957 |
@@ -122,9 +122,9 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | LICENSE_PLATE | 24 | 0,917 | **0,917** | 0,917 | 0,917 |
 | PERSON | 181 | 0,945 | **0,950** | 0,948 | 0,983 |
 | ADDRESS | 45 | 0,955 | **0,933** | 0,944 | 0,989 |
-| **micro** | **553** | **0,961** | **0,928** | **0,944** | **0,959** |
+| **micro** | **553** | **0,961** | **0,935** | **0,948** | **0,962** |
 
-macro F1 0,919 · macro recall 0,881
+macro F1 0,936 · macro recall 0,910
 
 ### Hai bảng nói hai chuyện khác nhau
 
@@ -132,22 +132,22 @@ macro F1 0,919 · macro recall 0,881
 |---|---|---|
 | PERSON F1 | 0,957 | **0,948** |
 | ADDRESS F1 | 0,929 | **0,944** |
-| micro F1 | 0,976 | **0,944** |
-| macro F1 | 0,994 | **0,919** |
+| micro F1 | 0,976 | **0,948** |
+| macro F1 | 0,994 | **0,936** |
 | precision micro | 0,977 | 0,961 |
-| recall micro | 0,974 | **0,928** |
+| recall micro | 0,974 | **0,935** |
 
 Dữ liệu sinh nói **tốt hơn thực tế**, vì bộ sinh bốc tên, địa danh và định dạng
 từ **chính những từ điển mà bộ nhận dùng** — nó không thấy được thứ nó không
-biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,928): văn bản thật có
+biết. Khoảng cách nằm gần hết ở **recall** (0,974 so với 0,935): văn bản thật có
 những dạng bộ sinh không tạo ra — viết hoa toàn bộ, hoa-thường lẫn, mã hóa URL,
 tên dán liền địa chỉ do lỗi ghép cột. Precision thì gần nhau và file mẫu âm đạt
 1,000, tức **không báo thừa**.
 
 **Điều dễ bị bỏ qua: thực thể có cấu trúc cũng tụt, và tụt mạnh hơn PERSON.** Trên
 dữ liệu sinh chúng đạt 1,000 vì bộ sinh viết chúng đúng khuôn. Trên bộ viết tay,
-`PERSONAL_TAX_ID` recall **0,625**, `OLD_ID_CARD` **0,625**,
-`SOCIAL_INSURANCE` **0,769**, `DEVICE_ID` **0,875** — vì văn bản thật viết chúng theo những
+`PERSONAL_TAX_ID` recall **0,625**, `SOCIAL_INSURANCE` **0,769**,
+`DEVICE_ID` **0,875**, `PASSPORT` **0,889** — vì văn bản thật viết chúng theo những
 cách mẫu không bắt: dán liền số khác, thiếu từ khóa ngữ cảnh, định dạng lạ.
 Precision của chúng vẫn ~1,000, nên **chúng bỏ sót chứ không báo bừa**. Đừng trích
 con số 0,999–1,000 mà không nói nó là trên dữ liệu sinh.
@@ -158,11 +158,18 @@ diện rộng, vì nó có 46 562 nhãn so với 553.
 Hỏi từng ca một thì **cả nhóm bỏ sót ấy là một cơ chế**, không phải bảy: không có
 từ khóa đứng gần thì recognizer không phát ra ứng viên nào, ở bất kỳ điểm nào —
 `Số BHXH 0122334455` ra 0,85 còn `0122334455` trơ trọi không ra gì. Nên hạ ngưỡng
-không cứu được nhóm này. Mục 45 của `docs/verification.md` đo một tín hiệu chưa
-dùng để cứu: trong 111 mẫu mang nhãn giấy tờ có 61 mẫu kèm một `PERSON`/`PHONE`/
-`EMAIL`, còn 96 mẫu phủ định khó cho ra **đúng 0** kết quả thuộc ba nhãn ấy.
+không cứu được nhóm này. Tín hiệu cứu được nó là cái tên đứng cạnh: trong 111
+mẫu mang nhãn giấy tờ có 61 mẫu kèm một `PERSON`/`PHONE`/`EMAIL`, còn 96 mẫu phủ
+định khó cho ra **đúng 0** kết quả thuộc ba nhãn ấy.
 
-Mục 45 cũng ghi rằng **ba trong mười ba "báo thừa" và hai trong ba mươi hai "bỏ
+Mục 46 của `docs/verification.md` cài tín hiệu ấy, và nó **chỉ dùng được cho hai
+trong bảy nhóm**: `PASSPORT` và `OLD_ID_CARD`, nơi hình dạng đã chốt sẵn nhãn.
+Với `DATE_OF_BIRTH`, `NATIONAL_ID` và nhóm mười chữ số, số đo bác thẳng — đồng
+hiện diện chỉ nói dãy số là *về một người*, không nói nó là *loại giấy tờ nào*,
+nên ở đâu nhiều nhãn cùng tranh một hình dạng thì nó đổi một bỏ sót lấy một nhãn
+sai. Năm nhóm còn lại vẫn mở.
+
+Mục 45 ghi rằng **ba trong mười ba "báo thừa" và hai trong ba mươi hai "bỏ
 sót" của bảng này là lỗi hoặc mâu thuẫn của chính bộ viết tay**, không phải của
 tool: hai nhãn `NATIONAL_ID` mã hóa năm sinh 2301, và một số cố định được gắn
 nhãn `PHONE` ở một file mà không gắn ở hai file khác. Con số thật do đó cao hơn
@@ -174,7 +181,7 @@ bảng này một chút. Bộ dữ liệu không được sửa để lộ ra co
 |---|---|---|---|
 | F1 thực thể có cấu trúc | ≥ 0,95 | 1,000 sinh · **0,769–1,000 viết tay** | ⚠️ đạt trên dữ liệu sinh, chưa đạt trên bộ viết tay (`EMAIL` và `HEALTH_INSURANCE` đã đạt tuyệt đối) |
 | F1 tên người và địa chỉ | ≥ 0,80 | 0,957 / 0,929 sinh · 0,948 / 0,944 viết tay | ✅ (chưa cần mô hình) |
-| Thông lượng, chỉ-luật | ≥ 50 MB/s mỗi nhân | **≈ 50** văn xuôi · 15,8 dày | ⚠️ sát vạch: hai lần chạy cho 49,92–50,03 MB/s, nên bộ đo không phân biệt được "vừa đạt" với "vừa hụt" |
+| Thông lượng, chỉ-luật | ≥ 50 MB/s mỗi nhân | **≈ 50** văn xuôi · 15,6 dày | ⚠️ sát vạch: hai lần chạy cho 49,92–50,03 MB/s, nên bộ đo không phân biệt được "vừa đạt" với "vừa hụt" |
 
 ## Cách tính
 

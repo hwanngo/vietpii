@@ -161,6 +161,10 @@ impl Engine {
             }
         }
 
+        // Bằng chứng gián tiếp trước khi lọc: một ứng viên dưới vạch có người
+        // đã xác nhận cùng dòng thì được nâng. Xem `cooccurrence`.
+        crate::cooccurrence::apply(text, &mut raw, |e| self.threshold_for(e));
+
         // Lọc theo ngưỡng trước, nhưng CHƯA lọc theo entity đang bật: một thực
         // thể không bật vẫn là bằng chứng. "MST 0342027564" trông y hệt một số
         // di động; chỉ khi để COMPANY_TAX_ID cùng tham gia giải quyết chồng lấn

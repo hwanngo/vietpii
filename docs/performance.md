@@ -14,7 +14,7 @@ dưới đã đổi sang MB/s.
 | Phép đo | MiB/s | MB/s | bản trước |
 |---|---:|---:|---:|
 | `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 47,64 | **≈ 50** | 27,7 |
-| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 15,08 | 15,8 | 12,7 |
+| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 14,90 | 15,6 | 12,7 |
 | `redact` + bí danh | 12,46 | 13,1 | 11,0 |
 | chuẩn hóa **cộng tách token** | 117,8 | 123,5 | không so được |
 | chỉ khâu bỏ dấu | 272,2 | 285,4 | 301,3 |
@@ -382,7 +382,8 @@ Cột này đo bằng một bộ đo dùng-một-lần trên ngữ liệu thưa,
 Criterion, đo kỹ hơn, nên hai cột không trùng khít.
 
 Độ chính xác **không đổi một chữ số nào** ở cả hai bộ đánh giá: dữ liệu sinh
-0,977 / 0,974 / 0,976, bộ viết tay micro 0,961 / 0,928 / 0,944, macro F1 0,919.
+0,977 / 0,974 / 0,976, bộ viết tay micro 0,961 / 0,928 / 0,944, macro F1 0,919
+(số của **lúc ấy**; mục 46 sau đó đưa bộ viết tay lên 0,948 / macro 0,936).
 Test tỷ lệ vẫn tuyến tính.
 
 ### Còn lại gì

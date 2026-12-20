@@ -4065,3 +4065,157 @@ không phải của tool. Tức micro precision thật cao hơn 0,961 và micro 
 cao hơn 0,928 một chút. Tôi không sửa bộ dữ liệu để lộ ra con số ấy, vì sửa
 thước đo theo hướng làm đẹp số của mình là việc phải được quyết riêng, không phải
 việc làm nhân tiện.
+
+## 46. Dấu hiệu đồng hiện diện: một thứ giữ lại, ba thứ bị bác (2026-12-20)
+
+Mục 45 kết thúc bằng một lối ra chưa thử: bảy nhóm bỏ sót giấy tờ trên bộ viết
+tay nhìn rời rạc nhưng là **một** cơ chế, và tín hiệu để chữa nó thì chưa dùng.
+Mục này là lượt thử ấy. Một phần tư được giữ lại; ba phần tư bị chính số đo bác.
+
+### 46.1. Cơ chế, đo lại cho chắc
+
+Cổng từ khóa là thứ giữ precision cho những thực thể không có cấu trúc nào tự
+kiểm được. `old_id_card` nói thẳng trong doc comment của nó: *"không có checksum
+và dễ nhầm với mọi thứ, nên bắt buộc có từ khóa đứng trước"*. Không có cổng ấy
+thì mọi mã đơn chín chữ số đều thành CMND.
+
+Nhưng cổng ấy cũng đánh rơi trọn một lối viết:
+
+```text
+Bùi Quang Thản	183774521	0345112334	tổ 4, ấp Bình Hòa, xã An Phú, Long Thành
+```
+
+Đo ở `--threshold 0.15` xác nhận đây **không phải** chuyện ngưỡng: vắng từ khóa
+thì recognizer không sinh ra ứng viên ở bất kỳ điểm nào. Hạ ngưỡng không cứu
+được, vì không có gì để hạ xuống tới.
+
+Cái thiếu là một **bằng chứng thứ hai, độc lập với từ khóa**. Bằng chứng ấy là
+chính cái tên đứng cạnh, và nó đo được:
+
+| | mẫu | có kèm `PERSON`/`PHONE`/`EMAIL` |
+|---|---:|---:|
+| mẫu mang nhãn giấy tờ | 111 | **61** |
+| `01-hard-negatives.txt` | 96 | **0** |
+
+96 mẫu phủ định khó — nơi sinh ra mọi báo thừa kiểu "mã kệ", "số hợp đồng", "mã
+đơn" — cho ra **đúng 0** kết quả thuộc ba nhãn ấy ở ngưỡng mặc định. Một dãy số
+cùng dòng với một người đã xác nhận thì gần như luôn là của người đó; một dãy số
+trong bảng tồn kho thì không có ai bên cạnh cả.
+
+### 46.2. Cách cài
+
+Hai nửa, cố ý tách rời:
+
+1. Recognizer nào có cổng từ khóa cứng thì khi cổng không đóng được, thay vì
+   `return` sẽ phát ra một **ứng viên** ở điểm `PROVISIONAL = 0.25`. Tự nó không
+   bao giờ được báo: 0,25 nằm dưới ngưỡng mặc định 0,40.
+2. Một lượt hậu kỳ trong `cooccurrence.rs`, chạy **trước** bước lọc ngưỡng của
+   `Engine::analyze`, cộng `BOOST = 0.18` cho ứng viên nào có neo cùng dòng.
+
+Ba ràng buộc trong lượt ấy, mỗi cái chặn một kiểu suy luận vòng:
+
+- **Neo phải tự qua vạch.** Một `PERSON` 0,30 là phỏng đoán, không phải bằng
+  chứng. Nhờ thế `HỒ SƠ SỐ 183774521` không tự nâng mình lên được.
+- **Neo không được chồng lên chính ứng viên.** `0905112233` vừa là một `PHONE`
+  mười số vừa chứa một dãy chín số; đó là cùng một dãy ký tự đọc hai kiểu, không
+  phải hai bằng chứng.
+- **Chỉ trong một dòng.** `date_of_birth` đã co cửa sổ từ khóa vào trong dòng
+  hiện tại từ trước, vì cùng lý do: trong biểu mẫu toàn dòng ngắn, bằng chứng ở
+  dòng khác là bằng chứng của bản ghi khác. Một tài liệu nghìn dòng có một cái
+  tên ở đầu trang không được phép nâng mọi con số phía dưới.
+
+Điểm cuối cùng là 0,43: qua ngưỡng, nhưng thấp hơn hẳn cùng dãy số khi **có** từ
+khóa. Bằng chứng gián tiếp thì điểm phải nói rõ là gián tiếp.
+
+### 46.3. Thứ được giữ
+
+`PASSPORT` và `OLD_ID_CARD`.
+
+| | trước | sau |
+|---|---:|---:|
+| `OLD_ID_CARD` P / R / F1 | 1,000 / 0,625 / 0,769 | 1,000 / **1,000** / **1,000** |
+| `PASSPORT` P / R / F1 | 1,000 / 0,778 / 0,875 | 1,000 / **0,889** / **0,941** |
+| bộ viết tay micro | 0,961 / 0,928 / 0,944 | 0,961 / **0,935** / **0,948** |
+| bộ viết tay macro F1 | 0,919 | **0,936** |
+| bộ viết tay macro recall | 0,881 | **0,910** |
+| bộ sinh micro | 0,977 / 0,974 / 0,976 | **không đổi một chữ số** |
+
+**Micro precision không rơi một phần nghìn nào, trên cả hai bộ.** Bốn bỏ sót
+biến mất, không báo thừa nào thêm vào. Đây là loại kết quả hiếm gặp đủ để phải
+nghi ngờ, nên tôi đã chạy lại bộ sinh 20 000 mẫu với `--baseline` để chắc: nó
+khớp baseline từng chữ số, kể cả cổng "không có thực thể nào tụt recall quá
+0,010".
+
+Thông lượng: dày đặc PII 15,08 → **14,90 MiB/s** (chậm 1,2%, Criterion xếp trong
+nhiễu nhưng p < 0,05), văn xuôi thực tế 47,64 → **47,76 MiB/s** (không đổi). Đỉnh
+bộ nhớ 41,4× → **41,3×**. Cái giá là một `Vec<usize>` chứa vị trí các neo, chỉ
+cấp phát khi văn bản có **cả** neo lẫn ứng viên.
+
+### 46.4. Ba thứ bị bác
+
+Cả ba đều được cài thật, đo thật trên cả hai bộ, rồi gỡ ra.
+
+**`DATE_OF_BIRTH`.** Đây là thứ tôi tin nhất khi bắt đầu — cấu trúc ngày đã chốt
+nhãn, không nhãn nào khác tranh. Trên bộ viết tay nó đúng là lên 0,964 → **1,000**
+(P 1,000, R 1,000). Trên bộ sinh, precision **1,000 → 0,345**.
+
+Khác biệt nằm ở chỗ bộ viết tay gặp may: mọi ngày chứng từ trong nó đều ở năm
+2026, nên quy tắc "ngày không nhãn phải lùi ít nhất 5 năm" quét sạch chúng. Bộ
+sinh rải ngày chứng từ trong **cùng dải năm** với ngày sinh:
+
+```text
+Bệnh nhân Giang Thiện Mộng Thìn, 64 tuổi, vào viện 05/04/2001, chi phí ...
+Audit: Liễu Gia Khắc truy cập hồ sơ 580876181767 từ 138.201.236.147 lúc 17/06/2017.
+Căn cứ Quyết định số 1763/2024/QĐ-UBND, hợp đồng ... ký ngày 02/03/2016 giữa ...
+```
+
+Dải năm ấy là một điểm không thực tế của bộ sinh — nhật ký kiểm toán thật không
+đề năm 1991. Nhưng nó phơi ra một điều đúng: **một ngày không nhãn cạnh một cái
+tên cũng có thể là ngày giao dịch như là ngày sinh**, và bộ viết tay trông sạch
+chỉ vì tình cờ. Cái tôi tưởng là "cấu trúc đã chốt nhãn" thật ra là "cấu trúc đã
+chốt *kiểu dữ liệu*" — ngày tháng — chứ không chốt *vai trò* của nó trong bản
+ghi. Gỡ.
+
+**`NATIONAL_ID`.** Dãy 12 số sai cấu trúc vốn đã được phát ra ở 0,25, nên không
+cần sửa recognizer nào, chỉ thêm một dòng vào danh sách.
+
+| | bộ viết tay | bộ sinh |
+|---|---|---|
+| `NATIONAL_ID` F1 | 0,919 → 0,923 | 1,000 → **0,845** |
+| `NATIONAL_ID` P | 0,971 → 0,923 | 1,000 → **0,732** |
+| micro F1 | 0,948 → 0,948 | 0,976 → **0,964** |
+
+Gỡ. Và ở đây có một ranh giới đáng ghi lại: với CMND và hộ chiếu, cấu trúc chỉ
+là thứ **không kiểm được**; với số định danh thì cấu trúc đã được kiểm và đã
+**trượt** (sai mã tỉnh, sai chữ số thế kỷ). Đồng hiện diện được phép bù vào chỗ
+thiếu bằng chứng, không được phép đè lên bằng chứng ngược chiều.
+
+**Nhóm mười chữ số** (`PERSONAL_TAX_ID`, `SOCIAL_INSURANCE`, `BANK_ACCOUNT`).
+Đây là nơi còn 8 trong 32 ca bỏ sót, tức phần thưởng lớn nhất còn lại.
+
+| | bộ viết tay | bộ sinh |
+|---|---|---|
+| `PERSONAL_TAX_ID` P / R | 1,000 / 0,625 → **0,462** / 0,750 | 1,000 → 1,000 |
+| `BANK_ACCOUNT` P / R | 0,947 / 0,857 → **0,545** / 0,857 | 1,000 → **0,379** |
+| `SOCIAL_INSURANCE` R | 0,769 → **0,769** | — |
+| micro F1 | 0,948 → **0,931** | 0,976 → **0,953** |
+
+Đáng chú ý nhất không phải precision rơi, mà là **recall gần như không lên**:
+`SOCIAL_INSURANCE` đứng yên, `BANK_ACCOUNT` đứng yên, chỉ `PERSONAL_TAX_ID` được
+thêm một ca. Ba nhãn cùng phát ứng viên trên cùng một dãy mười số, cùng được
+nâng lên 0,43, rồi `resolve_overlaps` giữ đúng một cái. Đổi một bỏ sót lấy một
+nhãn sai, chứ không chữa được gì. Gỡ.
+
+### Bài học
+
+Ba lần bác đều về cùng một chỗ, và nó rút gọn được thành một câu: **đồng hiện
+diện chỉ nói dãy số này là *về một người*, không nói nó là *loại giấy tờ nào*.**
+Nó dùng được đúng ở nơi hình dạng đã chốt sẵn nhãn (chữ cái + 7 số; đúng 9 số) và
+cấu trúc chỉ là thứ không kiểm được. Ở nơi nhiều nhãn cùng tranh một hình dạng,
+hoặc nơi cấu trúc đã kiểm và đã trượt, nó làm hại.
+
+Còn một bài học về chính tôi: tôi xếp `DATE_OF_BIRTH` là ca **an toàn nhất** khi
+bắt đầu, và nó là ca hỏng nặng nhất trong ba. Lý lẽ nghe xuôi — cấu trúc ngày
+tháng không lẫn với gì cả — nhưng nó trả lời sai câu hỏi. Đo trên hai bộ có tính
+chất khác nhau là thứ bắt được điều đó; đo trên một bộ thì tôi đã giao một bản vá
+làm precision rơi hai phần ba.

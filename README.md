@@ -319,9 +319,9 @@ viết tay**:
 
 | | dữ liệu sinh (46 562 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,976 | **0,944** |
+| micro F1 | 0,976 | **0,948** |
 | micro precision | 0,977 | 0,961 |
-| micro recall | 0,974 | **0,928** |
+| micro recall | 0,974 | **0,935** |
 | `PERSON` F1 | 0,957 | **0,948** |
 | `ADDRESS` F1 | 0,929 | **0,944** |
 | thực thể có cấu trúc | 1,000 | **0,769–1,000** |
@@ -396,6 +396,12 @@ chính sách — MST 10 số của doanh nghiệp và của cá nhân giống h�
 mặc định sang "cá nhân" là đổi hành vi che dữ liệu, không phải sửa một lỗi. Xem
 mục 31 của [`docs/verification.md`](docs/verification.md).
 
+Một nửa kết luận ấy sau này **sai**: `OLD_ID_CARD` lên 1,000 nhờ dấu hiệu đồng
+hiện diện (mục 46), thứ thay từ khóa bằng cái tên đứng cùng dòng. Nửa còn lại —
+`PERSONAL_TAX_ID` — vẫn đứng nguyên, và vẫn vì đúng lý do ấy: mười chữ số trần
+trụi là hình dạng mà ba nhãn cùng nhận, nên bằng chứng "có người bên cạnh" không
+đủ để chọn nhãn nào.
+
 **Hai thực thể đầu tiên đạt 1,000 cả precision lẫn recall trên bộ viết tay**, và
 cả hai về đó bằng cùng một kiểu vá: đọc được cách viết mà con người vẫn đọc
 được. Thẻ BHYT in trên tấm thẻ thật thì **tách nhóm** — `HC4 79 0123456789` —
@@ -428,7 +434,7 @@ số liệu thật — xem [`docs/evaluation.md`](docs/evaluation.md).
 Ba lớp canh bất biến về span: unit test, property test và fuzz — lần chạy gần
 nhất 2,38 triệu lượt không có panic nào ([`docs/fuzzing.md`](docs/fuzzing.md)).
 
-Thông lượng: **≈ 50 MB/s** một nhân trên văn xuôi mật độ PII thực tế, 15,8 MB/s
+Thông lượng: **≈ 50 MB/s** một nhân trên văn xuôi mật độ PII thực tế, 15,6 MB/s
 trên văn bản dày đặc PII. Mục tiêu thiết kế là 50 MB/s, và số đo nằm **sát vạch**
 (49,92–50,03 qua hai lần chạy), nên đừng coi là đã vượt — xem
 [`docs/performance.md`](docs/performance.md).
