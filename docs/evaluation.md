@@ -155,6 +155,19 @@ con số 0,999–1,000 mà không nói nó là trên dữ liệu sinh.
 Khi đọc kết quả, lấy bộ viết tay làm mốc; dữ liệu sinh dùng để chặn hồi quy trên
 diện rộng, vì nó có 46 562 nhãn so với 553.
 
+Hỏi từng ca một thì **cả nhóm bỏ sót ấy là một cơ chế**, không phải bảy: không có
+từ khóa đứng gần thì recognizer không phát ra ứng viên nào, ở bất kỳ điểm nào —
+`Số BHXH 0122334455` ra 0,85 còn `0122334455` trơ trọi không ra gì. Nên hạ ngưỡng
+không cứu được nhóm này. Mục 45 của `docs/verification.md` đo một tín hiệu chưa
+dùng để cứu: trong 111 mẫu mang nhãn giấy tờ có 61 mẫu kèm một `PERSON`/`PHONE`/
+`EMAIL`, còn 96 mẫu phủ định khó cho ra **đúng 0** kết quả thuộc ba nhãn ấy.
+
+Mục 45 cũng ghi rằng **ba trong mười ba "báo thừa" và hai trong ba mươi hai "bỏ
+sót" của bảng này là lỗi hoặc mâu thuẫn của chính bộ viết tay**, không phải của
+tool: hai nhãn `NATIONAL_ID` mã hóa năm sinh 2301, và một số cố định được gắn
+nhãn `PHONE` ở một file mà không gắn ở hai file khác. Con số thật do đó cao hơn
+bảng này một chút. Bộ dữ liệu không được sửa để lộ ra con số ấy.
+
 ### So với mục tiêu thiết kế cho 0.1
 
 | Mục tiêu | Đích | Đo được | |

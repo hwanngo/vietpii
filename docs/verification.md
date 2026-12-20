@@ -3936,3 +3936,132 @@ Và vế thứ ba: **đo trên ngữ liệu mà mục tiêu được chấm trê
 dùng văn bản dày PII suốt bốn tháng, trong khi con số ngoài bìa là văn xuôi thưa.
 `profile_stages` của kho này vẫn chỉ đo ngữ liệu dày; tôi đã dùng một bộ đo
 dùng-một-lần cho ngữ liệu thưa rồi xoá đi, và đó là thứ nên sửa lần sau.
+
+## 45. Đi tìm bản vá trước rc.5: ba thứ đo được, hai thứ bị bác (2026-12-20)
+
+Trước khi phát hành rc.5 tôi đi soi toàn bộ ca sai còn lại của bộ viết tay —
+13 báo thừa, 32 bỏ sót — để xem còn gì vá được rẻ. Kết luận: **không có bản vá
+nào mà số đo ủng hộ, và một hướng lớn thì đo được là đáng làm nhưng không phải
+một bản vá.** Mục này ghi cả hai thí nghiệm bị bác, để lần sau không ai chạy lại.
+
+### 45.1. Chữ hoa toàn phần nuốt mất ranh giới cắt dãy
+
+Bốn báo thừa PERSON của bộ viết tay đều là cụm văn phòng viết hoa: `HỒ SƠ SỐ`
+(0,48), `KHONG DE LAI GHI CHU` (0,58), `LƯU Ý` (0,67), `Đăk R'lấp` (0,56).
+
+Lớp này **lớn hơn bộ đo thấy**. Tôi viết 46 cụm boilerplate hành chính, mỗi cụm
+hai bản — thường và viết hoa toàn phần — rồi chạy qua recognizer. Bản thường:
+**không cụm nào** ra kết quả. Bản viết hoa: **10 cụm** ra kết quả, trong đó
+`KHÁCH HÀNG THÂN THIẾT` → `THÂN THIẾT` ở **0,92**, `CHÚ Ý THỜI HẠN` → `Ý THỜI
+HẠN` ở 0,75, `VUI LÒNG KIỂM TRA LẠI` → `TRA LẠI` ở 0,70, `DANH SÁCH HỌC VIÊN`
+nguyên cụm ở 0,62, `LÝ DO TỪ CHỐI` nguyên cụm ở 0,58.
+
+Nguyên nhân thì mục 37 đã ghi: viết hoa toàn phần xoá mất ranh giới hoa-thường
+mà vòng cắt dãy dựa vào, nên hai từ bất kỳ đứng cạnh nhau dính thành một dãy, và
+từ điển tên (88 họ, 374 tên gọi, 61 tên đệm) đủ dày để một cặp từ tiếng Việt bất
+kỳ trúng nó khá thường. Mục 37 vá phần *đầu* dãy sai; nó không chặn chính cụm
+boilerplate làm điểm neo.
+
+**Giả thuyết.** Sáu nhãn PERSON vàng viết hoa toàn phần của bộ viết tay —
+`ĐOÀN MINH KHOÁT`, `GIÀNG A KHÚA`, `HỒ VĂN THUYỀN`, `SÙNG THỊ MÁY`,
+`TRẦN THỊ MAI KHUYÊN`, `VI VAN KHOAN` — **cả sáu** đều có một điểm neo độc lập:
+`TÀI XẾ TÊN`, `NGƯỜI BÁO:`, tên đệm `VĂN`, tên đệm `THỊ`, tên đệm `THỊ`,
+`NGUOI LAM CHUNG`. Vậy quy tắc "dãy viết hoa toàn phần phải có từ khóa ngữ cảnh,
+tên đệm `Thị`/`Văn`, hoặc dấu hiệu dân tộc thiểu số" giữ được cả sáu và bỏ được
+9 trong 10 cụm trên (`KHÁCH HÀNG THÂN THIẾT` sống sót, vì `khach hang` đúng là
+từ khóa — chính nó cứu `TRẦN THỊ MAI KHUYÊN`).
+
+**Đo, và bị bác.** Bộ viết tay: PERSON precision 0,945 → 0,955, recall 0,950 →
+0,945, micro F1 0,944 → 0,945. Bộ sinh: PERSON recall **0,953 → 0,877**. Tụt
+7,6 điểm, gấp bảy lần cổng CI. `vietpii-gen` viết tên viết hoa toàn phần trong
+khoảng một phần chín số mẫu (`values.rs:180`, `:205`), và phần lớn mẫu ấy không
+kèm từ khóa. Bỏ.
+
+**Bản hẹp, cũng bị bác.** Siết cùng điều kiện nhưng chỉ cho dãy **hai** token
+(năm trong mười cụm trên là hai token, và cả sáu nhãn vàng đều từ ba token trở
+lên). Bộ viết tay: **không đổi một chữ số nào** — `LƯU Ý` vẫn ra, vì `Ý` chỉ có
+một chữ cái nên `Word::all_caps` của nó là `false` và cả dãy không được tính là
+viết hoa toàn phần. Bộ sinh: PERSON recall 0,953 → 0,951, F1 0,957 → 0,956.
+Tức là **trả 0,002 recall để mua một thứ không bộ đo nào thấy.** Bỏ nốt.
+
+**Vì sao dừng ở đây thay vì tìm quy tắc thứ ba.** Hướng ưu tiên của dự án là
+*bỏ sót PII nguy hiểm hơn che nhầm* (`CONTRIBUTING.md`), và lớp lỗi này nằm đúng
+phía rẻ: che nhầm chữ `HỒ SƠ` trong một văn bản vốn đang được che tên thì không
+ai mất gì. Đổi recall lấy nó là đi ngược hướng. Muốn vá đúng thì phải có thứ
+hiện chưa có — một bảng tần suất từ tiếng Việt, để phân biệt `hồ sơ` (rất thường)
+với `Thạch Sô Phi` (tên thật, cùng cấu trúc, cùng không có trong từ điển). Hai
+cụm này **không phân biệt được bằng cấu trúc**, chỉ bằng tần suất.
+
+### 45.2. Hai nhãn vàng sai, nay có bằng chứng thay vì trí nhớ
+
+Mục 36 từng nói hai nhãn `048901234567` là lỗi của bộ dữ liệu. Lần này tôi hỏi
+thẳng recognizer:
+
+```
+NATIONAL_ID  0.25  "048901234567"
+   · mã tỉnh 048 = Đà Nẵng
+   · thế kỷ 24, nữ
+   · năm sinh 2301 ở tương lai
+```
+
+Chữ số thứ tư của CCCD mã hóa thế kỷ và giới tính; `9` nghĩa là nữ sinh thế kỷ
+23. Recognizer đọc đúng, và hạ điểm xuống 0,25 vì **năm sinh nằm ở tương lai**.
+Đây là recognizer làm đúng việc, nhãn vàng sai. Không sửa, cả hai phía.
+
+Tương tự, `028 3812 4477` bị tính là **báo thừa hai lần** trong khi chính chuỗi
+ấy là nhãn `PHONE` vàng ở `02-formats.txt:8` ("Số cố định của chi nhánh"), và
+không phải nhãn ở `04-dense.txt:36` (số của một công ty trong bảng) lẫn
+`06-realistic.txt:10` (số phòng khám). Cùng một chuỗi, ba lần, hai cách gắn
+nhãn. Theo Nghị định 13/2023 thì số liên hệ công bố của một tổ chức không phải
+dữ liệu cá nhân, nên bản gắn nhãn ở `02-formats.txt` mới là bản lệch. Tôi không
+sửa bộ dữ liệu theo hướng nào — chỉ ghi lại rằng hai trong mười ba "báo thừa"
+của bảng điểm là mâu thuẫn nội bộ của bộ dữ liệu, không phải lỗi của tool.
+
+### 45.3. Toàn bộ nhóm bỏ sót giấy tờ là **một** cơ chế, và nó có lối ra
+
+Bảy nhóm bỏ sót — PERSONAL_TAX_ID (3), OLD_ID_CARD (3), SOCIAL_INSURANCE (3),
+DATE_OF_BIRTH (2), DRIVER_LICENSE (2), BANK_ACCOUNT (3), NATIONAL_ID (3 trong 5)
+— nhìn thì rời rạc, nhưng hỏi từng ca ở ngưỡng 0,15 thì ra cùng một hình:
+
+| câu | có từ khóa | kết quả |
+|---|---|---|
+| `Số BHXH 0122334455` | có | SOCIAL_INSURANCE **0,85** |
+| `0122334455 DN4791234567890 8123456789` | không | *không có ứng viên nào* |
+| `Ngày sinh 15/03/1985` | có | DATE_OF_BIRTH **0,83** |
+| `Trần Thị Mai Khuyên 079123456789 0912345678 15/03/1985` | không | *không có ứng viên nào* |
+| `Mã số thuế cá nhân 8123456789` | có | PERSONAL_TAX_ID **0,70** |
+| `mst=8123456789` | chỉ `mst` | *không có ứng viên nào* |
+
+Không có từ khóa thì **không có ứng viên ở bất kỳ điểm nào** — không phải "có
+nhưng dưới ngưỡng". Nên hạ ngưỡng không cứu được nhóm này; muốn cứu thì phải sửa
+chính các recognizer.
+
+**Và có một tín hiệu chưa dùng.** Đếm trên bộ viết tay: trong 111 mẫu mang nhãn
+giấy tờ, **61 mẫu** có kèm một nhãn `PERSON`/`PHONE`/`EMAIL`. Còn 96 mẫu phủ
+định khó — nơi mọi báo thừa kiểu "mã kệ", "số hợp đồng", "mã đơn" sinh ra — chạy
+qua engine ở ngưỡng mặc định cho ra **đúng 0** kết quả PERSON/PHONE/EMAIL (ở
+ngưỡng 0,25 cũng chỉ 5). Tức *"trong cùng một bản ghi có một tên, một số điện
+thoại hay một email đã được xác nhận"* **tách sạch** hai nhóm trên bộ dữ liệu
+này.
+
+Đây là lối ra đáng làm, và nó **không phải một bản vá**: ngưỡng được áp ở
+`engine.rs:168`, sau khi mọi recognizer đã chạy, nên một lượt hậu kỳ chen vào
+được — nhưng muốn nó có gì để nâng thì trước hết từng recognizer phải chịu phát
+ra ứng viên điểm thấp thay vì `return` sớm. Việc ấy động vào phần nhạy nhất của
+tool và phải đo lại cả hai bộ, nên nó là **thay đổi tiếp theo**, không phải thứ
+nhét vào trước một bản phát hành.
+
+### Bài học
+
+Hai bản vá bị bác ở mục này đều *đúng về mặt chẩn đoán* — chữ hoa toàn phần thật
+sự xoá mất ranh giới cắt dãy, và 10 trên 46 cụm thật sự dính. Cái sai là tưởng
+rằng chẩn đoán đúng thì bản vá đáng làm. **Một lớp lỗi có thật, dựng lại được,
+giải thích được, vẫn có thể không đáng vá** — khi cái giá của nó nằm ở phía mà
+dự án đã tuyên bố là quan trọng hơn.
+
+Và một ghi chú về chính bộ đo: ba trong mười ba "báo thừa" cùng hai trong ba
+mươi hai "bỏ sót" của bảng điểm là lỗi hoặc mâu thuẫn của bộ dữ liệu viết tay,
+không phải của tool. Tức micro precision thật cao hơn 0,961 và micro recall thật
+cao hơn 0,928 một chút. Tôi không sửa bộ dữ liệu để lộ ra con số ấy, vì sửa
+thước đo theo hướng làm đẹp số của mình là việc phải được quyết riêng, không phải
+việc làm nhân tiện.
