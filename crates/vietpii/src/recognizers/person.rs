@@ -221,21 +221,6 @@ fn trims_as_leading_filler(w: &[Word<'_>], i: usize, end: usize) -> bool {
     true
 }
 
-/// Token có chữ thường rồi chữ hoa ngay sau không ("nhUNG").
-///
-/// Người viết không tạo ra dạng này; nó là dấu vết của dữ liệu bị máy làm hỏng
-/// chữ hoa. Dùng làm điều kiện để nới luật dựng dãy, xem `candidate_runs`.
-fn has_internal_caps(w: &Word<'_>) -> bool {
-    let mut prev_lower = false;
-    for c in w.raw.chars() {
-        if c.is_uppercase() && prev_lower {
-            return true;
-        }
-        prev_lower = c.is_lowercase();
-    }
-    false
-}
-
 /// Các dãy token liên tiếp có dạng tên người.
 fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
     let mut runs = Vec::new();
@@ -263,19 +248,33 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
         // lần cho mỗi dãy ứng viên, không phải mỗi token — không phải bậc hai.
         // (Tôi từng nghĩ là bậc hai và thay bằng một mảng hậu tố tính trước; số
         // đo nói nó chậm hơn một chút vì thêm cấp phát, nên giữ bản đơn giản.)
-        let window = {
-            let mut k = i + 1;
-            while k < w.len() && only_spaces_between(doc.norm.text(), &w[k - 1], &w[k]) {
-                k += 1;
-            }
-            k
-        };
-        let mangled_caps = w[i..window].iter().any(|x| has_internal_caps(x));
+        //
+        // Cửa sổ chỉ được dò khi có người hỏi tới, và chỉ trong văn bản thật
+        // sự bị hỏng chữ hoa. Nó chạy tới hết **cụm liền mạch dấu cách**, tức
+        // cả câu trong văn xuôi, nên dò sẵn nghĩa là mỗi chữ hoa đầu câu — thứ
+        // có ở mọi câu — kéo theo một lượt đi hết câu ấy rồi vứt đi.
+        //
+        // `any_internal_caps` trả lời một lần cho cả văn bản: không có token
+        // nào hỏng chữ hoa thì không cửa sổ nào có, nên câu trả lời y hệt mà
+        // không đụng tới token nào. Đo được **−2,3 ms trên 2 MB**. Xem mục 44
+        // của `docs/verification.md`.
+        let mut mangled_caps: Option<bool> = None;
         let mut j = i + 1;
         while j < w.len() && only_spaces_between(doc.norm.text(), &w[j - 1], &w[j]) {
-            if !w[j].name_shaped() && !(mangled_caps && !w[j].has_digit && is_name_component(w, j))
-            {
-                break;
+            if !w[j].name_shaped() {
+                let mangled = *mangled_caps.get_or_insert_with(|| {
+                    doc.norm.any_internal_caps() && {
+                        let mut k = i + 1;
+                        while k < w.len() && only_spaces_between(doc.norm.text(), &w[k - 1], &w[k])
+                        {
+                            k += 1;
+                        }
+                        w[i..k].iter().any(|x| x.internal_caps)
+                    }
+                });
+                if !(mangled && !w[j].has_digit && is_name_component(w, j)) {
+                    break;
+                }
             }
             j += 1;
         }

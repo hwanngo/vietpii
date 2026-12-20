@@ -26,6 +26,42 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   `analyze` giảm chừng 1–2%. Số thực thể: 19 → **20**, bộ che mặc định 17 → **18**.
   Xem mục 40 của `docs/verification.md`.
 
+### Đổi
+
+- **Gộp các lượt quét: thông lượng một nhân 27,7 → ≈ 50 MB/s** trên văn xuôi mật
+  độ PII thực tế (+80%), 12,7 → 15,8 MB/s trên văn bản dày đặc PII (+25%).
+  `redact` + bí danh 11,0 → 13,1 MB/s. Đó là **sát vạch** mục tiêu thiết kế 50
+  MB/s, không phải vượt: hai lần chạy cho 49,92–50,03 MB/s. **Độ chính xác không đổi
+  một chữ số nào** ở cả hai bộ đánh giá, và test tỷ lệ vẫn tuyến tính. Bốn việc,
+  theo thứ tự mức lãi:
+  - Cờ `capitalized` / `all_caps` của token nay hỏi hoa/thường trên **dạng cơ sở**
+    đã bỏ dấu, chứ không trên ký tự còn dấu: với ASCII đó là hai phép so sánh, với
+    `ễ` là một phép tìm bảng Unicode, mà ba phần mười ký tự văn xuôi Việt mang
+    dấu. −14,9 ms trên 2 MB, tức 20% toàn bộ thời gian.
+  - `ipv6_addresses` mọc ứng viên từ dấu **hai chấm** thay vì phân loại từng byte
+    của cả văn bản — `a`–`f` vừa là hex vừa là chữ cái thường gặp, nên lượt cũ
+    dựng ứng viên ở gần như mọi từ rồi vứt đi. 7,9 → 0,16 ms.
+  - `pattern.rs` duyệt danh sách token **một lượt** thay vì năm (mỗi mẫu một
+    lượt, 26 MB mỗi lượt), và câu hỏi "văn bản có bị máy làm hỏng chữ hoa không"
+    nay trả lời một lần cho cả văn bản thay vì dò lại một cửa sổ token cho mỗi
+    chữ hoa đầu câu.
+  - Chuẩn hóa và tách token thành **một** lượt, vì cả hai duyệt đúng một dãy ký
+    tự. Tự nó phép gộp này gần như không lãi gì; cái nó làm là **phơi ra** chi
+    phí hoa/thường ở gạch đầu dòng đầu. Xem mục 44 của `docs/verification.md`.
+
+  Hai thay đổi hành vi nhỏ, cả hai theo chiều đúng hơn và đều có test canh:
+  `nh<U+00AD>UNG` nay vẫn bị nhận là hỏng chữ hoa (ký tự không hiện hình không
+  che được dấu vết, đúng luật mà `is_invisible` vốn theo), và ở chế độ
+  `decode_percent_encoding` thì cờ viết hoa đọc ký tự **đã giải mã** chứ không
+  đọc chuỗi escape — `%54%68%69` là "Thi", và nói nó không viết hoa thì sai.
+
+- Đỉnh bộ nhớ đo lại: **41,4 lần** kích thước đầu vào trên văn bản dày PII (bản
+  ghi trước 40,5×, phần lớn phần chênh là ngữ liệu đã đổi). Biên token của lượt
+  gộp được thả ngay sau khi dựng xong danh sách token; để nó sống hết lần gọi thì
+  đỉnh lên 45,4×. Bộ đo bộ nhớ nay **ở lại trong kho** (`tests/memory.rs`,
+  `#[ignore]`): trước đây nó là một đoạn dùng-một-lần rồi xoá đi, nên con số 40×
+  trong tài liệu là một lời khẳng định không ai kiểm lại được.
+
 ### Sửa
 
 - **Địa chỉ MAC lối Cisco** (`3c5a.b411.2233`, ba nhóm bốn hex) nay được nhận.

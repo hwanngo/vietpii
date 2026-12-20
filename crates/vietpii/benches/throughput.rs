@@ -76,6 +76,11 @@ fn bench_analyze(c: &mut Criterion) {
     g.finish();
 }
 
+/// Hai khâu nền: chuẩn hóa và bỏ dấu.
+///
+/// `normalize` nay đo **cả việc tách token**: hai khâu ấy đi chung một lượt, vì
+/// cả hai duyệt đúng một dãy ký tự. Nên đừng so thẳng con số này với bản ghi
+/// trước 12/2026, lúc chúng còn là hai lượt riêng.
 fn bench_stages(c: &mut Criterion) {
     let text = corpus(1024 * 1024, 2);
     let mut g = c.benchmark_group("stages");

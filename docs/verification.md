@@ -3716,3 +3716,223 @@ nên số này không phải IMEI hợp lệ; `490154203237518` (Luhn đúng) ch
 lỗi của bộ dữ liệu, không phải của bộ nhận — và tôi **không sửa bộ dữ liệu**, vì
 sửa theo hướng làm số của mình đẹp lên là tự chấm bài mình. Ghi lại để lần sau đọc
 bảng thì biết 0,875 ấy đã là trần của bộ dữ liệu hiện tại.
+
+## 44. Gộp các lượt quét: dự đoán đúng việc, sai lý do (2026-12-20)
+
+Mục 41 của tài liệu này dọn những con số đã trôi, và mục cuối
+`docs/performance.md` lúc ấy hứa **2–2,5 lần** từ hai việc: gộp chuẩn hóa, tách
+token và tách dãy chữ số thành một lượt, rồi cho recognizer tên người và địa chỉ
+dùng chung một lượt quét. Kết quả thật: **1,80 lần** trên văn xuôi (27,7 → ≈ 50
+MB/s) và **1,25 lần** trên văn bản dày. Gần như **không** đến từ hai việc ấy.
+
+Ghi lại vì sai lầm ở đây có hình dạng dễ lặp: tôi đã lập kế hoạch tối ưu từ một
+bảng đo **ngữ liệu khác** với ngữ liệu mà mục tiêu được chấm trên đó.
+
+### Bảng đo sai ngữ liệu
+
+Bảng "Thời gian đi đâu" của `docs/performance.md` đo trên văn bản **dày đặc PII**
+— mọi câu đều có thực thể. Mục tiêu 50 MB/s thì chấm trên **văn xuôi mật độ thực
+tế**, ngữ liệu mà chính bench nói là "con số nên trích dẫn". Hai phân bố khác
+hẳn:
+
+| Khâu | dày (ms) | % | thưa (ms) | % |
+|---|---:|---:|---:|---:|
+| tách token | 22,4 | 13% | 22,6 | **31%** |
+| chuẩn hóa | 13,0 | 8% | 12,8 | 17% |
+| recognizer mẫu | 16,0 | 10% | 11,1 | 15% |
+| recognizer tên người | 35,1 | **21%** | 8,8 | 12% |
+| recognizer địa chỉ | 24,6 | 15% | 7,2 | 10% |
+| quét từ khóa | 10,0 | 6% | 5,7 | 8% |
+| tách dãy chữ số | 6,2 | 4% | 1,9 | 3% |
+| recognizer số | 23,1 | 14% | 1,4 | 2% |
+
+Trên văn xuôi, **tiền xử lý chiếm 59%**, không phải 25% như lời hứa cũ ghi. Và
+khâu mà lời hứa cũ gọi là đắt nhất — tên người cộng địa chỉ, 36% — ở đây chỉ còn
+22%. `digit_runs`, một trong ba lượt mà lời hứa đòi gộp, chiếm **3%**: gộp nó vào
+lượt chung đòi viết lại một hàm dày đặc chốt tinh vi để lấy về tối đa 1,9 ms. Đã
+**không làm**.
+
+### Gộp chuẩn hóa với tách token: tự nó lỗ
+
+Hai khâu ấy duyệt đúng một dãy ký tự — chuẩn hóa đọc ký tự gốc rồi sinh ký tự đã
+bỏ dấu, tách token chỉ hỏi ký tự ấy có phải chữ-số không — nên gộp là đúng về
+nguyên tắc. Làm xong:
+
+| | ms / 2 MB thưa |
+|---|---:|
+| trước | 73,6 |
+| sau khi gộp | **76,7** |
+| thêm `#[inline(always)]` cho hàm nhận ký tự + đặt trước dung lượng | 68,2 |
+
+Bản gộp đầu tiên **chậm hơn bản chưa gộp**. `words` xuống 22,6 → 1,1 ms, nhưng
+`normalize` lên 12,8 → 35,4: y hệt phần `words` vừa bỏ ra, cộng thêm. Hai thứ
+chữa được: hàm nhận ký tự chạy một lần cho mỗi ký tự văn bản nên trạng thái của
+nó phải nằm trong thanh ghi, và danh sách biên token phải được đặt trước dung
+lượng.
+
+Nhưng ngay cả 68,2 cũng chỉ là 1,08 lần. Phép gộp **không** là chỗ lãi.
+
+### Cái phép gộp làm được: phơi ra 20% thời gian nằm sai chỗ
+
+Gộp xong thì 22 ms của `words` dồn hết vào `normalize`, và câu hỏi "trong 35 ms
+ấy có gì" trở nên trả lời được bằng cách bỏ từng phần đi. Bỏ phép tính hai cờ
+`capitalized` và `all_caps`: **35,4 → 13,8 ms**.
+
+Hai cờ ấy hỏi `char::is_uppercase` và `char::is_alphabetic` trên ký tự **gốc**,
+tức ký tự còn dấu. Với ASCII, hai hàm ấy của thư viện chuẩn là một phép so sánh
+dải; với `ễ`, `ầ`, `ộ` thì chúng rơi xuống một phép tìm nhị phân trong bảng
+Unicode. Văn xuôi tiếng Việt có khoảng **ba phần mười** ký tự mang dấu. Giá: 14,9
+ms trên 2 MB, tức **20% toàn bộ thời gian phân tích**, cho hai bit mỗi token.
+
+Chỗ sửa thì đã nằm sẵn trong tay: `strip_char` phải tính ra **dạng cơ sở** của
+ký tự để bỏ dấu — `Ễ` ra `E`, `Ａ` ra `A`, `Đ` ra `D` — và dạng ấy gần như luôn
+là một chữ ASCII. Tách thành `strip_char_cased` trả về cả cặp (cơ sở, đã hạ chữ
+thường), rồi hỏi hoa/thường trên dạng cơ sở: `normalize` về **14,9 ms**, tổng về
+**54,3 ms**.
+
+Bản cũ cũng trả đúng giá này — chỉ là trong `words`, nơi nó quét lại nguyên văn
+của từng token. Phép gộp không sửa nó; phép gộp làm nó **nhìn thấy được**.
+
+#### Một cái bẫy suýt lọt
+
+`Đ` và `đ` không phân rã canonical được, nên `strip_char` xử lý chúng bằng một
+nhánh `match` riêng — và nhánh ấy trả thẳng `'d'`. Dạng cơ sở mất sạch hoa/thường.
+
+Để nguyên thì `capitalized` của `Đặng` thành `false`, `Word::name_shaped` trả
+`false`, và **mọi cái tên mở đầu bằng Đ biến khỏi kết quả**. Không một test nào
+khác đỏ: `fold("Đặng")` vẫn ra `"dang"`, mọi phép so khớp từ điển vẫn đúng, chỉ
+có dãy ứng viên là không bao giờ bắt đầu. Đã tách nhánh thành `'đ' | 'ð' => 'd'`
+và `'Đ' | 'Ð' => 'D'`, và viết
+`normalize::tests::case_flags_survive_the_diacritics` canh thẳng vào đó.
+
+### Recognizer tên người và địa chỉ: không có lượt nào để chung
+
+Lời hứa cũ đòi hai bộ này dùng chung một lượt quét. Đọc lại thì chúng **không
+quét cùng một thứ**: `person` đi theo dãy token, `address` chạy một Aho–Corasick
+riêng trên chuỗi chuẩn hóa rồi gom cụm. Ghép lại không phải là gộp một lượt, mà
+là viết lại cả hai bộ nhận — đúng thứ mà chính `docs/performance.md` khuyên đừng
+làm khi kiến trúc nhận diện còn động.
+
+Cái đáng sửa ở `person` nằm chỗ khác hẳn. Nó dò một **cửa sổ** token chỉ để biết
+văn bản có bị máy làm hỏng chữ hoa không ("nhUNG" — chữ thường rồi chữ hoa trong
+một token), và cửa sổ ấy chạy tới hết cụm liền mạch dấu cách, tức cả câu. Mỗi chữ
+hoa đầu câu — thứ có ở mọi câu — kéo theo một lượt đi hết câu ấy rồi vứt đi, vì
+dãy ứng viên dừng ngay ở từ thứ hai.
+
+Hoãn việc dò tới đúng lúc cần: lãi **0,06 ms**. Vô nghĩa, vì nó hỏi ngay lập tức.
+
+Câu trả lời đúng là tính một lần cho cả văn bản. Lượt gộp nay ghi `internal_caps`
+cho từng token (gần như miễn phí: nó đã có dạng cơ sở trong tay) và một cờ gộp
+`Normalized::any_internal_caps`. Không token nào trong cả văn bản hỏng chữ hoa thì
+không cửa sổ nào có, nên câu trả lời y hệt mà không đụng tới một token nào.
+`person` **8,8 → 5,7 ms**.
+
+### Hai lượt quét toàn văn bản không cần tồn tại
+
+Cả hai tìm được trong lúc đo, không có trong kế hoạch.
+
+**`ipv6_addresses` phân loại từng byte** của cả văn bản, tập ứng viên là hex +
+`:` + `.`. Mà `a`–`f` vừa là chữ số hex vừa là chữ cái rất thường gặp trong tiếng
+Việt — "ba", "cả", "đe", "cà" — nên nó dựng một ứng viên ở gần như mọi từ rồi vứt
+đi. **7,9 ms**, nhiều hơn tất cả các mẫu còn lại của `pattern.rs` cộng lại, cho
+một thực thể hiếm.
+
+`is_ipv6_address` đòi ít nhất **hai** dấu hai chấm, nên mọi địa chỉ đều mọc ra
+được từ một dấu hai chấm, và nới hai bên từ đó cho đúng cùng một đoạn như lượt
+cũ. `match_indices(':')` đi tìm một byte, việc mà thư viện chuẩn làm theo khối:
+**0,16 ms**, tức 49 lần. Dấu hai chấm thứ hai trở đi của cùng một đoạn bị bỏ qua
+bằng một mốc chặn, nên không có kết quả trùng.
+
+**`pattern.rs` duyệt danh sách token năm lần**, mỗi mẫu một lượt: email viết tránh
+bot, hộ chiếu, thẻ BHYT, MAC chuẩn, MAC lối Cisco. `Word` nặng 72 byte và 2 MB có
+358 nghìn token, tức 26 MB mỗi lượt, **130 MB cho năm lượt** — cho một việc mà mỗi
+mẫu chỉ cần vài byte đầu của token để loại nó. Cổng vào của năm mẫu loại trừ nhau
+gần hết (phải có chữ số, hoặc dài đúng 2, đúng 4, hoặc bỏ dấu ra `at`), nên một
+vòng chung không nặng hơn một vòng riêng: `pattern` **11,1 → 9,4 ms**.
+
+Thứ tự kết quả trong `out` đổi — trước là hết hộ chiếu rồi tới thẻ BHYT, nay xen
+kẽ theo token. `drop_contained` và `keep_best_of_overlaps` dùng `sort_by` **ổn
+định**, nên về lý thứ tự chèn có thể đổi kết quả khi hai nhãn trùng cả span lẫn
+điểm. Hai bộ đánh giá (46 562 và 553 nhãn) không đổi một chữ số nào, nên nếu có ca
+như thế thì nó không nằm trong tầm đo được.
+
+### Một phép cấp phát trên đường nóng
+
+`address::find_signals` dựng một `Vec<&str>` cho **mỗi lần khớp**, chỉ để gọi
+`accent_confidence` — trong khi `accent_confidence_prepared` vốn đã có sẵn, viết
+đúng cho chỗ này, không cấp phát gì và nhận thẳng `&[String]`. Dạng bỏ dấu mà nó
+cần chính là đoạn vừa khớp trên chuỗi chuẩn hóa, có sẵn trong tay. Trên văn xuôi
+thì "to", "xa", "ap" khớp ở khắp nơi. `address` **7,2 → 6,4 ms**.
+
+Mục 42 đã thêm phép xét dấu vào cổng chặn tên người và lúc ấy ghi rằng đã "lấy
+lại được tốc độ đã mất" bằng bản `_prepared`. Lấy lại ở `person.rs`, mà quên
+`address.rs`.
+
+### Kết
+
+| | ms / 2 MB thưa | MB/s |
+|---|---:|---:|
+| trước | 73,6 | 28,5 |
+| gộp chuẩn hóa + tách token | 68,2 | 30,8 |
+| hỏi hoa/thường trên dạng cơ sở | 54,3 | 38,6 |
+| gộp năm lượt token của `pattern` | 52,7 | 39,8 |
+| `any_internal_caps` cho cả văn bản | 50,2 | 41,8 |
+| IPv6 mọc từ dấu hai chấm | 46,4 | 45,2 |
+| `accent_confidence_prepared` | 45,6 | 45,9 |
+
+Số chính thức, Criterion, 2 MB văn xuôi: **26,42 → 47,64 MiB/s**, tức 27,7 →
+**≈ 50 MB/s**. Văn bản dày: 12,09 → 15,08 MiB/s (12,7 → 15,8). `redact` + bí
+danh: 11,0 → 13,1 MB/s.
+
+Mục tiêu thiết kế là ≥ 50 MB/s. Hai lần chạy cho khoảng tin cậy **49,92–50,03
+MB/s** — tức bộ đo **không phân biệt được "vừa đạt" với "vừa hụt"**. Tôi ghi nó
+vào bảng mục tiêu bằng ⚠️ chứ không phải ✅, và ở đây ghi thẳng rằng tôi không
+tuyên bố đã đạt: tôi tuyên bố đã đi từ 1,8 lần dưới vạch lên tới sát vạch.
+
+Độ chính xác **không đổi một chữ số nào**: dữ liệu sinh 0,977 / 0,974 / 0,976
+(46 562 nhãn), bộ viết tay micro 0,961 / 0,928 / 0,944 và macro F1 0,919 (553
+nhãn). Mọi thực thể giữ nguyên từng số lẻ. Test tỷ lệ vẫn tuyến tính. `fold` chậm
+đi 5,4% (301,3 → 285,4 MB/s) vì `strip_char` nay gọi qua `strip_char_cased`; thử
+`#[inline]` cho hàm bao chỉ lấy lại 0,35% nên đã bỏ.
+
+### Hai thay đổi hành vi, cả hai theo chiều đúng hơn
+
+Lượt gộp đọc **ký tự nguồn** thay vì quét lại nguyên văn của token, nên hai chỗ
+trả lời khác bản cũ. Cả hai đều có test canh, và cả hai bản mới đều đúng hơn:
+
+- `nh<U+00AD>UNG` — một dấu nối mềm của Word chen giữa chữ thường và chữ hoa —
+  nay **vẫn** bị nhận là hỏng chữ hoa. Bản cũ đọc nguyên văn nên dấu nối ấy đặt
+  lại trạng thái và `nhUNG` trông lành lặn. Luật của `is_invisible` vốn đã nói:
+  cái gì không hiện lên thì không được đổi kết quả so khớp.
+- Ở chế độ `decode_percent_encoding`, cờ viết hoa đọc ký tự **đã giải mã** chứ
+  không đọc chuỗi escape. `%54%68%69` là "Thi"; bản cũ đọc `%`, `5`, `4`, … và
+  kết luận nó không viết hoa.
+
+### Còn lại gì, và vì sao dừng
+
+Hai khâu Aho–Corasick vẫn là **hai lượt riêng** trên cùng chuỗi chuẩn hóa:
+`Context::scan` (5,7 ms) và `address::find_signals`. Đó là phép gộp lớn cuối cùng
+còn lại — và là phép rủi ro nhất, vì hai automaton dùng `MatchKind` khác nhau
+(`Standard` cho phép khớp chồng lấn, `LeftmostLongest` cho địa chỉ), nên gộp lại
+đòi tự cài lại phép chọn leftmost-longest. Đó đúng là loại thay đổi làm lệch độ
+chính xác một cách lặng lẽ, và đổi lấy vài phần trăm khi đã chạm vạch thì không
+đáng. **Chưa làm.**
+
+Bảng ánh xạ byte-sang-byte của `Normalized` tốn 8 byte cho mỗi byte đã chuẩn hóa.
+Phép tra chính của nó — một lần cho mỗi token — đã biến mất cùng phép gộp, nên nay
+nó được dùng thưa thớt mà vẫn dựng đầy đủ. Một dạng nén (chỉ ghi chỗ ánh xạ lệch
+khỏi đồng nhất) có thể rẻ hơn, nhưng nó đổi `to_original` từ O(1) sang O(log n) và
+`Doc::folded` gọi phép tra ấy nhiều. **Chưa đo.**
+
+### Bài học
+
+Mục này nối tiếp một bài học đã có trong `docs/performance.md`: *bỏ bớt lần cấp
+phát chỉ đem lại 10%, bỏ bớt một lượt quét toàn văn bản đem lại 50 lần*. Lần này
+thêm một vế nữa, hẹp hơn và khó chịu hơn: **lượt quét mà kế hoạch gọi tên không
+phải lượt quét đắt nhất.** Phép gộp đáng làm, nhưng nó đáng làm vì nó bắt tôi
+phải nhìn kỹ vào một khâu — chứ không phải vì bản thân việc đọc bộ nhớ ba lần.
+
+Và vế thứ ba: **đo trên ngữ liệu mà mục tiêu được chấm trên đó.** Bảng đo của tôi
+dùng văn bản dày PII suốt bốn tháng, trong khi con số ngoài bìa là văn xuôi thưa.
+`profile_stages` của kho này vẫn chỉ đo ngữ liệu dày; tôi đã dùng một bộ đo
+dùng-một-lần cho ngữ liệu thưa rồi xoá đi, và đó là thứ nên sửa lần sau.

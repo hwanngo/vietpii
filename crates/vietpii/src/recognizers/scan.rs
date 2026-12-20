@@ -298,6 +298,9 @@ pub(crate) struct Word<'a> {
     pub all_caps: bool,
     /// Có chứa chữ số.
     pub has_digit: bool,
+    /// Có chữ thường rồi chữ hoa ngay sau ("nhUNG"): dấu vết dữ liệu bị máy
+    /// làm hỏng chữ hoa. Xem [`crate::normalize::TokenSpan::internal_caps`].
+    pub internal_caps: bool,
 }
 
 impl Word<'_> {
@@ -307,97 +310,37 @@ impl Word<'_> {
     }
 }
 
-/// Tách token chữ/số. Bỏ qua mọi ký tự không phải chữ hoặc số.
+/// Dựng danh sách token từ biên mà [`Normalized`] đã ghi lại.
 ///
-/// Tách trên **chuỗi đã chuẩn hóa** rồi ánh xạ về gốc, nên `folded` chỉ là một
-/// slice chứ không phải chuỗi mới.
-pub(crate) fn words<'a>(text: &'a str, norm: &'a crate::normalize::Normalized) -> Vec<Word<'a>> {
+/// Việc **tìm** biên không còn ở đây: nó đi chung lượt với chuẩn hóa, vì cả hai
+/// duyệt đúng một dãy ký tự (xem [`crate::normalize::TokenSpan`]). Hàm này chỉ
+/// còn cắt lát và không đọc lại một ký tự nào của văn bản.
+///
+/// `spans` không bị `Vec<Word>` mượn, nên nơi gọi thả nó được ngay sau đây.
+///
+/// [`Normalized`]: crate::normalize::Normalized
+pub(crate) fn words<'a>(
+    text: &'a str,
+    norm: &'a crate::normalize::Normalized,
+    spans: &[crate::normalize::TokenSpan],
+) -> Vec<Word<'a>> {
     let hay = norm.text();
-    // Đếm trước số token, thay vì đoán theo độ dài.
-    //
-    // Ước lượng cũ là `hay.len() / 6`. Nó **hụt**: văn xuôi tiếng Việt thực tế
-    // đo được 5,78 byte mỗi token, nên trên 1,5 MB nó đặt trước 257 437 chỗ cho
-    // 267 369 token. Hụt 3,9% không có nghĩa là phí 3,9% — `Vec` **nhân đôi**:
-    // dung lượng nhảy lên 434 842, tức 31 MB cho 19 MB dữ liệu, và trong lúc
-    // chuyển thì đệm cũ 16,5 MB còn sống cùng đệm mới. Một dòng đoán sai làm
-    // đỉnh bộ nhớ đội lên gần 30 MB.
-    //
-    // Con số dưới đây là **cận trên**, không phải ước lượng: quy tắc nối nháy
-    // đơn bên dưới (`H'Hen`) chỉ gộp các dãy lại, không bao giờ tách thêm, nên
-    // số dãy chữ-số thô luôn >= số token. Đặt trước cận trên thì không bao giờ
-    // phải cấp phát lại, và văn bản không có chữ nào thì đặt trước 0 chỗ — điều
-    // mà cách chia theo độ dài không làm được. Xem `docs/performance.md`.
-    let upper = {
-        let mut n = 0usize;
-        let mut prev = false;
-        for c in hay.chars() {
-            let a = c.is_alphanumeric();
-            if a && !prev {
-                n += 1;
-            }
-            prev = a;
-        }
-        n
-    };
-    let mut out = Vec::with_capacity(upper);
-    let mut iter = hay.char_indices().peekable();
-
-    while let Some((i, c)) = iter.next() {
-        if !c.is_alphanumeric() {
-            continue;
-        }
-        let nstart = i;
-        let mut nend = i + c.len_utf8();
-        while let Some(&(j, c2)) = iter.peek() {
-            if c2.is_alphanumeric() {
-                nend = j + c2.len_utf8();
-                iter.next();
-            } else if c2 == '\'' || c2 == '\u{2019}' {
-                // Nháy đơn nằm **giữa hai chữ** là một phần của từ, không phải
-                // dấu ngăn: tên của người Ê Đê, Cơ Ho, Cơ Tu dùng nó bên trong
-                // một thành tố — `H'Hen`, `K'Brồi`, `Bh'riu`. Tách ở đây thì dãy
-                // token đứt ngay giữa tên, và cả cái tên biến mất khỏi kết quả.
-                //
-                // Chỉ nối khi còn chữ ở sau, nên nháy đóng ngoặc (`'xin chào'`)
-                // vẫn là dấu ngăn như trước.
-                iter.next();
-                match iter.peek() {
-                    Some(&(k, c3)) if c3.is_alphabetic() => {
-                        nend = k + c3.len_utf8();
-                        iter.next();
-                    }
-                    _ => break,
-                }
-            } else {
-                break;
-            }
-        }
-        let folded = &hay[nstart..nend];
-        let span = norm.to_original(nstart..nend);
-        let raw = &text[span.clone()];
-        let mut letters = raw.chars().filter(|c| c.is_alphabetic());
-        let first_upper = raw.chars().next().is_some_and(char::is_uppercase);
-        let all_caps = {
-            let mut n = 0usize;
-            let mut all = true;
-            for l in letters.by_ref() {
-                n += 1;
-                if !l.is_uppercase() {
-                    all = false;
-                }
-            }
-            n > 1 && all
-        };
+    // Lần này là con số **đúng**, không phải cận trên: biên đã đếm xong.
+    let mut out = Vec::with_capacity(spans.len());
+    for t in spans {
+        let (start, end) = (t.start as usize, t.end as usize);
+        let (nstart, nend) = (t.nstart as usize, t.nend as usize);
         out.push(Word {
-            start: span.start,
-            end: span.end,
+            start,
+            end,
             nstart,
             nend,
-            raw,
-            folded,
-            capitalized: first_upper,
-            all_caps,
-            has_digit: folded.bytes().any(|b| b.is_ascii_digit()),
+            raw: &text[start..end],
+            folded: &hay[nstart..nend],
+            capitalized: t.capitalized,
+            all_caps: t.all_caps,
+            has_digit: t.has_digit,
+            internal_caps: t.internal_caps,
         });
     }
     out
@@ -408,8 +351,8 @@ mod apostrophe_tests {
     use crate::normalize::Normalized;
 
     fn toks(text: &str) -> Vec<String> {
-        let n = Normalized::new(text);
-        super::words(text, &n)
+        let (n, t) = Normalized::scan(text, false);
+        super::words(text, &n, &t)
             .iter()
             .map(|w| w.raw.to_string())
             .collect()
@@ -523,8 +466,8 @@ mod tests {
     #[test]
     fn tokenizes_words_with_diacritics() {
         let text = "Anh NGUYỄN Văn a1";
-        let n = crate::normalize::Normalized::new(text);
-        let w = words(text, &n);
+        let (n, t) = crate::normalize::Normalized::scan(text, false);
+        let w = words(text, &n, &t);
         let got: Vec<_> = w
             .iter()
             .map(|x| (x.raw, x.folded, x.capitalized, x.all_caps, x.has_digit))
@@ -540,8 +483,8 @@ mod tests {
     #[test]
     fn word_spans_slice_cleanly() {
         let text = "Trần Thị Bích Hợp, ĐC: 12 Lê Lợi";
-        let n = crate::normalize::Normalized::new(text);
-        for w in words(text, &n) {
+        let (n, t) = crate::normalize::Normalized::scan(text, false);
+        for w in words(text, &n, &t) {
             assert_eq!(&text[w.start..w.end], w.raw);
             assert_eq!(&n.text()[w.nstart..w.nend], w.folded);
             assert_eq!(crate::normalize::fold(w.raw), w.folded);

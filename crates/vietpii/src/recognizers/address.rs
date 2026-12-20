@@ -104,6 +104,8 @@ const STRUCTURAL: &[Cue] = &[
 /// Một pattern đã dựng: cách viết có dấu được chấp nhận, trọng số, và có phải
 /// tên đơn vị hành chính hay không.
 struct Def {
+    /// Đã ở dạng `nfc_lower`, để [`crate::normalize::accent_confidence_prepared`]
+    /// so thẳng mà không phải chuẩn hóa lại một lần cho mỗi lần khớp.
     accented: Vec<String>,
     weight: f32,
     is_unit: bool,
@@ -121,7 +123,11 @@ static SIGNALS: LazyLock<Signals> = LazyLock::new(|| {
     for c in STRUCTURAL {
         patterns.push(c.folded.to_string());
         defs.push(Def {
-            accented: c.accented.iter().map(|a| a.to_string()).collect(),
+            accented: c
+                .accented
+                .iter()
+                .map(|a| crate::normalize::nfc_lower(a))
+                .collect(),
             weight: c.weight,
             is_unit: false,
         });
@@ -203,8 +209,15 @@ fn find_signals(doc: &Doc<'_>) -> Vec<Sig> {
         }
         let span = doc.norm.to_original(m.start()..m.end());
         let def = &s.defs[m.pattern().as_usize()];
-        let accepted: Vec<&str> = def.accented.iter().map(String::as_str).collect();
-        let conf = crate::normalize::accent_confidence(&doc.text[span.clone()], &accepted);
+        // Bản `_prepared`: `def.accented` vốn đã `nfc_lower`, còn dạng bỏ dấu
+        // của đoạn gốc chính là đoạn vừa khớp trên chuỗi chuẩn hóa. Bản thường
+        // chuẩn hóa lại cả hai phía và cấp phát một `Vec` cho mỗi lần khớp —
+        // mà trên văn xuôi thì "to", "xa", "ap" khớp ở khắp nơi.
+        let conf = crate::normalize::accent_confidence_prepared(
+            &doc.text[span.clone()],
+            &hay[m.start()..m.end()],
+            &def.accented,
+        );
         if conf == 0.0 {
             continue;
         }

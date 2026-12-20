@@ -27,8 +27,183 @@ pub struct Normalized {
     starts: Vec<u32>,
     /// Với mỗi byte của `text`: byte kết thúc (exclusive) của ký tự gốc sinh ra nó.
     ends: Vec<u32>,
+    /// Có token nào viết chữ thường rồi chữ hoa ngay sau không ("nhUNG").
+    any_internal_caps: bool,
     /// Độ dài văn bản gốc, để ánh xạ span rỗng ở cuối.
     original_len: usize,
+}
+
+/// Biên của một token chữ-số, chỉ gồm số: không mượn chuỗi nào.
+///
+/// Việc tách token đi chung lượt với chuẩn hóa vì cả hai duyệt **đúng một dãy
+/// ký tự**: chuẩn hóa đọc từng ký tự gốc rồi sinh ra ký tự đã bỏ dấu, còn tách
+/// token chỉ hỏi ký tự đã bỏ dấu ấy có phải chữ-số không. Tách rời thì văn bản
+/// bị duyệt ba lượt — một lượt chuẩn hóa, một lượt đếm trước số token, một lượt
+/// tách — và mỗi token còn phải tra ngược bảng ánh xạ cùng quét lại nguyên văn
+/// để biết nó có viết hoa không. Xem mục 44 của `docs/verification.md`.
+///
+/// Dùng `u32` chứ không `usize`: một văn bản trên 4 GB không phải thứ engine này
+/// nhận, và mỗi token tiết kiệm 16 byte thì trên 2 MB văn bản — 358 nghìn token —
+/// là 5,7 MB.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TokenSpan {
+    /// Byte bắt đầu trong văn bản gốc.
+    pub start: u32,
+    /// Byte kết thúc trong văn bản gốc.
+    pub end: u32,
+    /// Byte bắt đầu trong chuỗi đã chuẩn hóa.
+    pub nstart: u32,
+    /// Byte kết thúc trong chuỗi đã chuẩn hóa.
+    pub nend: u32,
+    /// Chữ đầu viết hoa.
+    pub capitalized: bool,
+    /// Toàn bộ chữ cái viết hoa, và có hơn một chữ cái.
+    pub all_caps: bool,
+    /// Có chứa chữ số.
+    pub has_digit: bool,
+    /// Có chữ thường rồi chữ hoa ngay sau ("nhUNG").
+    ///
+    /// Người viết không tạo ra dạng này; nó là dấu vết của dữ liệu bị máy làm
+    /// hỏng chữ hoa, và `person` dùng nó để nới luật dựng dãy tên. Tính ở đây
+    /// vì lượt này đã có sẵn dạng cơ sở của từng ký tự: hỏi hoa/thường trên đó
+    /// là hai phép so sánh, còn `person` hỏi trên nguyên văn có dấu thì mỗi ký
+    /// tự là một phép tìm bảng Unicode, cho **mỗi token của mỗi cửa sổ**.
+    pub internal_caps: bool,
+}
+
+/// Một ký tự vừa được sinh ra, cùng chỗ nó đứng ở cả hai phía.
+#[derive(Clone, Copy)]
+struct Emitted {
+    /// Ký tự đã bỏ dấu, đã hạ chữ thường — thứ nằm trong chuỗi chuẩn hóa.
+    norm: char,
+    /// Dạng cơ sở, còn giữ hoa/thường: xem [`strip_char_cased`].
+    base: char,
+    /// Khoảng byte trên chuỗi chuẩn hóa.
+    nstart: u32,
+    nend: u32,
+    /// Khoảng byte của ký tự gốc trên văn bản gốc.
+    start: u32,
+    end: u32,
+}
+
+/// Trạng thái của token đang mở, trong lượt quét gộp.
+///
+/// Nuôi dần bốn cờ từ **ký tự nguồn** đang đi qua, thay vì quét lại nguyên văn
+/// của token sau khi đã biết biên của nó. Ký tự bị bỏ (dấu kết hợp, ký tự không
+/// hiện hình) không ảnh hưởng ba cờ đầu: chúng không phải chữ cái, nên đếm hay
+/// không đếm cũng vậy. Với `internal_caps` thì chúng **có** đổi câu trả lời, và
+/// đổi theo chiều đúng hơn: xem mục 44 của `docs/verification.md`.
+#[derive(Default)]
+struct TokenScan {
+    open: bool,
+    start: u32,
+    end: u32,
+    nstart: u32,
+    nend: u32,
+    letters: u32,
+    all_upper: bool,
+    capitalized: bool,
+    has_digit: bool,
+    internal_caps: bool,
+    prev_lower: bool,
+    /// Có token NÀO trong cả văn bản hỏng chữ hoa không.
+    any_internal_caps: bool,
+    /// Vừa gặp một dấu nháy đơn bên trong token, chưa biết nó nối hay ngăn.
+    pending_apostrophe: bool,
+}
+
+impl TokenScan {
+    /// Nhận một ký tự vừa sinh ra.
+    ///
+    /// Cờ hoa/thường đọc `c.base` chứ không đọc ký tự gốc: xem
+    /// [`strip_char_cased`]. `#[inline(always)]` vì hàm này chạy một lần cho mỗi
+    /// ký tự của văn bản và trạng thái của nó phải nằm trong thanh ghi. Thiếu nó
+    /// — cùng với việc đặt trước dung lượng cho `out` — thì cả phép gộp **lỗ**:
+    /// 73,6 → 76,7 ms trên 2 MB, tức chậm hơn bản chưa gộp. Hai thứ đó cộng lại
+    /// đưa về 68,2 ms.
+    #[inline(always)]
+    fn feed(&mut self, c: Emitted, out: &mut Vec<TokenSpan>) {
+        let Emitted {
+            norm: nc,
+            base,
+            nstart: ns,
+            nend: ne,
+            start: os,
+            end: oe,
+        } = c;
+        if nc.is_alphanumeric() {
+            // Dấu nháy chỉ nối khi sau nó còn **chữ**. Sau nó là chữ số thì nó
+            // là dấu ngăn, và chữ số ấy mở một token mới.
+            if self.open && self.pending_apostrophe && !nc.is_alphabetic() {
+                self.close(out);
+            }
+            if !self.open {
+                self.open = true;
+                self.start = os;
+                self.nstart = ns;
+                self.letters = 0;
+                self.all_upper = true;
+                self.capitalized = base.is_uppercase();
+                self.has_digit = false;
+                self.internal_caps = false;
+                self.prev_lower = false;
+            }
+            self.pending_apostrophe = false;
+            self.nend = ne;
+            self.end = oe;
+            if base.is_alphabetic() {
+                self.letters += 1;
+                if base.is_uppercase() {
+                    if self.prev_lower {
+                        self.internal_caps = true;
+                    }
+                } else {
+                    self.all_upper = false;
+                }
+            }
+            self.prev_lower = base.is_lowercase();
+            if nc.is_ascii_digit() {
+                self.has_digit = true;
+            }
+        } else if self.open && (nc == '\'' || nc == '\u{2019}') {
+            // Nháy đơn nằm **giữa hai chữ** là một phần của từ, không phải dấu
+            // ngăn: tên của người Ê Đê, Cơ Ho, Cơ Tu dùng nó bên trong một
+            // thành tố — `H'Hen`, `K'Brồi`, `Bh'riu`. Tách ở đây thì dãy token
+            // đứt ngay giữa tên, và cả cái tên biến mất khỏi kết quả.
+            //
+            // Hai nháy liền nhau thì cái thứ nhất đã không nối được gì: đóng.
+            if self.pending_apostrophe {
+                self.close(out);
+            } else {
+                self.pending_apostrophe = true;
+            }
+        } else if self.open {
+            self.close(out);
+        }
+    }
+
+    fn close(&mut self, out: &mut Vec<TokenSpan>) {
+        out.push(TokenSpan {
+            start: self.start,
+            end: self.end,
+            nstart: self.nstart,
+            nend: self.nend,
+            capitalized: self.capitalized,
+            all_caps: self.letters > 1 && self.all_upper,
+            has_digit: self.has_digit,
+            internal_caps: self.internal_caps,
+        });
+        self.any_internal_caps |= self.internal_caps;
+        self.open = false;
+        self.pending_apostrophe = false;
+    }
+
+    /// Hết văn bản: token đang mở vẫn là một token.
+    fn finish(&mut self, out: &mut Vec<TokenSpan>) {
+        if self.open {
+            self.close(out);
+        }
+    }
 }
 
 /// Chuyển một ký tự thành dạng cơ sở, bỏ dấu.
@@ -36,12 +211,26 @@ pub struct Normalized {
 /// Dùng phân rã canonical của Unicode nên không phải tự bảo trì bảng dấu
 /// tiếng Việt; chỉ `đ`/`Đ` phải xử lý riêng vì nó không phân rã được.
 fn strip_char(c: char) -> Option<char> {
+    strip_char_cased(c).map(|(_, lower)| lower)
+}
+
+/// Như [`strip_char`], nhưng trả về **cả** dạng cơ sở chưa hạ chữ thường.
+///
+/// Dạng cơ sở ấy là chỗ duy nhất còn giữ thông tin hoa/thường sau khi bỏ dấu,
+/// và với văn bản Việt nó gần như luôn là một chữ ASCII: `Ễ` ra `E`, `Đ` ra `D`,
+/// `Ａ` ra `A`. Hỏi `is_uppercase` và `is_alphabetic` trên nó là hai phép so
+/// sánh, còn hỏi trên ký tự có dấu là một phép tìm nhị phân trong bảng Unicode.
+///
+/// Khoảng ba phần mười ký tự của văn xuôi tiếng Việt mang dấu, nên khác biệt ấy
+/// đo được **14,9 ms trên 2 MB** — hơn một phần năm toàn bộ thời gian phân tích.
+/// Xem mục 44 của `docs/verification.md`.
+fn strip_char_cased(c: char) -> Option<(char, char)> {
     // Lối tắt cho ASCII. Không phải tối ưu hoá sớm: ngữ liệu đo thực tế gần như
     // toàn ASCII, và mỗi phép kiểm phía dưới (dấu kết hợp, không hiện hình,
     // phân rã) đều trả lời "không" cho mọi byte ASCII. Mọi ký tự vô hình trong
     // `is_invisible` đều từ U+00AD trở lên, nên lối tắt này không bỏ sót cái nào.
     if c.is_ascii() {
-        return Some(c.to_ascii_lowercase());
+        return Some((c, c.to_ascii_lowercase()));
     }
     if is_combining_mark(c) || is_invisible(c) {
         return None;
@@ -51,7 +240,8 @@ fn strip_char(c: char) -> Option<char> {
         // U+0111, và bộ gõ cùng bộ chuyển mã hay nhầm hai cặp này. Không xử lý
         // thì "Ðặng" lặng lẽ không khớp "Đặng", mà nhìn bằng mắt thì giống nhau.
         // Gặp thật khi nhập một bộ dữ liệu tên bên ngoài.
-        'đ' | 'Đ' | 'ð' | 'Ð' => 'd',
+        'đ' | 'ð' => 'd',
+        'Đ' | 'Ð' => 'D',
         _ => {
             let mut first = None;
             decompose_canonical(c, |d| {
@@ -85,7 +275,7 @@ fn strip_char(c: char) -> Option<char> {
                     && !many
                     && d.is_ascii()
                 {
-                    return Some(d.to_ascii_lowercase());
+                    return Some((d, d.to_ascii_lowercase()));
                 }
             }
             base
@@ -93,7 +283,7 @@ fn strip_char(c: char) -> Option<char> {
     };
     // `to_lowercase` của Unicode có thể sinh nhiều ký tự (ví dụ 'İ'); lấy ký tự
     // đầu để giữ quan hệ 1 ký tự gốc -> tối đa 1 ký tự chuẩn hóa.
-    Some(base.to_lowercase().next().unwrap_or(base))
+    Some((base, base.to_lowercase().next().unwrap_or(base)))
 }
 
 /// Ký tự định dạng không hiện hình, không mang nghĩa cho việc so khớp.
@@ -148,8 +338,23 @@ fn hex_val(b: u8) -> u8 {
 
 impl Normalized {
     /// Chuẩn hóa `original`.
+    ///
+    /// Lượt này cũng tìm luôn biên token, nhưng bản này vứt chúng đi; bên trong
+    /// engine thì `Normalized::scan` giữ lại. Cả hai đều không phải API công
+    /// khai, nên ở đây không liên kết tới chúng.
     pub fn new(original: &str) -> Self {
-        Self::build(original, false)
+        Self::build(original, false).0
+    }
+
+    /// Như [`Normalized::new`], nhưng trả về cả biên token của chính lượt ấy.
+    ///
+    /// Biên token là **giàn giáo cho một bước**: nơi gọi dựng `Vec<Word>` từ
+    /// chúng rồi thả ngay, nên chúng không nằm trong đỉnh bộ nhớ cạnh các
+    /// `Vec<Finding>`. Giữ chúng trong `Normalized` thì đỉnh đội thêm 5 MB cho
+    /// mỗi 1,5 MB văn bản — 40,5× lên 45,4× — mà sau bước dựng ấy không ai còn
+    /// đọc tới. Xem mục 44 của `docs/verification.md`.
+    pub(crate) fn scan(original: &str, decode_percent: bool) -> (Self, Vec<TokenSpan>) {
+        Self::build(original, decode_percent)
     }
 
     /// Chuẩn hóa `original`, giải cả percent-encoding (`%20`, `%E1%BA%A7`).
@@ -161,24 +366,20 @@ impl Normalized {
     /// Span của kết quả vẫn trỏ vào văn bản **gốc** (dạng còn mã hóa), nên che
     /// vẫn thay đúng những byte đó.
     pub fn new_decoding_percent(original: &str) -> Self {
-        Self::build(original, true)
+        Self::build(original, true).0
     }
 
-    fn build(original: &str, decode_percent: bool) -> Self {
+    fn build(original: &str, decode_percent: bool) -> (Self, Vec<TokenSpan>) {
         let mut text = String::with_capacity(original.len());
         let mut starts = Vec::with_capacity(original.len());
         let mut ends = Vec::with_capacity(original.len());
+        // Không đặt trước chỗ cho token: cận trên đòi một lượt đếm riêng, mà
+        // lượt ấy chính là thứ phép gộp này bỏ đi. `TokenSpan` chỉ 20 byte nên
+        // vài lần nhân đôi rẻ hơn một lượt quét cả văn bản.
+        let mut tokens: Vec<TokenSpan> = Vec::with_capacity(original.len() / 5);
         let bytes = original.as_bytes();
         let mut buf: Vec<u8> = Vec::new();
-
-        let mut push = |base: char, s: u32, e: u32, text: &mut String| {
-            let before = text.len();
-            text.push(base);
-            for _ in before..text.len() {
-                starts.push(s);
-                ends.push(e);
-            }
-        };
+        let mut scan = TokenScan::default();
 
         let mut i = 0;
         while i < original.len() {
@@ -193,8 +394,28 @@ impl Normalized {
                     if let Ok(decoded) = std::str::from_utf8(&buf) {
                         let (s, e) = (i as u32, (i + run) as u32);
                         for c in decoded.chars() {
-                            if let Some(base) = strip_char(c) {
-                                push(base, s, e, &mut text);
+                            if let Some((base, lower)) = strip_char_cased(c) {
+                                let ns = text.len() as u32;
+                                text.push(lower);
+                                for _ in ns as usize..text.len() {
+                                    starts.push(s);
+                                    ends.push(e);
+                                }
+                                // Cờ viết hoa đọc ký tự **đã giải mã**, không
+                                // phải chuỗi escape: `%54%68%69` là "Thi", và
+                                // nói nó không viết hoa thì sai. Chỉ khác bản cũ
+                                // ở chế độ giải mã, và khác theo chiều đúng hơn.
+                                scan.feed(
+                                    Emitted {
+                                        norm: lower,
+                                        base,
+                                        nstart: ns,
+                                        nend: text.len() as u32,
+                                        start: s,
+                                        end: e,
+                                    },
+                                    &mut tokens,
+                                );
                             }
                         }
                         i += run;
@@ -203,18 +424,48 @@ impl Normalized {
                 }
             }
             let c = original[i..].chars().next().expect("biên ký tự hợp lệ");
-            if let Some(base) = strip_char(c) {
-                push(base, i as u32, (i + c.len_utf8()) as u32, &mut text);
+            if let Some((base, lower)) = strip_char_cased(c) {
+                let (s, e) = (i as u32, (i + c.len_utf8()) as u32);
+                let ns = text.len() as u32;
+                text.push(lower);
+                for _ in ns as usize..text.len() {
+                    starts.push(s);
+                    ends.push(e);
+                }
+                scan.feed(
+                    Emitted {
+                        norm: lower,
+                        base,
+                        nstart: ns,
+                        nend: text.len() as u32,
+                        start: s,
+                        end: e,
+                    },
+                    &mut tokens,
+                );
             }
             i += c.len_utf8();
         }
+        scan.finish(&mut tokens);
 
-        Self {
-            text,
-            starts,
-            ends,
-            original_len: original.len(),
-        }
+        (
+            Self {
+                any_internal_caps: scan.any_internal_caps,
+                text,
+                starts,
+                ends,
+                original_len: original.len(),
+            },
+            tokens,
+        )
+    }
+
+    /// Có token nào bị máy làm hỏng chữ hoa không ("nhUNG").
+    ///
+    /// Gần như luôn `false`. `person` hỏi câu này trước khi dò cửa sổ token, và
+    /// một câu trả lời cho cả văn bản thay được hàng nghìn lượt dò.
+    pub(crate) fn any_internal_caps(&self) -> bool {
+        self.any_internal_caps
     }
 
     /// Chuỗi đã chuẩn hóa.
@@ -436,6 +687,54 @@ mod tests {
         assert_eq!(n.to_original(2..99), 2..3);
         let empty = Normalized::new("");
         assert_eq!(empty.to_original(0..0), 0..0);
+    }
+
+    /// Cờ hoa/thường đọc **dạng cơ sở**, nên dấu không che được nó.
+    ///
+    /// Đây là chỗ dễ hỏng lặng lẽ nhất của phép gộp: `Đ` không phân rã được nên
+    /// nó đi qua một nhánh riêng, và nhánh ấy trước đây trả thẳng `'d'` — mất
+    /// sạch hoa/thường. Mất cờ `capitalized` thì `name_shaped` trả `false` và
+    /// **mọi cái tên mở đầu bằng Đ biến khỏi kết quả**, không một test nào khác
+    /// đỏ. Xem mục 44 của `docs/verification.md`.
+    #[test]
+    fn case_flags_survive_the_diacritics() {
+        let cases: &[(&str, bool, bool)] = &[
+            // nguyên văn, capitalized, all_caps
+            ("Đặng", true, false),
+            ("ĐẶNG", true, true),
+            ("đặng", false, false),
+            ("Ðặng", true, false), // `Ð` U+00D0 (eth), nhìn y hệt
+            ("Nguyễn", true, false),
+            ("NGUYỄN", true, true),
+            ("Ễ", true, false),   // một chữ cái: `all_caps` đòi hơn một
+            ("ＡＢ", true, true), // fullwidth, bỏ dấu ra `ab`
+            ("a1", false, false),
+        ];
+        for (raw, capitalized, all_caps) in cases {
+            let t = Normalized::scan(raw, false).1;
+            assert_eq!(t.len(), 1, "{raw:?} phải là một token: {t:?}");
+            assert_eq!(t[0].capitalized, *capitalized, "capitalized của {raw:?}");
+            assert_eq!(t[0].all_caps, *all_caps, "all_caps của {raw:?}");
+        }
+    }
+
+    #[test]
+    fn mangled_caps_are_marked_once_for_the_whole_text() {
+        let (plain, plain_toks) = Normalized::scan("Công việc tuần này đã xong", false);
+        assert!(!plain.any_internal_caps());
+        assert!(plain_toks.iter().all(|t| !t.internal_caps));
+
+        let (mangled, mangled_toks) = Normalized::scan("VÕ thị HỒNG nhUNG", false);
+        assert!(mangled.any_internal_caps());
+        let marked: Vec<bool> = mangled_toks.iter().map(|t| t.internal_caps).collect();
+        assert_eq!(marked, vec![false, false, false, true]);
+
+        // Ký tự không hiện hình chen giữa chữ thường và chữ hoa **không** xóa
+        // được dấu vết: mắt không thấy nó, nên phép so khớp cũng không được
+        // thấy — cùng luật mà `is_invisible` theo. Bản cũ đọc nguyên văn nên một
+        // dấu nối mềm của Word là đủ làm `nhUNG` trông lành lặn.
+        let hidden = Normalized::new("nh\u{00ad}UNG");
+        assert!(hidden.any_internal_caps());
     }
 
     #[test]

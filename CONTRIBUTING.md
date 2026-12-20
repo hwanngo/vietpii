@@ -49,6 +49,17 @@ bộ token cho từng cụm, và một tài liệu 2 MB tụt xuống 0,35 MB/s 
 đo chất lượng vẫn y nguyên. Cột `×` trong test đó phải ở khoảng 1,0; tiến tới 2,0
 là bậc hai.
 
+### Nếu bạn sửa đường đi của mỗi token hay mỗi byte, chạy thêm bộ đo bộ nhớ
+
+```bash
+cargo test --release -p vietpii --test memory -- --ignored --nocapture
+```
+
+`docs/performance.md` công bố "đỉnh khoảng 40 lần kích thước đầu vào" và dựa vào
+đó để khuyên người dùng cắt nhỏ tài liệu lớn. Một trường thêm vào `Word` hay một
+`Vec` sống hết lần gọi là đủ để con số ấy trôi, và không test nào khác thấy.
+Không có ngưỡng đỏ: đọc cột `đỉnh / vào` và so với bảng trong tài liệu.
+
 ## Dữ liệu
 
 **Không bao giờ thêm dữ liệu cá nhân thật vào kho này**, kể cả dữ liệu đang công

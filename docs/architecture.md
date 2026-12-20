@@ -131,8 +131,9 @@ phải dùng `partition_point` (helper `words_in` trong `address.rs`), không ph
 
 ## Hiệu năng
 
-Xem [`performance.md`](performance.md). Tóm tắt: bốn lỗi `O(n²)` đã sửa (ba lúc
-đầu, một trong recognizer địa chỉ tìm ra khi soát tài liệu) đưa thông lượng lên
-**12,7 MB/s** trên văn bản dày PII và **27,7 MB/s** ở mật độ thực tế, một nhân.
-Nút thắt còn lại không phải một khâu nào cả, mà là việc có chín lượt quét nối
-tiếp — khâu đắt nhất, recognizer tên người, chỉ chiếm 21,1%.
+Xem [`performance.md`](performance.md). Tóm tắt: bốn lỗi `O(n²)` đã sửa, rồi một
+đợt **gộp các lượt quét** đưa thông lượng lên **15,8 MB/s** trên văn bản dày PII
+và **≈ 50 MB/s** ở mật độ thực tế, một nhân — sát vạch mục tiêu. Chuẩn hóa
+và tách token nay là một lượt, năm mẫu của `pattern.rs` dùng chung một lượt
+token, và hai lượt quét toàn văn bản không cần tồn tại đã bị bỏ. Trên văn bản dày
+thì khâu đắt nhất vẫn là recognizer tên người (24,2%).

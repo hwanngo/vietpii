@@ -11,27 +11,29 @@ cargo test -p vietpii --release profile_stages -- --ignored --nocapture
 MacBook Pro M1 Max, **một nhân**, chế độ chỉ-luật. Criterion báo theo MiB/s; cột
 dưới đã đổi sang MB/s.
 
-| Phép đo | MiB/s | MB/s |
-|---|---:|---:|
-| `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 26,42 | **27,7** |
-| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 12,09 | 12,7 |
-| `redact` + bí danh | 10,50 | 11,0 |
-| chỉ khâu chuẩn hóa | 164,3 | 172,3 |
-| chỉ khâu bỏ dấu | 287,4 | 301,3 |
-| dựng engine | — | 0,48 µs |
+| Phép đo | MiB/s | MB/s | bản trước |
+|---|---:|---:|---:|
+| `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 47,64 | **≈ 50** | 27,7 |
+| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 15,08 | 15,8 | 12,7 |
+| `redact` + bí danh | 12,46 | 13,1 | 11,0 |
+| chuẩn hóa **cộng tách token** | 117,8 | 123,5 | 172,3 + 93,0 nối tiếp |
+| chỉ khâu bỏ dấu | 272,2 | 285,4 | 301,3 |
+| dựng engine | — | 0,48 µs | 0,48 µs |
 
-Mục tiêu thiết kế là **≥ 50 MB/s mỗi nhân**. **Chưa đạt**: còn thiếu
-khoảng 1,8 lần trên văn bản thực tế.
+Mục tiêu thiết kế là **≥ 50 MB/s mỗi nhân**. Hai lần chạy Criterion cho khoảng
+tin cậy **49,92–50,03 MB/s**, tức bộ đo **không phân biệt được "vừa đạt" với
+"vừa hụt"**. Đừng đọc nó thành "đạt mục tiêu rồi, xong". Trên máy khác hay với
+ngữ liệu khác nó sẽ rơi xuống dưới, và bảng mục tiêu ở `docs/evaluation.md` ghi
+nó bằng ⚠️ chứ không phải ✅.
 
-Hai khâu chuẩn hóa nhanh lên đáng kể so với bản ghi trước (152,9 → 172,3 và
-255,5 → 301,3 MB/s) nhờ một lối tắt ASCII trong `strip_char`: ngữ liệu đo gần như
-toàn ASCII, mà mọi phép kiểm phía dưới — dấu kết hợp, ký tự không hiện hình, phân
-rã — đều trả lời "không" cho byte ASCII. Còn `analyze` thì **chậm đi** so với bản
-ghi trước (32,3 → 27,7 trên văn xuôi), vì từ đó đến nay thêm vài bộ nhận và vài
-cổng kiểm: `GEO_LOCATION` một mình lấy 1–2%, phần còn lại là các bản vá chính xác
-trước đó. Đổi thông lượng lấy recall là đổi đúng chiều cho một công cụ che PII,
-nhưng nó đi xa dần mục tiêu 50 MB/s, và mục cuối tài liệu này nói vì sao chỉ
-*gộp các lượt quét* mới kéo lại được.
+Dòng "chuẩn hóa cộng tách token" không so trực tiếp được với bản trước, vì hai
+khâu ấy nay là **một**. Trước đây chúng là 172,3 và 93,0 MB/s nối tiếp nhau, tức
+tương đương 60,4 MB/s cho cả đôi; nay là 123,5.
+
+`fold` **chậm đi 5,4%** (301,3 → 285,4). Đó là giá của việc `strip_char` nay gọi
+qua `strip_char_cased` và trả về một cặp ký tự thay vì một. Thử gắn `#[inline]`
+cho hàm bao thì chỉ lấy lại được 0,35%, nên đã bỏ: giữ một thuộc tính không làm
+gì chỉ tổ khiến người đọc sau phải đi hỏi vì sao nó ở đó.
 
 ```bash
 cargo bench -p vietpii --bench throughput
@@ -43,29 +45,29 @@ cargo test --release -p vietpii --test scaling -- --ignored --nocapture
 
 ## Thời gian đi đâu
 
-2,00 MB văn bản dày PII → 45 382 ứng viên, 42 222 kết quả, 47 772 lượt khớp từ
-khóa, 71 650 dãy số, 358 416 token:
+2,00 MB văn bản dày PII → 45 434 ứng viên, 42 240 kết quả, 48 107 lượt khớp từ
+khóa, 71 533 dãy số, 358 245 token:
 
-| Khâu | ms | MB/s | % |
-|---|---:|---:|---:|
-| chuẩn hóa | 13,0 | 154 | 7,8% |
-| quét từ khóa (Aho–Corasick) | 10,0 | 199 | 6,0% |
-| tách dãy chữ số | 6,2 | 321 | 3,7% |
-| tách token | 22,4 | 89 | 13,5% |
-| recognizer số | 23,1 | 87 | 13,9% |
-| recognizer mẫu | 16,0 | 125 | 9,6% |
-| **recognizer tên người** | **35,1** | 57 | **21,1%** |
-| recognizer địa chỉ | 24,6 | 81 | 14,8% |
-| giải quyết chồng lấn | 15,9 | 126 | 9,5% |
-| **tổng** | **166,4** | **12,0** | |
+| Khâu | ms | MB/s | % | trước |
+|---|---:|---:|---:|---:|
+| chuẩn hóa **+ tách token** | 18,5 | 108 | 13,4% | 13,0 + 22,4 |
+| quét từ khóa (Aho–Corasick) | 10,0 | 199 | 7,3% | 10,0 |
+| tách dãy chữ số | 6,1 | 330 | 4,4% | 6,2 |
+| dựng danh sách token | 2,4 | 828 | 1,7% | — |
+| recognizer số | 22,6 | 89 | 16,3% | 23,1 |
+| recognizer mẫu | 8,3 | 241 | 6,0% | 16,0 |
+| **recognizer tên người** | **33,5** | 60 | **24,2%** | 35,1 |
+| recognizer địa chỉ | 20,6 | 97 | 14,9% | 24,6 |
+| giải quyết chồng lấn | 16,1 | 124 | 11,7% | 15,9 |
+| **tổng** | **138,2** | **14,5** | | 166,4 |
 
-Không khâu nào là nút thắt: từng khâu chạy 57–321 MB/s, nhưng có chín khâu nối
-tiếp nhau. **Trần của kiến trúc hiện tại là khoảng 12 MB/s trên văn bản dày**, và
-đạt 50 MB/s sẽ phải *gộp các lượt quét* lại chứ không tối ưu từng khâu. Khâu đắt
-nhất giờ là recognizer tên người (21,1%).
+Vẫn không khâu nào là nút thắt, và khâu đắt nhất vẫn là recognizer tên người
+(24,2%) — trên văn bản **dày** thì nó phải làm thật, không có đường tắt nào.
 
-Khâu `recognizer mẫu` lên 6,7 → 16,0 ms là chỗ `GEO_LOCATION` nằm, cùng với IPv6
-và MAC thêm vào trước đó. Nó vẫn chạy 125 MB/s, tức vẫn không phải nút thắt.
+Bảng này là văn bản **dày PII**, nơi phần lớn thời gian nằm ở các recognizer. Mục
+tiêu 50 MB/s đo trên văn xuôi mật độ thực tế, nơi phân bố khác hẳn: ở đó các
+recognizer gần như không có gì để làm, nên tiền xử lý chiếm 59% thời gian. Đó là
+lý do phép gộp ở mục dưới lãi nhiều trên văn xuôi (+80%) mà chỉ lãi 25% ở đây.
 
 ### Vì sao không chạy regex trên toàn văn bản
 
@@ -86,17 +88,34 @@ lượt quét đã có.
 
 ## Bộ nhớ: đỉnh khoảng 40 lần kích thước đầu vào
 
+```bash
+cargo test --release -p vietpii --test memory -- --ignored --nocapture
+```
+
 Đo bằng một `GlobalAlloc` đếm, lấy **đỉnh bộ nhớ sống** trong một lần `analyze`,
-trên ngữ liệu **dày đặc PII** (27 460 kết quả cho 1,47 MB):
+trên ngữ liệu **dày đặc PII**:
 
 | byte vào | đỉnh | đỉnh / vào | số lần cấp phát | kết quả |
 |---:|---:|---:|---:|---:|
-| 193 066 | 7,7 MB | 41,9× | 56 818 | 3 481 |
-| 386 132 | 15,0 MB | 40,6× | 113 601 | 6 922 |
-| 772 264 | 29,9 MB | 40,6× | 227 144 | 13 749 |
-| 1 544 527 | 59,7 MB | **40,5×** | 452 930 | 27 460 |
+| 193 106 | 9,5 MB | 49,2× | 80 327 | 3 553 |
+| 386 182 | 16,0 MB | 41,4× | 110 583 | 7 066 |
+| 772 139 | 31,9 MB | 41,4× | 221 133 | 14 098 |
+| 1 544 128 | 63,9 MB | **41,4×** | 441 764 | 28 069 |
 
-Hệ số **không đổi theo kích thước**, nên bộ nhớ tuyến tính. Hệ quả thực tế:
+Hệ số **không đổi theo kích thước** từ 386 KB trở lên, nên bộ nhớ tuyến tính.
+Hàng đầu cao hơn vì các bảng tra tĩnh (từ điển, automaton) được dựng lười trong
+lần gọi đầu tiên và tính vào đỉnh của nó.
+
+Bản ghi trước là **40,5×** (59,7 MB cho 1,54 MB). Phần chênh phần lớn là ngữ
+liệu: bộ sinh đổi từ lúc đó nên cùng kích thước nay cho 28 069 kết quả thay vì
+27 460, mà đỉnh đi theo **số kết quả**. Phần còn lại là `Vec<TokenSpan>` của lượt
+gộp; để nó sống hết lần gọi thì đỉnh lên **45,4×**, nên nơi gọi thả nó ngay sau
+khi dựng xong `Vec<Word>` (xem `Normalized::scan`). Mục 44 của
+`docs/verification.md` ghi lại chỗ này — và ghi cả việc bộ đo này trước đây là
+một đoạn dùng-một-lần rồi xoá đi, nên con số 40× đã trôi 12% mà không có gì báo.
+Nay nó ở lại trong `tests/memory.rs`.
+
+Hệ quả thực tế:
 
 - Tài liệu vài trăm KB: không ai để ý.
 - **Tài liệu 100 MB trong một lần gọi: khoảng 4 GB đỉnh.** Hãy cắt nhỏ rồi gọi
@@ -120,9 +139,13 @@ phát), chứ không phải bằng suy đoán:
 dung lượng nhảy lên 434 842, tức 31 MB cho 19 MB dữ liệu. `digit_runs()` thì
 dùng `Vec::new()`, không đặt trước gì, nhân đôi từ 1 lên 65 536.
 
-Cả hai nay đếm trước một lượt và đặt **cận trên**. Đây là cận trên chứ không phải
-ước lượng: cả hai vòng đều có quy tắc **gộp** (nháy đơn giữa hai chữ trong tên Ê
-Đê, dấu ngăn trong dãy số), và gộp chỉ làm giảm số phần tử.
+Cả hai lúc ấy đếm trước một lượt và đặt **cận trên**. Đây là cận trên chứ không
+phải ước lượng: cả hai vòng đều có quy tắc **gộp** (nháy đơn giữa hai chữ trong
+tên Ê Đê, dấu ngăn trong dãy số), và gộp chỉ làm giảm số phần tử.
+
+Lượt đếm trước của `words()` **không còn**: phép gộp ở mục dưới tìm biên token
+ngay trong lượt chuẩn hóa, nên `Vec<Word>` nay đặt trước con số **đúng**, không
+phải cận trên. `digit_runs()` vẫn đếm trước như mô tả ở đây.
 
 | | trước | sau |
 |---|---:|---:|
@@ -164,7 +187,9 @@ Hai hướng còn lại, chưa ai thử:
 
 - **`Word` nặng 72 byte** và có cả `start/end/nstart/nend` lẫn hai lát `&str`.
   Hai lát đó về nguyên tắc suy ra được từ các offset, tức bớt 16 byte mỗi token —
-  nhưng đó là đổi thiết kế, đụng nhiều chỗ.
+  nhưng đó là đổi thiết kế, đụng khoảng 70 chỗ. Lượt gộp nay dựng trước một
+  `Vec<TokenSpan>` 20 byte mỗi token rồi mới cắt lát thành `Vec<Word>`, nên biên
+  token đã nằm ở dạng gọn; thứ còn thiếu chỉ là cho recognizer đọc thẳng dạng ấy.
 - **Nhiều bản sao `Vec<Finding>`**: 28,6 MB cho 27 460 kết quả là vì pipeline
   chép qua chép lại. Gộp các bước lại sẽ bớt, và cũng là việc cần cho mục tiêu
   50 MB/s.
@@ -244,11 +269,135 @@ lượng xử lý 2,57 MB trong 41 ms — khoảng **63 MB/s** tổng cộng. Ch
 hoạch là *mỗi nhân*, nên con số này không thay thế được nó, và nó cũng không nói
 gì về tốc độ một nhân.
 
-## Đạt 50 MB/s sẽ cần gì
+## Gộp các lượt quét: dự đoán sai ở đâu, và lãi thật ở đâu
 
-Gộp chuẩn hóa, tách token và tách dãy chữ số thành **một** lượt (ba lượt hiện
-nay đọc cùng một bộ nhớ ba lần, cộng lại 41,6 ms = 25% thời gian), và cho
-recognizer tên người/địa chỉ dùng chung một lượt quét thay vì mỗi cái một lượt
-(cộng lại 59,7 ms = 36%). Ước tính 2–2,5 lần. Đây là việc của 0.2;
-không nên làm trước khi kiến trúc nhận diện đã ổn định, vì gộp lượt quét làm mã
-khó sửa hơn hẳn.
+Bản ghi trước của mục này dự đoán **2–2,5 lần** từ hai việc: gộp chuẩn hóa, tách
+token và tách dãy chữ số thành một lượt, rồi cho recognizer tên người và địa chỉ
+dùng chung một lượt. Kết quả thật là **1,80 lần** trên văn xuôi (27,7 → ≈ 50
+MB/s) và **1,25 lần** trên văn bản dày — nhưng gần như **không** từ hai việc ấy.
+Dự đoán đúng về việc cần làm, sai về lý do.
+
+Đo trên 2 MB văn xuôi, trước khi sửa, để biết thời gian thật sự nằm đâu:
+
+| Khâu | ms | % |
+|---|---:|---:|
+| tách token | 22,6 | 31% |
+| chuẩn hóa | 12,8 | 17% |
+| recognizer mẫu | 11,1 | 15% |
+| recognizer tên người | 8,8 | 12% |
+| recognizer địa chỉ | 7,2 | 10% |
+| quét từ khóa | 5,7 | 8% |
+| tách dãy chữ số | 1,9 | 3% |
+| recognizer số | 1,4 | 2% |
+
+**Tiền xử lý chiếm 59%**, không phải 25% như bản ghi cũ nói — con số cũ đo trên
+văn bản dày, nơi các recognizer lấn át. Mục tiêu 50 MB/s thì đo trên văn xuôi.
+Đo sai ngữ liệu là sai ngay chỗ để nhìn.
+
+### Gộp chuẩn hóa với tách token: tự nó không lãi gì
+
+Hai khâu ấy duyệt đúng một dãy ký tự, nên gộp lại là đúng. Gộp xong: `words`
+22,6 → 1,1 ms, còn `normalize` 12,8 → 35,4 ms. Tổng **35,4 → 36,5**. Tệ hơn.
+
+Cái gộp lại đem đến thứ khác: nó **phơi ra** thủ phạm. Hai cờ `capitalized` và
+`all_caps` hỏi `char::is_uppercase` và `char::is_alphabetic` trên ký tự **gốc**,
+tức ký tự còn dấu. Với ASCII hai hàm ấy là hai phép so sánh; với `ễ`, `ầ`, `ộ`
+chúng là một phép tìm nhị phân trong bảng Unicode. Văn xuôi tiếng Việt có khoảng
+ba phần mười ký tự mang dấu.
+
+Bỏ hẳn phép tính cờ: `normalize` 35,4 → 13,8 ms. **14,9 ms nằm ở đó**, tức 20%
+toàn bộ thời gian phân tích, cho hai bit thông tin mỗi token.
+
+Chỗ sửa thì sẵn có: `strip_char` vốn đã tính ra **dạng cơ sở** của ký tự trên
+đường bỏ dấu — `Ễ` ra `E`, `Ａ` ra `A` — và dạng ấy gần như luôn là ASCII. Tách
+nó thành `strip_char_cased` trả về cả cặp, rồi hỏi hoa/thường trên dạng cơ sở:
+`normalize` về **14,9 ms**, và tổng 73,6 → 54,3 ms.
+
+Bản cũ cũng trả giá này, chỉ là trong `words` chứ không trong `normalize`. Phép
+gộp không sửa nó; phép gộp làm nó hiện ra.
+
+Một cái bẫy trong lúc sửa, đã có test canh: `Đ` không phân rã được nên nó đi qua
+một nhánh riêng, mà nhánh ấy trả thẳng `'d'` — mất sạch hoa/thường. Nếu để
+nguyên thì `capitalized` của `Đặng` thành `false`, `name_shaped` trả `false`, và
+**mọi cái tên mở đầu bằng Đ biến khỏi kết quả** mà không một test nào khác đỏ.
+Xem `case_flags_survive_the_diacritics`.
+
+### Recognizer tên người và địa chỉ: không có lượt nào để chung
+
+Hai bộ này không quét cùng một thứ. `person` đi theo **dãy token**, `address`
+chạy một Aho–Corasick **riêng** trên chuỗi chuẩn hóa rồi gom cụm. Ghép chúng lại
+không phải là gộp một lượt, mà là viết lại cả hai.
+
+Cái đáng sửa ở `person` nằm chỗ khác: nó dò một **cửa sổ** token chỉ để biết văn
+bản có bị máy làm hỏng chữ hoa không ("nhUNG"), và cửa sổ ấy chạy tới hết cụm
+liền mạch dấu cách — tức cả câu. Mỗi chữ hoa đầu câu kéo theo một lượt đi hết câu
+rồi vứt đi. Câu trả lời nay tính một lần cho cả văn bản, ngay trong lượt gộp
+(`Normalized::any_internal_caps`), và không văn bản nào hỏng chữ hoa thì không cửa
+sổ nào có. `person` 8,8 → 5,7 ms.
+
+Hoãn việc dò lại tới đúng lúc cần thì **không** ăn thua — đã thử trước, lãi 0,06
+ms — vì `j` dừng ngay ở token thứ hai và hỏi ngay.
+
+### Hai lượt quét toàn văn bản không cần tồn tại
+
+Tìm trong lúc đo, không phải trong kế hoạch:
+
+- **`ipv6_addresses` phân loại từng byte** của cả văn bản, với tập ứng viên là
+  hex + `:` + `.`. Mà `a`–`f` vừa là chữ số hex vừa là chữ cái rất thường gặp
+  trong tiếng Việt, nên nó dựng một ứng viên ở gần như mọi từ rồi vứt đi:
+  **7,9 ms**, nhiều hơn tất cả các mẫu còn lại của `pattern.rs` cộng lại.
+  `is_ipv6_address` đòi ít nhất hai dấu hai chấm, nên mọi địa chỉ đều mọc ra được
+  từ một dấu hai chấm. Đổi sang `match_indices(':')`: **0,16 ms**.
+- **`pattern.rs` duyệt danh sách token năm lần**, mỗi mẫu một lượt. `Word` nặng
+  72 byte và 2 MB có 358 nghìn token, tức 26 MB mỗi lượt, 130 MB cho năm lượt —
+  cho một việc mà mỗi mẫu chỉ cần vài byte đầu của token. Gộp thành một lượt:
+  `pattern` 11,1 → 9,4 ms, rồi cùng với bản vá IPv6 còn **5,6 ms**. Cổng vào của
+  năm mẫu loại trừ nhau gần hết, nên vòng chung không nặng hơn một vòng riêng.
+
+Và một phép cấp phát trên đường nóng: `address::find_signals` dựng một `Vec<&str>`
+cho **mỗi lần khớp** chỉ để gọi `accent_confidence`, trong khi bản
+`accent_confidence_prepared` — vốn có sẵn, viết đúng cho việc này — không cấp
+phát gì và nhận thẳng `&[String]`. Dạng bỏ dấu mà nó cần chính là đoạn vừa khớp
+trên chuỗi chuẩn hóa. `address` 7,2 → 6,4 ms.
+
+### Tổng kết
+
+| | ms / 2 MB văn xuôi | MB/s |
+|---|---:|---:|
+| trước | 73,6 | 28,5 |
+| gộp chuẩn hóa + tách token | 68,2 | 30,8 |
+| hỏi hoa/thường trên dạng cơ sở | 54,3 | 38,6 |
+| gộp năm lượt token của `pattern` | 52,7 | 39,8 |
+| `any_internal_caps` cho cả văn bản | 50,2 | 41,8 |
+| IPv6 mọc từ dấu hai chấm | 46,4 | 45,2 |
+| `accent_confidence_prepared` | 45,6 | 45,9 |
+
+Dòng thứ hai đã gồm cả `#[inline(always)]` cho hàm nhận ký tự và một lần đặt
+trước dung lượng cho danh sách biên token; thiếu hai thứ đó thì phép gộp **lỗ**,
+73,6 → 76,7 ms.
+
+Cột này đo bằng một bộ đo dùng-một-lần trên ngữ liệu thưa, lặp 20 lần mỗi khâu —
+`profile_stages` của kho chỉ đo ngữ liệu dày. Con số chính thức ≈ 50 MB/s là của
+Criterion, đo kỹ hơn, nên hai cột không trùng khít.
+
+Độ chính xác **không đổi một chữ số nào** ở cả hai bộ đánh giá: dữ liệu sinh
+0,977 / 0,974 / 0,976, bộ viết tay micro 0,961 / 0,928 / 0,944, macro F1 0,919.
+Test tỷ lệ vẫn tuyến tính.
+
+### Còn lại gì
+
+Hai khâu Aho–Corasick vẫn là **hai lượt riêng** trên cùng chuỗi chuẩn hóa:
+`Context::scan` (5,7 ms) và `address::find_signals`. Gộp chúng là phép gộp lớn
+cuối cùng còn lại, và cũng là phép rủi ro nhất: hai automaton dùng `MatchKind`
+khác nhau — `Standard` cho phép khớp chồng lấn, `LeftmostLongest` cho địa chỉ —
+nên gộp lại đòi tự cài lại phép chọn leftmost-longest. Đó là loại thay đổi làm
+lệch độ chính xác một cách lặng lẽ. **Chưa làm, và không nên làm chỉ để lấy thêm
+vài phần trăm khi đã chạm vạch.**
+
+Bảng ánh xạ byte-sang-byte của `Normalized` tốn 8 byte cho mỗi byte văn bản đã
+chuẩn hóa (`starts` và `ends`, mỗi cái một `u32`). Trên 2 MB là 16 MB ghi vào bộ
+nhớ, và khoảng 7,4 ms trong số 14,9 ms của khâu chuẩn hóa là nó cùng danh sách
+token. Nay mà phép tra chính — mỗi token một lần — đã biến mất cùng phép gộp,
+bảng ấy chỉ còn được dùng thưa thớt, nên một dạng nén (chỉ ghi chỗ ánh xạ **lệch**
+khỏi đồng nhất) có thể rẻ hơn. Chưa đo, và nó đổi `to_original` từ O(1) sang
+O(log n).

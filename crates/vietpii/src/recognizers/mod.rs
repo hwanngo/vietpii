@@ -3,6 +3,11 @@
 //! Mọi recognizer chạy trên cùng một [`Doc`], nên văn bản chỉ được chuẩn hóa,
 //! quét từ khóa và tách token **một lần** cho cả bộ. Đó là lý do engine xử lý
 //! được hàng chục MB mỗi giây ở chế độ chỉ-luật.
+//!
+//! Việc tách token không còn là một lượt riêng: nó đi **chung lượt** với chuẩn
+//! hóa, vì cả hai duyệt đúng một dãy ký tự (xem
+//! [`crate::normalize::TokenSpan`]). [`scan::words`] chỉ còn cắt lát theo biên
+//! đã ghi lại.
 
 mod address;
 mod numeric;

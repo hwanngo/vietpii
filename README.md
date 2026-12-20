@@ -428,8 +428,10 @@ số liệu thật — xem [`docs/evaluation.md`](docs/evaluation.md).
 Ba lớp canh bất biến về span: unit test, property test và fuzz — lần chạy gần
 nhất 2,38 triệu lượt không có panic nào ([`docs/fuzzing.md`](docs/fuzzing.md)).
 
-Thông lượng: **32 MB/s** một nhân trên văn xuôi mật độ PII thực tế, 14 MB/s trên
-văn bản dày đặc PII. Mục tiêu thiết kế là 50 MB/s — **chưa đạt**.
+Thông lượng: **≈ 50 MB/s** một nhân trên văn xuôi mật độ PII thực tế, 15,8 MB/s
+trên văn bản dày đặc PII. Mục tiêu thiết kế là 50 MB/s, và số đo nằm **sát vạch**
+(49,92–50,03 qua hai lần chạy), nên đừng coi là đã vượt — xem
+[`docs/performance.md`](docs/performance.md).
 
 Bộ nhớ: đỉnh khoảng **40 lần kích thước đầu vào** trên văn bản dày PII, tuyến
 tính theo độ dài. Tài liệu vài trăm KB thì không ai để ý; **một tài liệu 100 MB

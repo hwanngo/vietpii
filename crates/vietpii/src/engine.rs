@@ -124,14 +124,14 @@ impl Engine {
         if text.is_empty() || self.entities.is_empty() {
             return Vec::new();
         }
-        let norm = if self.decode_percent {
-            Normalized::new_decoding_percent(text)
-        } else {
-            Normalized::new(text)
-        };
+        let (norm, spans) = Normalized::scan(text, self.decode_percent);
         let ctx = Context::scan(&norm);
         let runs = recognizers::digit_runs(text);
-        let words = recognizers::words(text, &norm);
+        let words = recognizers::words(text, &norm, &spans);
+        // Biên token là giàn giáo cho đúng dòng trên; thả ngay để nó không nằm
+        // trong đỉnh bộ nhớ cạnh các `Vec<Finding>`. `Vec<Word>` mượn `text` và
+        // `norm`, không mượn `spans`.
+        drop(spans);
         let doc = Doc {
             text,
             norm: &norm,

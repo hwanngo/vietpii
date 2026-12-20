@@ -39,10 +39,10 @@ mod tests {
             }};
         }
 
-        let norm = time!("normalize", Normalized::new(&text));
+        let (norm, spans) = time!("normalize", Normalized::scan(&text, false));
         let ctx = time!("context scan", Context::scan(&norm));
         let runs = time!("digit_runs", recognizers::digit_runs(&text));
-        let words = time!("words", recognizers::words(&text, &norm));
+        let words = time!("words", recognizers::words(&text, &norm, &spans));
 
         let doc = Doc {
             text: &text,
