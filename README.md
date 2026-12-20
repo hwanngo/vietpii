@@ -516,12 +516,14 @@ thử nghiệm do chính tổ chức thẻ công bố.
 - Một số bảng tra cứu chưa đối chiếu văn bản gốc
   ([`docs/verification.md`](docs/verification.md)).
 - Đã phát hành `0.1.0-rc.5` lên crates.io (`vietpii`, `vietpii-cli`,
-  `vietpii-llm`), PyPI (`vietpii`, `vietpii-llm`), npm (`vietpii-wasm`) và
-  RubyGems (`vietpii`, năm bản platform cộng một bản chung). **Chưa** lên Maven
-  Central và NuGet; cả hai gói ấy đính kèm ở Releases. NuGet còn chờ một secret
-  `NUGET_USER` cùng một publishing policy cho phép đẩy gói **mới**.
-- Trên npm, `vietpii-wasm@next` trỏ `0.1.0-rc.5`, còn `latest` **còn ở bản
-  trước** cho tới khi được chuyển bằng tay — nên ngay sau một bản mới,
+  `vietpii-llm`), PyPI (`vietpii`, `vietpii-llm`) và RubyGems (`vietpii`, năm bản
+  platform cộng một bản chung). **Chưa** lên Maven Central và NuGet; cả hai gói ấy
+  đính kèm ở Releases. NuGet còn chờ một secret `NUGET_USER` cùng một publishing
+  policy cho phép đẩy gói **mới**.
+- Trên npm, đường ống chạy `npm stage publish`, nên mỗi bản dừng ở trạng thái
+  **staged** và chỉ lên chợ sau khi được duyệt bằng 2FA trong giao diện npm — một
+  bước mà CI không làm thay được. `next` nhận bản mới ngay khi duyệt xong, còn
+  `latest` vẫn phải chuyển bằng tay sau đó, nên ngay sau một bản mới
   `npm install vietpii-wasm` chưa chắc lấy bản mới nhất. Trước rc.4 thì `latest`
   mắc tận `0.1.0-rc.2` — bản không chạy được trong Node và không có README — vì
   rc.2 chiếm thẻ ấy từ trước khi đường ống biết rằng một prerelease không nên
