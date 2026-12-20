@@ -57,7 +57,7 @@ npm install vietpii-wasm     # trình duyệt và Node
 gem install vietpii --pre    # Ruby
 ```
 
-Bản đang công khai là prerelease `0.1.0-rc.4`. `cargo install` và `gem install`
+Bản đang công khai là prerelease `0.1.0-rc.5`. `cargo install` và `gem install`
 cần cờ riêng; [README](https://github.com/hwanngo/vietpii#cài-đặt) nói rõ.
 
 ## Tài liệu

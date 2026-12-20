@@ -87,24 +87,24 @@ từ kho; nguồn nằm ở [`bindings/dotnet`](bindings/dotnet) và
 
 ### Trong lúc còn là bản thử
 
-Phiên bản duy nhất đang công khai là prerelease (`0.1.0-rc.4`). Hầu hết công cụ
+Phiên bản duy nhất đang công khai là prerelease (`0.1.0-rc.5`). Hầu hết công cụ
 phục vụ prerelease khi chưa có bản ổn định nào, nên các lệnh trên chạy đúng như
 đã ghi — **trừ `cargo install` và `gem install`**, vì cả hai loại prerelease ra
 khỏi phép giải mặc định:
 
 ```bash
-cargo install vietpii-cli --version 0.1.0-rc.4
+cargo install vietpii-cli --version 0.1.0-rc.5
 ```
 
 ```bash
 gem install vietpii --pre
 ```
 
-Trên npm thì không cần ngoại lệ nào: `npm install vietpii-wasm` lấy đúng
-`0.1.0-rc.4`, và `vietpii-wasm@next` trỏ cùng bản ấy. Điều đó không tự nhiên mà
-có — `latest` từng mắc ở `0.1.0-rc.2`, bản chưa chạy được trong Node và chưa có
-kiểu TypeScript thật, nên nó đã được chuyển tay. Mục Trạng thái ở cuối trang nói
-vì sao.
+Trên npm thì `vietpii-wasm@next` trỏ bản mới nhất ngay khi đường ống chạy
+xong, còn thẻ `latest` được **chuyển bằng tay** sau mỗi lần phát hành — nên ngay
+sau một bản mới, `npm install vietpii-wasm` có thể còn lấy bản trước đó. Điều đó
+không tự nhiên mà có: `latest` từng mắc ở `0.1.0-rc.2`, bản chưa chạy được trong
+Node và chưa có kiểu TypeScript thật. Mục Trạng thái ở cuối trang nói vì sao.
 
 Còn `Cargo.toml` thì đừng viết tay `vietpii = "0.1"`: dải đó không khớp một
 prerelease nào. Dùng `cargo add vietpii` và để cargo tự điền.
@@ -138,7 +138,7 @@ assert_eq!(out.restore(), "Gọi 0912345678 cho anh An");
 ### CLI
 
 ```bash
-cargo install vietpii-cli --version 0.1.0-rc.4   # xem mục Cài đặt
+cargo install vietpii-cli --version 0.1.0-rc.5   # xem mục Cài đặt
 
 echo "SĐT 0912345678" | vietpii analyze
 vietpii redact --operator pseudonymize --mapping map.json ho-so.txt
@@ -511,7 +511,7 @@ thử nghiệm do chính tổ chức thẻ công bố.
 - **Chưa có mô hình NER nào được huấn luyện.** Đường suy luận ONNX và script
   fine-tune đã có ([`docs/ner.md`](docs/ner.md)), mô hình thì chưa. Đường LLM
   thì đã chạy thật ([`crates/vietpii-llm`](crates/vietpii-llm/README.md)).
-- Recall trên bộ viết tay còn **0,922**, chủ yếu ở các thực thể có cấu trúc viết
+- Recall trên bộ viết tay còn **0,935**, chủ yếu ở các thực thể có cấu trúc viết
   theo dạng mẫu không bắt ([`docs/evaluation.md`](docs/evaluation.md)).
 - Một số bảng tra cứu chưa đối chiếu văn bản gốc
   ([`docs/verification.md`](docs/verification.md)).

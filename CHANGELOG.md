@@ -9,6 +9,28 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ## [Chưa phát hành]
 
+## [0.1.0-rc.5]
+
+Hai chuyện, và chuyện thứ hai mới là chuyện chính: **một thực thể mới** và
+**thông lượng gần gấp đôi**, rồi **sáu bản vá độ chính xác** đọc từ chính những
+ca sai của bộ viết tay.
+
+Trên bộ viết tay, micro F1 đi từ 0,936 lên **0,948**, recall 0,913 → **0,935**,
+macro F1 0,908 → **0,936**. Micro precision nhích 0,960 → **0,961**, và
+`01-hard-negatives.txt` — 96 dòng không chứa PII nào — vẫn **1,000**. Dữ liệu
+sinh đứng nguyên 0,976, đúng như mọi bản trước: bộ sinh dùng chính từ điển của bộ
+nhận, nên nó không thấy được thứ bộ viết tay thấy.
+
+Thông lượng một nhân 27,7 → **≈ 50 MB/s** trên văn xuôi mật độ PII thực tế. Đọc
+con số ấy cho đúng: đó là **sát vạch** mục tiêu thiết kế 50 MB/s, không phải
+vượt — ba lần chạy cho 49,92–50,13 MB/s, tức bộ đo không phân biệt được "vừa
+đạt" với "vừa hụt".
+
+Và một phần của bản này là thứ **không** có trong mã: mục 45 và 46 của
+`docs/verification.md` ghi lại năm thí nghiệm được cài thật, đo thật rồi gỡ bỏ,
+cùng năm ca "sai" trên bảng điểm là lỗi của chính bộ dữ liệu chứ không phải của
+tool. Bộ dữ liệu không được sửa để lộ ra con số đẹp hơn.
+
 ### Thêm
 
 - **Dấu hiệu đồng hiện diện cho hộ chiếu và CMND 9 số.** Hai thực thể này không

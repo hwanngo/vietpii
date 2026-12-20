@@ -2,5 +2,5 @@
 
 module Vietpii
   # Phiên bản của gem. Khớp với phiên bản crate trong workspace.
-  VERSION = "0.1.0.pre.rc.4"
+  VERSION = "0.1.0.pre.rc.5"
 end
