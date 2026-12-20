@@ -515,22 +515,27 @@ thử nghiệm do chính tổ chức thẻ công bố.
   theo dạng mẫu không bắt ([`docs/evaluation.md`](docs/evaluation.md)).
 - Một số bảng tra cứu chưa đối chiếu văn bản gốc
   ([`docs/verification.md`](docs/verification.md)).
-- Đã phát hành `0.1.0-rc.4` lên crates.io (`vietpii`, `vietpii-cli`,
+- Đã phát hành `0.1.0-rc.5` lên crates.io (`vietpii`, `vietpii-cli`,
   `vietpii-llm`), PyPI (`vietpii`, `vietpii-llm`), npm (`vietpii-wasm`) và
   RubyGems (`vietpii`, năm bản platform cộng một bản chung). **Chưa** lên Maven
-  Central và NuGet; cả hai gói ấy đính kèm ở Releases.
-- Trên npm, **cả `latest` lẫn `next` đều trỏ `0.1.0-rc.4`**, nên
-  `npm install vietpii-wasm` lấy đúng bản mới nhất. Trước rc.4 thì `latest` còn
-  mắc ở `0.1.0-rc.2` — bản không chạy được trong Node và không có README — vì
+  Central và NuGet; cả hai gói ấy đính kèm ở Releases. NuGet còn chờ một secret
+  `NUGET_USER` cùng một publishing policy cho phép đẩy gói **mới**.
+- Trên npm, `vietpii-wasm@next` trỏ `0.1.0-rc.5`, còn `latest` **còn ở bản
+  trước** cho tới khi được chuyển bằng tay — nên ngay sau một bản mới,
+  `npm install vietpii-wasm` chưa chắc lấy bản mới nhất. Trước rc.4 thì `latest`
+  mắc tận `0.1.0-rc.2` — bản không chạy được trong Node và không có README — vì
   rc.2 chiếm thẻ ấy từ trước khi đường ống biết rằng một prerelease không nên
-  chiếm `latest`. Job npm vẫn gắn rc.4 vào `next` đúng như thiết kế; `latest`
-  được **chuyển bằng tay** sau khi phát hành, có chủ ý. Lý do: npm bắt `latest`
-  phải trỏ đi đâu đó, mà mọi bản đã phát hành đều là prerelease — nên câu hỏi
-  không phải "prerelease hay không" mà là "prerelease nào", và để nó mắc ở bản
-  cũ nhất, hỏng nhất là lựa chọn tệ nhất trong các lựa chọn. Khi `0.1.0` ổn định
-  lên chợ thì job sẽ tự gắn `latest` và chỗ này hết là ngoại lệ.
-- Thông lượng còn thiếu khoảng 1,5 lần so với mục tiêu.
-- Đỉnh bộ nhớ 40× đầu vào; còn hai hướng hạ nữa chưa thử.
+  chiếm `latest`. Job npm gắn `next` đúng như thiết kế; việc chuyển `latest` để
+  tay là có chủ ý. Lý do: npm bắt `latest` phải trỏ đi đâu đó, mà mọi bản đã phát
+  hành đều là prerelease — nên câu hỏi không phải "prerelease hay không" mà là
+  "prerelease nào", và để nó mắc ở bản cũ nhất, hỏng nhất là lựa chọn tệ nhất
+  trong các lựa chọn. Khi `0.1.0` ổn định lên chợ thì job sẽ tự gắn `latest` và
+  chỗ này hết là ngoại lệ.
+- Thông lượng **sát vạch** mục tiêu chứ chưa vượt: ba lần chạy cho 49,92–50,13
+  MB/s quanh đích 50, tức bộ đo không phân biệt được "vừa đạt" với "vừa hụt".
+- Đỉnh bộ nhớ **41,3×** đầu vào. Hướng hạ tiếp theo — nén bảng ánh xạ
+  byte-sang-byte của `Normalized` — **chưa đo**, và nó đổi `to_original` từ O(1)
+  sang O(log n) ([`docs/performance.md`](docs/performance.md)).
 - `decode_percent_encoding` chỉ có ở lõi Rust và CLI, **chưa lộ ra binding nào**.
 
 ## Giấy phép

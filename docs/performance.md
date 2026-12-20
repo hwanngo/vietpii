@@ -98,10 +98,10 @@ trên ngữ liệu **dày đặc PII**:
 
 | byte vào | đỉnh | đỉnh / vào | số lần cấp phát | kết quả |
 |---:|---:|---:|---:|---:|
-| 193 106 | 9,5 MB | 49,2× | 80 327 | 3 553 |
-| 386 182 | 16,0 MB | 41,4× | 110 583 | 7 066 |
-| 772 139 | 31,9 MB | 41,4× | 221 133 | 14 098 |
-| 1 544 128 | 63,9 MB | **41,4×** | 441 764 | 28 069 |
+| 193 106 | 9,5 MB | 49,1× | 80 918 | 3 553 |
+| 386 182 | 15,9 MB | 41,3× | 111 673 | 7 066 |
+| 772 139 | 31,9 MB | 41,3× | 223 320 | 14 098 |
+| 1 544 128 | 63,8 MB | **41,3×** | 445 807 | 28 069 |
 
 Hệ số **không đổi theo kích thước** từ 386 KB trở lên, nên bộ nhớ tuyến tính.
 Hàng đầu cao hơn vì các bảng tra tĩnh (từ điển, automaton) được dựng lười trong
@@ -115,6 +115,10 @@ khi dựng xong `Vec<Word>` (xem `Normalized::scan`). Mục 44 của
 `docs/verification.md` ghi lại chỗ này — và ghi cả việc bộ đo này trước đây là
 một đoạn dùng-một-lần rồi xoá đi, nên con số 40× đã trôi 12% mà không có gì báo.
 Nay nó ở lại trong `tests/memory.rs`.
+
+Lượt đồng hiện diện (mục 46) sau đó hạ hệ số xuống **41,3×** và nâng số lần cấp
+phát thêm 0,9%: nó cấp một `Vec<usize>` chứa vị trí các neo, nhưng chỉ khi văn
+bản có **cả** neo lẫn ứng viên dưới ngưỡng.
 
 Hệ quả thực tế:
 
