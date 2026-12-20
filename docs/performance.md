@@ -16,7 +16,7 @@ dưới đã đổi sang MB/s.
 | `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 47,64 | **≈ 50** | 27,7 |
 | `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 15,08 | 15,8 | 12,7 |
 | `redact` + bí danh | 12,46 | 13,1 | 11,0 |
-| chuẩn hóa **cộng tách token** | 117,8 | 123,5 | 172,3 + 93,0 nối tiếp |
+| chuẩn hóa **cộng tách token** | 117,8 | 123,5 | không so được |
 | chỉ khâu bỏ dấu | 272,2 | 285,4 | 301,3 |
 | dựng engine | — | 0,48 µs | 0,48 µs |
 
@@ -27,8 +27,9 @@ ngữ liệu khác nó sẽ rơi xuống dưới, và bảng mục tiêu ở `do
 nó bằng ⚠️ chứ không phải ✅.
 
 Dòng "chuẩn hóa cộng tách token" không so trực tiếp được với bản trước, vì hai
-khâu ấy nay là **một**. Trước đây chúng là 172,3 và 93,0 MB/s nối tiếp nhau, tức
-tương đương 60,4 MB/s cho cả đôi; nay là 123,5.
+khâu ấy nay là **một** và bench chỉ đo mỗi khâu riêng cái đầu (172,3 MB/s). Phép
+so cùng cơ sở nằm ở bảng "Thời gian đi đâu" dưới đây, đo cả hai trên cùng một
+ngữ liệu: **35,4 ms xuống 20,9 ms**.
 
 `fold` **chậm đi 5,4%** (301,3 → 285,4). Đó là giá của việc `strip_char` nay gọi
 qua `strip_char_cased` và trả về một cặp ký tự thay vì một. Thử gắn `#[inline]`
