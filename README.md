@@ -74,11 +74,15 @@ Trên bộ test tổng hợp 5 000 mẫu, cả ba cấu hình chịu cùng đi�
 | `vietpii-llm` (Python) | [PyPI](https://pypi.org/project/vietpii-llm/) | `pip install vietpii-llm` |
 | `vietpii-wasm` | [npm](https://www.npmjs.com/package/vietpii-wasm) | `npm install vietpii-wasm` |
 | `vietpii` (gem) | [RubyGems](https://rubygems.org/gems/vietpii) | `gem install vietpii --pre` |
-| Go | theo kho | `go get github.com/hwanngo/vietpii/bindings/go` |
+| Go | theo kho, thẻ `bindings/go/v0.1.0-rc.5` | `go get github.com/hwanngo/vietpii/bindings/go` |
 
 Gem có bản dựng sẵn cho năm nền tảng (linux và macOS trên x86-64 lẫn arm64,
 Windows x64); ngoài danh sách đó thì `gem install` lấy bản không nhúng thư viện
 và bạn tự trỏ `VIETPII_LIBRARY`.
+
+Go không đi qua chợ nào: `go get` đọc thẳng thẻ module của kho, nên nó chỉ thấy
+bản nào có thẻ `bindings/go/v…`. rc.4 không có thẻ ấy, nên trong suốt vòng đời
+rc.4 thì `go get` vẫn giải ra rc.3.
 
 Java và .NET chưa lên chợ nào. Gói NuGet và jar đều đính sẵn ở
 [Releases](https://github.com/hwanngo/vietpii/releases), nên không cần dựng lại
