@@ -98,6 +98,8 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
             [
                 "cmnd",
                 "cmt",
+                "identity card",
+                "id card",
                 "chung minh nhan dan",
                 "chung minh thu",
                 "so cmnd",
@@ -414,6 +416,7 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
                 "bank account",
                 "account number",
                 "account no",
+                "acct no",
                 "bank account number",
             ]
         ),

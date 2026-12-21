@@ -38,6 +38,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - `Tỉnh ủy Cà Mau`, `tôn vinh vẻ đẹp tinh tế`, `năm 1975, huyện …` và danh sách tên
   tỉnh không còn ra ADDRESS sai; khoảng năm và ngày gần tên ngân hàng không còn là số
   tài khoản.
+- **Tệp CSV chỉ có một cột nhạy cảm** (`id,ngaySinh,status`) nay được che ở mọi hàng, không
+  chỉ hai ba hàng đầu. CMND, hộ chiếu, biển số, thẻ BHYT, IMEI cũng đọc tên cột.
 - Tên viết theo cả hai lối bỏ dấu (`Thùy` và `Thuỳ`); tên dừng trước `CK`, `CHUYEN TIEN`,
   `BKS`; năm sinh dạng `(SN 1956)`; địa chỉ `hẻm 48 Trần Kế Xương`, `… P5 Bình Thạnh`,
   `285 Cách Mạng Tháng 8, P.12`. Từ điển tên gọi thêm khoảng 120 âm tiết thông dụng.

@@ -4521,3 +4521,29 @@ và họ kép `Âu Dương`.
 tới từ điển, phải chấm hai bản trên cùng một tệp đã sinh sẵn.
 
 **Cố ý không bắt:** tên một chữ sau từ xưng hô (`anh Khải`, `cô Hằng`).
+
+## 58. Bộ văn bản mới thứ hai, và cột nhạy cảm duy nhất trong CSV (2026-12-22)
+
+Bộ thứ hai, viết sau khi luật của mục 57 đã chốt: 41 dòng có nhãn và 13 dòng không có
+PII. Đây là phép đo độc lập, vì chưa luật nào được sửa theo nó:
+
+| | Precision | Recall |
+|---|---|---|
+| rc.5 | 0,786 | 0,797 |
+| Trước khi sửa theo bộ này | 0,868 | 0,855 |
+
+Khớp đúng biên, 69 nhãn; bốn nhãn sau đó được sửa lại hoặc bỏ (toạ độ là hai giá trị,
+`số nhà` thuộc địa chỉ, IBAN nước ngoài nằm ngoài phạm vi).
+
+**Lỗ rò lớn nhất:** `id,ngaySinh,status` với hàng nghìn dòng. Muốn coi một dòng là tiêu đề
+bảng thì phải thấy từ khóa ở hai ô, mà bảng này chỉ có một cột nhạy cảm. Nhãn khi đó chỉ
+với tới hai ba hàng đầu; ngày sinh thì mất cả cột. Nay một ô là đủ nếu cả dòng chỉ gồm
+tên trường và dấu ngăn. CMND, hộ chiếu, biển số, thẻ BHYT, IMEI và MST cá nhân cũng đọc
+tiêu đề cột như các dãy số khác.
+
+129 tên trường (`dob`, `soTaiKhoan`, `passport_no`…), mỗi tên thử trong JSON và trong CSV
+12 hàng: đúng 154 trên 258 trước khi sửa, 228 sau khi sửa. Còn lại chủ yếu là chủ ý: `mst`, `taxCode` không
+nói là của cá nhân hay của công ty; vĩ độ đứng một mình không định vị được ai.
+
+Cũng đã sửa: `(Nam, 1982)`; `Bé Lê Gia Bảo`; `Chủ tịch UBND xã` rồi tới tên; nhãn `Địa
+chỉ:` kéo span về tận `Căn hộ B12-08`; `Đường Võ Văn Kiệt` đầu câu không còn là người.

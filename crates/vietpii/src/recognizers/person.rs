@@ -878,6 +878,7 @@ impl<'a> Evidence<'a> {
 const NOT_PEOPLE: &[&str] = &[
     "hoa ky",
     "viet nam",
+    "vi bang",
     "dao nha",
     "trieu tien",
     "trung quoc",
@@ -1018,6 +1019,13 @@ fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
     // `HÀ NỘI GIÚP EM`: câu nhắn viết hoa. Để nó thành tên người thì nó còn đẩy cả
     // địa chỉ đứng trước ra khỏi kết quả, vì hai span chồng nhau.
     if run.iter().any(|w| matches!(w.folded, "giup" | "nhe")) {
+        return None;
+    }
+    // `Đường Võ Văn Kiệt` đầu câu, và `Nhà Văn Hóa Thanh Niên`.
+    if run.len() >= 3
+        && (matches!(run[0].raw, "Đường" | "ĐƯỜNG") && leads_with_surname(&run[1..])
+            || folded.starts_with("nha van hoa"))
+    {
         return None;
     }
     // Ít nhất một token dài hơn 1 ký tự: "A B" không phải tên.

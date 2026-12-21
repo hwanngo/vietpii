@@ -205,7 +205,7 @@ fn boost(doc: &Doc<'_>, entity: Entity, run: &DigitRun<'_>) -> (f32, Option<Stri
 /// duy nhất **không đọc tiêu đề cột** — và trong
 /// `| STT | Nhân viên | Ngày sinh | BHXH | GPLX |` thì `BHXH` và `GPLX` ở cùng
 /// hàng được nhận, còn ngày sinh thì không, cả bốn hàng.
-fn boost_in(
+pub(super) fn boost_in(
     doc: &Doc<'_>,
     entity: Entity,
     span: std::ops::Range<usize>,
@@ -230,6 +230,15 @@ fn boost_in(
         return (hb, hwhich.map(|k| format!("tiêu đề cột `{k}`")));
     }
     (b, which.map(|k| format!("từ khóa ngữ cảnh `{k}`")))
+}
+
+/// Tiêu đề cột có gọi tên thực thể này không. Cửa sổ từ khóa chỉ với tới vài hàng đầu
+/// của bảng; tiêu đề thì áp cho mọi hàng.
+pub(super) fn header_names(doc: &Doc<'_>, entity: Entity, span: std::ops::Range<usize>) -> bool {
+    doc.ctx
+        .table_context(doc.text, entity, span)
+        .and_then(|t| t.header)
+        .is_some_and(|(b, _)| b > 0.0)
 }
 
 /// Dấu hiệu nói rõ mã số thuế này là của **cá nhân**.
@@ -533,7 +542,10 @@ fn national_id_and_personal_tax(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec
         let (b, note) = boost(doc, Entity::PersonalTaxId, run);
         if b > 0.0 {
             let ctx = left_context(doc, run, PARAGRAPH_WINDOW);
-            if let Some(cue) = PERSONAL_TAX_CUES.iter().find(|c| ctx.contains(**c)) {
+            if let Some(cue) = PERSONAL_TAX_CUES
+                .iter()
+                .find(|c| ctx.contains(**c) || note.as_ref().is_some_and(|n| n.contains(**c)))
+            {
                 let mut f = Finding::new(
                     Entity::PersonalTaxId,
                     run.start..run.end,
@@ -688,6 +700,7 @@ fn old_id_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     if !doc
         .ctx
         .has_before(Entity::OldIdCard, run.start..run.end, LEFT_WINDOW)
+        && !header_names(doc, Entity::OldIdCard, run.start..run.end)
     {
         // Ứng viên thì phải qua những cổng mà đường có từ khóa không cần: không
         // có nhãn nào thì một số tiền chín chữ số trông y hệt một số CMND.
@@ -1037,6 +1050,16 @@ fn english_month_day_before(doc: &Doc<'_>, year: usize) -> Option<usize> {
     (1..=31).contains(&day).then_some(at)
 }
 
+/// `Đỗ Xuân Trường (Nam, 1982)`: giới tính rồi năm sinh, cách phiếu xét nghiệm ghi.
+fn in_brackets_after_gender(text: &str, run: &DigitRun<'_>) -> bool {
+    let head = text[..run.start].trim_end();
+    run.raw.len() == 4
+        && text[run.end..].starts_with(')')
+        && ["(Nam,", "(Nữ,", "(nam,", "(nữ,", "(NAM,", "(NỮ,"]
+            .iter()
+            .any(|k| head.ends_with(k))
+}
+
 /// `Kiều Thị Tư (SN 1956)`: cách báo chí và hồ sơ vụ việc ghi năm sinh.
 fn in_brackets_after_sn(text: &str, start: usize) -> bool {
     let head = text[..start].trim_end_matches([' ', ':', '.']);
@@ -1281,7 +1304,8 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     let (b, kw, adjacent) = if b == 0.0
         && (sinh_abuts(doc, run.start)
             || whole_date && ns_abuts(doc, run.start)
-            || in_brackets_after_sn(doc.text, run.start))
+            || in_brackets_after_sn(doc.text, run.start)
+            || in_brackets_after_gender(doc.text, run))
     {
         // Cùng trọng số với các từ khóa `ngay sinh` trong `context.rs`.
         (0.50, kw, true)

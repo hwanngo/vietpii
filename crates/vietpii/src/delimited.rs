@@ -8,6 +8,9 @@
 //! Dấu phẩy có trong mọi câu văn, nên nhận ra bảng phải chặt: dòng tiêu đề có
 //! từ khóa ở ít nhất **hai ô khác nhau** và không mang giá trị nào, các dòng dưới
 //! có **đúng ngần ấy ô**, và ô chứa dãy số không chứa gì ngoài nó.
+//!
+//! Một ô có từ khóa cũng đủ khi mọi ô tiêu đề đều viết như tên trường
+//! (`id,ngaySinh,status`): văn xuôi không có dòng nào như thế.
 
 use std::ops::Range;
 
@@ -31,15 +34,15 @@ pub(crate) struct Table {
 
 /// Tìm mọi bảng. `hits` là vị trí các từ khóa, tăng dần theo `start`.
 ///
-/// Chỉ đọc những dòng có từ hai từ khóa trở lên, nên văn xuôi gần như không trả
-/// gì ngoài việc đếm từ khóa theo dòng.
+/// Dòng một từ khóa chỉ được đọc khi nó không có dấu cách, nên văn xuôi gần như không
+/// trả gì ngoài việc đếm từ khóa theo dòng.
 pub(crate) fn find(text: &str, hits: impl Iterator<Item = Range<usize>>) -> Vec<Table> {
     let mut tables: Vec<Table> = Vec::new();
     let mut line = 0..0;
     let mut in_line: Vec<Range<usize>> = Vec::new();
     let mut done_until = 0;
     let mut flush = |line: &Range<usize>, in_line: &mut Vec<Range<usize>>| {
-        if in_line.len() >= 2
+        if (in_line.len() >= 2 || in_line.len() == 1 && names_fields_only(text, line))
             && line.start >= done_until
             && let Some(t) = table_at(text, line, in_line)
         {
@@ -60,6 +63,18 @@ pub(crate) fn find(text: &str, hits: impl Iterator<Item = Range<usize>>) -> Vec<
     }
     flush(&line, &mut in_line);
     tables
+}
+
+/// Dòng chỉ gồm tên trường và dấu ngăn: `id,ngaySinh,status`.
+fn names_fields_only(text: &str, line: &Range<usize>) -> bool {
+    let mut separated = false;
+    let cr_free = text[line.clone()].trim_end_matches('\r');
+    cr_free.len() <= MAX_LINE
+        && cr_free.bytes().all(|b| {
+            separated |= SEPARATORS.contains(&b);
+            b.is_ascii_alphanumeric() || matches!(b, b'_' | b'"' | b'-') || SEPARATORS.contains(&b)
+        })
+        && separated
 }
 
 fn line_end(text: &str, at: usize) -> usize {
@@ -112,11 +127,12 @@ fn header_cells(
         let s = &text[c.clone()];
         c.len() <= MAX_HEADER_CELL && s.chars().any(char::is_alphabetic)
     };
+    let needed = if names_fields_only(text, line) { 1 } else { 2 };
     let labelled = cols
         .iter()
         .filter(|c| hits.iter().any(|h| c.start <= h.start && h.end <= c.end))
         .count();
-    (labelled >= 2 && cols.iter().all(named)).then_some(cols)
+    (labelled >= needed && cols.len() >= 2 && cols.iter().all(named)).then_some(cols)
 }
 
 /// Các ô của một dòng. Dấu ngăn nằm trong cặp nháy kép không ngăn gì cả.

@@ -356,8 +356,7 @@ fn geo_locations(doc: &Doc<'_>, out: &mut Vec<Finding>) {
 }
 
 fn kw(doc: &Doc<'_>, e: Entity, span: std::ops::Range<usize>) -> (f32, Option<String>) {
-    let (b, which) = doc.ctx.boost(e, span, LEFT_WINDOW, RIGHT_WINDOW);
-    (b, which.map(|k| format!("từ khóa ngữ cảnh `{k}`")))
+    super::numeric::boost_in(doc, e, span, LEFT_WINDOW, RIGHT_WINDOW)
 }
 
 /// Ký tự được phép ở phần trước `@`.
@@ -759,7 +758,8 @@ fn motorbike_plate_at(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>)
     // `mục 29 B1 12345` trông y hệt, nên phải có nhãn đứng trước.
     let labelled = doc
         .ctx
-        .has_before(Entity::LicensePlate, span.clone(), LEFT_WINDOW);
+        .has_before(Entity::LicensePlate, span.clone(), LEFT_WINDOW)
+        || super::numeric::header_names(doc, Entity::LicensePlate, span.clone());
     if !crate::data::PLATE_CODES.contains_key(g(1)) || !(g(3).contains('.') || labelled) {
         return;
     }
@@ -826,6 +826,7 @@ fn passport_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
     // Chữ thường (`c1234567`) trông như mọi mã khác, nên nhãn phải đứng sát nó.
     if letters.bytes().any(|b| b.is_ascii_lowercase())
         && !doc.ctx.has_before(Entity::Passport, m.start()..m.end(), 24)
+        && !super::numeric::header_names(doc, Entity::Passport, m.start()..m.end())
     {
         return;
     }

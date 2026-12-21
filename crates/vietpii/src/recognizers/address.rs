@@ -531,6 +531,51 @@ fn after_a_date(doc: &Doc<'_>, start: usize, raw_start: usize) -> usize {
     }
 }
 
+/// `Địa chỉ: Căn hộ B12-08, chung cư Park View, 15 Phạm Hùng, …`: phần đầu không có
+/// tín hiệu nào, nhưng nhãn đứng trước cả cụm. Trả về chỗ ngay sau nhãn.
+fn right_after_its_label(doc: &Doc<'_>, start: usize) -> usize {
+    const LABELS: &[&str] = &[
+        "dia chi",
+        "thuong tru",
+        "tam tru",
+        "noi o",
+        "cho o",
+        "nhan hang",
+        "giao hang",
+        "lien he",
+        "nha rieng",
+    ];
+    const OPENERS: &[&str] = &[
+        "can ho", "can so", "phong", "tang", "toa", "chung cu", "khu", "lo", "block", "kcn", "so",
+    ];
+    let mut from = start.saturating_sub(MAX_EXTEND);
+    while !doc.text.is_char_boundary(from) {
+        from += 1;
+    }
+    let Some(colon) = doc.text[from..start].rfind(':').map(|i| from + i) else {
+        return start;
+    };
+    let between = &doc.text[colon + 1..start];
+    let at = start - between.trim_start().len();
+    let label = doc.folded(from..colon).trim_end();
+    let first = doc.folded(at..start);
+    if at < start
+        && between.contains(',')
+        && !between.contains(['\n', ';', '|', '('])
+        && !between.contains(" - ")
+        && LABELS.iter().any(|l| label.ends_with(l))
+        && OPENERS.iter().any(|o| {
+            first
+                .strip_prefix(o)
+                .is_some_and(|r| r.starts_with(|c: char| !c.is_alphabetic()))
+        })
+    {
+        at
+    } else {
+        start
+    }
+}
+
 /// `285 Cách Mạng Tháng 8, P.12`, `12 Ba Tháng Hai, Q.10`: tên đường là một ngày, nên
 /// con số cuối của nó không phải số nhà. Trả về chỗ số nhà bắt đầu.
 fn date_named_street(doc: &Doc<'_>, raw_start: usize) -> Option<usize> {
@@ -1010,6 +1055,7 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
     if let Some(at) = street {
         start = at;
     }
+    start = right_after_its_label(doc, start);
     if (hits < 2 || weight < 0.10) && ctx_boost == 0.0 && street.is_none() {
         return None;
     }

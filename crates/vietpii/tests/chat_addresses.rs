@@ -96,3 +96,15 @@ fn alleys_and_glued_ward_numbers_are_addresses() {
         assert!(addresses(text).is_empty(), "{text}");
     }
 }
+
+/// Nhãn đứng trước cả cụm, nên căn hộ và toà nhà cũng thuộc địa chỉ.
+#[test]
+fn a_label_reaches_back_to_the_flat_number() {
+    let a = "Căn hộ B12-08, chung cư Park View, 15 Phạm Hùng, Mỹ Đình 2, Nam Từ Liêm, Hà Nội";
+    assert_eq!(addresses(&format!("Địa chỉ liên hệ: {a}")), [a]);
+    let found = Engine::default().analyze("Địa chỉ: Nguyễn Văn An, 12 Lê Lợi, quận 1");
+    assert!(
+        found.iter().any(|f| f.entity == Entity::Person),
+        "{found:?}"
+    );
+}

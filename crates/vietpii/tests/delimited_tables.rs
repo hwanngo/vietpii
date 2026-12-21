@@ -85,3 +85,29 @@ fn a_table_ends_where_the_columns_stop_matching() {
         .collect();
     assert_eq!(dob, [(Entity::DateOfBirth, "15/03/1985".into())]);
 }
+
+/// Một cột nhạy cảm duy nhất, tên cột kiểu lập trình: mọi hàng đều phải được che.
+#[test]
+fn one_labelled_column_is_enough_when_the_header_is_field_names() {
+    for (field, value, entity) in [
+        ("ngaySinh", "1984-03-12", Entity::DateOfBirth),
+        ("dob", "12/03/1984", Entity::DateOfBirth),
+        ("accountNo", "19034477120013", Entity::BankAccount),
+        ("passport_no", "C9087741", Entity::Passport),
+    ] {
+        for sep in [",", ";", "\t"] {
+            let mut text = ["id", field, "status"].join(sep);
+            for i in 0..30 {
+                text += &format!("\n{}", [&i.to_string(), value, "ok"].join(sep));
+            }
+            let found = Engine::default().analyze(&text);
+            assert_eq!(
+                found.iter().filter(|f| f.entity == entity).count(),
+                30,
+                "{field} {sep:?}"
+            );
+        }
+    }
+    let log = "created_at,status\n1984-03-12,ok\n1984-03-13,ok";
+    assert!(Engine::default().analyze(log).is_empty());
+}
