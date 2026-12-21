@@ -24,7 +24,7 @@ use crate::entity::Entity;
 use crate::finding::Finding;
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Cách thay thế một giá trị PII.
 ///
@@ -46,6 +46,9 @@ pub enum Operator {
     ///
     /// Cùng một giá trị cho cùng một mã băm ở **mọi văn bản** dùng cùng khóa, nên
     /// dùng được để đối chiếu giữa các bản ghi đã ẩn danh. Không khôi phục được.
+    ///
+    /// Tên người và địa chỉ được băm theo dạng **bỏ dấu**: bản ghi gõ không dấu vẫn khớp
+    /// bản có dấu, đổi lại `Hùng` và `Hưng` ra cùng một mã.
     Hash {
         /// Khóa HMAC. Giữ bí mật: ai có khóa có thể thử lại toàn bộ không gian giá trị.
         key: Vec<u8>,
@@ -175,22 +178,21 @@ impl Redaction {
     /// Nếu cần đúng từng byte thì đừng gộp bí danh: dùng [`Operator::Label`] khi
     /// mỗi loại chỉ xuất hiện một lần, hoặc giữ văn bản gốc bên cạnh.
     pub fn restore_in(&self, text: &str) -> String {
-        // Thay nhãn dài trước, để `<PERSON_1>` không ăn mất `<PERSON_11>`.
-        let mut pairs: Vec<(&str, &str)> = self
-            .mapping
-            .iter()
-            .filter(|m| m.restorable)
-            .map(|m| (m.placeholder.as_str(), m.original.as_str()))
-            .collect();
-        pairs.sort_unstable_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.0.cmp(b.0)));
-        pairs.dedup_by(|a, b| a.0 == b.0);
-
-        let mut out = text.to_string();
-        for (ph, orig) in pairs {
-            if out.contains(ph) {
-                out = out.replace(ph, orig);
+        let mut values: HashMap<&str, &str> = HashMap::new();
+        for m in self.mapping.iter().filter(|m| m.restorable) {
+            values.entry(&m.placeholder).or_insert(&m.original);
+        }
+        // Một lượt duy nhất: giá trị vừa trả vào không bị đọc lại như một nhãn.
+        let mut out = String::with_capacity(text.len());
+        let mut done = 0;
+        for (at, label) in labels_in(text) {
+            if let Some(value) = values.get(label) {
+                out.push_str(&text[done..at]);
+                out.push_str(value);
+                done = at + label.len();
             }
         }
+        out.push_str(&text[done..]);
         out
     }
 
@@ -211,33 +213,78 @@ impl Redaction {
 
     /// Khôi phục sẽ ra đúng văn bản gốc từng byte.
     ///
-    /// Đúng khi mọi nhãn chỉ ứng với một cách viết duy nhất. Xem
-    /// [`Self::restore_in`].
+    /// Đúng khi mọi nhãn chỉ ứng với một cách viết duy nhất, và văn bản gốc không có
+    /// sẵn chữ nào trùng với nhãn. Xem [`Self::restore_in`].
     pub fn is_byte_exact(&self) -> bool {
-        let mut seen: HashMap<&str, &str> = HashMap::new();
-        self.mapping
-            .iter()
-            .filter(|m| m.restorable)
-            .all(|m| *seen.entry(m.placeholder.as_str()).or_insert(&m.original) == m.original)
+        // Nhãn → cách viết, và số lần nhãn ấy phải có mặt trong văn bản đã che.
+        let mut seen: HashMap<&str, (&str, usize)> = HashMap::new();
+        for m in self.mapping.iter().filter(|m| m.restorable) {
+            let (original, count) = seen.entry(&m.placeholder).or_insert((&m.original, 0));
+            if *original != m.original {
+                return false;
+            }
+            *count += 1;
+        }
+        for (_, label) in labels_in(&self.text) {
+            if let Some((_, count)) = seen.get_mut(label) {
+                let Some(left) = count.checked_sub(1) else {
+                    return false;
+                };
+                *count = left;
+            }
+        }
+        true
     }
+}
+
+/// Mọi đoạn trông như một nhãn (`<PHONE>`, `<PERSON_1>`), kèm vị trí.
+fn labels_in(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    text.match_indices('<').filter_map(|(at, _)| {
+        let body = &text.as_bytes()[at + 1..];
+        let len = body
+            .iter()
+            .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_')
+            .count();
+        (len > 0 && body.get(len) == Some(&b'>')).then(|| (at, &text[at..at + len + 2]))
+    })
+}
+
+/// Các bí danh cùng một dạng bỏ dấu.
+struct Unaccented {
+    /// Bí danh đầu tiên của dạng này.
+    placeholder: String,
+    /// Đã có một tên có dấu nhận bí danh đó.
+    claimed: bool,
+    /// Đã gặp từ hai tên có dấu trở lên, nên tên không dấu không thuộc về ai.
+    ambiguous: bool,
 }
 
 /// Sinh nhãn thay thế, giữ trạng thái bí danh trong một lần che.
 pub(crate) struct Replacer<'a> {
     default_op: &'a Operator,
     per_entity: &'a HashMap<Entity, Operator>,
-    /// (entity, identity_key) -> nhãn đã cấp.
+    /// (entity, alias_key) -> nhãn đã cấp.
     aliases: HashMap<(Entity, String), String>,
+    /// (entity, dạng bỏ dấu) -> bí danh của những tên có dạng ấy.
+    unaccented: HashMap<(Entity, String), Unaccented>,
+    /// Nhãn vốn có trong văn bản gốc, không được cấp lại.
+    taken: HashSet<&'a str>,
     /// Số bí danh đã cấp cho từng entity.
     counters: HashMap<Entity, usize>,
 }
 
 impl<'a> Replacer<'a> {
-    pub fn new(default_op: &'a Operator, per_entity: &'a HashMap<Entity, Operator>) -> Self {
+    pub fn new(
+        text: &'a str,
+        default_op: &'a Operator,
+        per_entity: &'a HashMap<Entity, Operator>,
+    ) -> Self {
         Self {
             default_op,
             per_entity,
             aliases: HashMap::new(),
+            unaccented: HashMap::new(),
+            taken: labels_in(text).map(|(_, label)| label).collect(),
             counters: HashMap::new(),
         }
     }
@@ -257,7 +304,7 @@ impl<'a> Replacer<'a> {
                 (format!("<{}:{}>", f.entity.label(), tag), false)
             }
             Operator::Pseudonymize { key } => {
-                let id = (f.entity, f.identity_key());
+                let id = (f.entity, f.alias_key());
                 if let Some(existing) = self.aliases.get(&id) {
                     return (existing.clone(), true);
                 }
@@ -265,14 +312,54 @@ impl<'a> Replacer<'a> {
                     Some(k) => {
                         format!("<{}_{}>", f.entity.label(), hmac_hex(k, f.entity, &id.1, 8))
                     }
-                    None => {
-                        let n = self.counters.entry(f.entity).or_insert(0);
-                        *n += 1;
-                        format!("<{}_{}>", f.entity.label(), n)
-                    }
+                    None => self.numbered(f, !id.1.is_ascii()),
                 };
                 self.aliases.insert(id, placeholder.clone());
                 (placeholder, true)
+            }
+        }
+    }
+
+    /// Bí danh đánh số cho một giá trị chưa gặp.
+    ///
+    /// Tên không dấu dùng chung bí danh với tên có dấu **duy nhất** khớp với nó; từ
+    /// hai người trở lên thì nó đứng riêng.
+    fn numbered(&mut self, f: &Finding, accented: bool) -> String {
+        if !matches!(f.entity, Entity::Person | Entity::Address) {
+            return self.next_number(f.entity);
+        }
+        let id = (f.entity, f.identity_key());
+        if let Some(same) = self.unaccented.get_mut(&id) {
+            let joins = if accented {
+                !std::mem::replace(&mut same.claimed, true)
+            } else {
+                !same.ambiguous
+            };
+            if joins {
+                return same.placeholder.clone();
+            }
+            same.ambiguous = true;
+            return self.next_number(f.entity);
+        }
+        let placeholder = self.next_number(f.entity);
+        self.unaccented.insert(
+            id,
+            Unaccented {
+                placeholder: placeholder.clone(),
+                claimed: accented,
+                ambiguous: false,
+            },
+        );
+        placeholder
+    }
+
+    fn next_number(&mut self, entity: Entity) -> String {
+        let n = self.counters.entry(entity).or_insert(0);
+        loop {
+            *n += 1;
+            let label = format!("<{}_{n}>", entity.label());
+            if !self.taken.contains(label.as_str()) {
+                return label;
             }
         }
     }

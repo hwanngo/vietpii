@@ -69,6 +69,12 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 - **Nhanh hơn khoảng 17%** trên văn xuôi (≈ 60 MB/s một nhân) và 13% trên văn bản dày PII,
   kết quả không đổi.
+- **Bí danh không còn gộp hai người khác dấu.** `Nguyễn Văn Hùng và Nguyễn Văn Hưng` từng
+  thành `<PERSON_1> và <PERSON_1>`, và khôi phục trả tên người này vào chỗ người kia.
+  **Bí danh có khóa của tên và địa chỉ có dấu vì thế đổi giá trị** so với rc.5; `Hash`
+  không đổi.
+- Văn bản vốn có sẵn chữ `<PERSON_1>` không còn bị chèn tên người khác khi khôi phục.
+- `restore` chạy theo độ dài thay vì bình phương, và luôn trả cách viết gặp đầu tiên.
 - Ngày mất trong cáo phó không còn bị gọi là ngày sinh; tên trường (`THCS`, `THPT`) và phần
   số của mã hàng, mã hợp đồng không còn bị báo nhầm.
 - Số nhà nhiều tầng viết thường (`45/3/12 bùi quang là, p12`) được che trọn.

@@ -655,6 +655,30 @@ pub fn fold(s: &str) -> String {
     s.chars().filter_map(strip_char).collect()
 }
 
+/// Chữ thường, bỏ khoảng trắng và dấu câu, **giữ dấu** nhưng không kể chỗ đặt dấu
+/// thanh: `Hoà` và `HÒA` ra một, `Hùng` và `Hưng` ra hai.
+pub(crate) fn accented_key(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 8);
+    let mut tone = None;
+    let mut push = |c: char| match c {
+        '\u{300}' | '\u{301}' | '\u{303}' | '\u{309}' | '\u{323}' => tone = Some(c),
+        '\u{302}'..='\u{36f}' => out.push(c),
+        'ð' => out.push('đ'),
+        _ if is_invisible(c) => {}
+        _ if c.is_alphanumeric() => out.push(c),
+        _ => out.extend(tone.take()),
+    };
+    for c in s.chars() {
+        if c.is_ascii() {
+            push(c.to_ascii_lowercase());
+        } else {
+            c.to_lowercase().nfkd().for_each(&mut push);
+        }
+    }
+    out.extend(tone);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

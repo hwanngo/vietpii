@@ -76,10 +76,7 @@ proptest! {
     fn pseudonymize_round_trips(text in vietnamese_ish()) {
         let engine = Engine::rules_only();
         let r = engine.redact(&text, &Operator::Pseudonymize { key: None });
-        // Nhãn vietpii sinh ra có thể trùng chuỗi vốn có trong bản gốc; bỏ qua
-        // những trường hợp đó vì khi ấy không thể khôi phục từng byte.
-        let collides = r.mapping.iter().any(|m| text.contains(m.placeholder.as_str()));
-        if !collides && r.is_byte_exact() {
+        if r.is_byte_exact() {
             prop_assert_eq!(r.restore(), text.clone());
         }
         // Dù có gộp hay không, mỗi chỗ che phải nhận lại một giá trị đã từng

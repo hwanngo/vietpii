@@ -314,7 +314,8 @@ thư viện native cho cả năm RID. Layout struct được kiểm trước l�
 
 `Pseudonymize` là lựa chọn cho luồng dùng LLM: gửi văn bản đã che đi, nhận câu
 trả lời về, gọi `restore_in` để trả giá trị thật vào. Bí danh cấp theo **giá
-trị**, nên `0912345678` và `+84 912 345 678` dùng chung một nhãn.
+trị**, nên `0912345678` và `+84 912 345 678` dùng chung một nhãn, còn `Hùng` và `Hưng`
+là hai người, hai nhãn. `Hash` thì gộp theo dạng bỏ dấu, nên hai tên ấy ra cùng một mã.
 
 ## Chất lượng
 

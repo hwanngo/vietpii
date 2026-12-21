@@ -4699,3 +4699,32 @@ dò khi sắp báo một ngày sinh.
 
 **Còn mở:** `0906.7l5.332` (chữ `l` thay số `1`); `MST` của cá nhân đứng trước `sổ BHXH` ra
 nhãn SOCIAL_INSURANCE, tức vẫn được che nhưng sai loại; nơi sinh chỉ ghi một tỉnh.
+
+## 65. Che, khôi phục, và các gói ngôn ngữ (2026-12-22)
+
+Test của workspace, wasm, Python, Ruby, .NET, Go và Java đạt sau thay đổi ở mục này. Che bốn kho văn bản rồi tìm lại từng số và email đã
+nhận ra: không còn sót chỗ nào.
+
+Phép thử che rồi khôi phục lại tìm ra bốn lỗi, đều có từ trước nhánh này:
+
+- **Hai người khác dấu chung một bí danh.** `Nguyễn Văn Hùng và Nguyễn Văn Hưng` thành
+  `<PERSON_1> và <PERSON_1>`, khôi phục ra hai lần `Hùng`. Bí danh nay xét dấu, không xét
+  chỗ đặt dấu thanh (`Hoà` = `HÒA`). Tên không dấu nhập vào tên có dấu duy nhất khớp với
+  nó; có từ hai người thì nó đứng riêng.
+- **Chữ `<PERSON_1>` có sẵn trong văn bản** bị thay bằng tên thật khi khôi phục, mà
+  `is_byte_exact` vẫn trả đúng. Số đã có sẵn nay được bỏ qua.
+- **`restore` tốn thời gian theo bình phương**: 1 000 số mất 41 ms, 8 000 số mất 2 278 ms.
+  Nay một lượt.
+- Từ khoảng 20 nhãn trở lên, cách viết được trả về không chắc là cách gặp đầu tiên.
+
+Năm trong sáu test ở `tests/aliases.rs` đỏ với mã cũ.
+
+**Cố ý không đổi:** `Hash` vẫn gộp theo dạng bỏ dấu, vì mã băm có thể đã được lưu và đổi
+cách tính thì không đối chiếu được nữa. Bí danh có khóa thì phải đổi, vì nó khôi phục được
+nên gộp nhầm là trả sai tên.
+
+**Cái giá:** cấp bí danh chậm hơn khoảng 9% (`redact/pseudonymize`, 13,7 MiB/s) vì phải tính
+khóa có dấu. Nhận dạng không đổi, giống hệt từng kết quả trên 45 MB.
+
+**Còn mơ hồ:** tên đúng chính tả mà không có dấu nào (`Kim Thanh`) không phân biệt được với
+`Kim Thành` gõ thiếu dấu, nên hai tên ấy vẫn chung bí danh.

@@ -102,6 +102,20 @@ impl Finding {
         self.start < other.end && other.start < self.end
     }
 
+    /// Giá trị dùng để cấp bí danh.
+    ///
+    /// Khác [`Self::identity_key`] ở tên người và địa chỉ có dấu: `Hùng` và `Hưng` là
+    /// hai người, gộp lại thì khôi phục trả tên người này vào chỗ người kia.
+    pub(crate) fn alias_key(&self) -> String {
+        if matches!(self.entity, Entity::Person | Entity::Address) {
+            let key = crate::normalize::accented_key(&self.text);
+            if !key.is_ascii() {
+                return key;
+            }
+        }
+        self.identity_key()
+    }
+
     /// Giá trị dùng để gộp các lần xuất hiện của cùng một người/số.
     ///
     /// Dựa trên dạng chuẩn hóa nếu có, nếu không thì bỏ dấu và bỏ ký tự phân

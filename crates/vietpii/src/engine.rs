@@ -282,7 +282,7 @@ impl Engine {
         let mut fs: Vec<Finding> = findings.to_vec();
         fs = resolve_overlaps(fs);
 
-        let mut replacer = Replacer::new(op, &self.entity_operator);
+        let mut replacer = Replacer::new(text, op, &self.entity_operator);
         let mut out = String::with_capacity(text.len());
         let mut mapping = Vec::with_capacity(fs.len());
         let mut cursor = 0usize;
