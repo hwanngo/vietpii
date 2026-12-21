@@ -536,6 +536,13 @@ pub(crate) struct Hit {
     pub end: usize,
 }
 
+impl Hit {
+    fn names_a_person(&self) -> bool {
+        let k = KEYWORDS[self.keyword as usize];
+        k.entity == Entity::Person && k.weight >= 0.35
+    }
+}
+
 /// Bảng từ khóa đã tìm thấy trong một văn bản, sắp theo vị trí.
 #[derive(Debug, Default)]
 pub(crate) struct Context {
@@ -867,6 +874,29 @@ impl Context {
             .take_while(|h| h.start < span.start)
             .any(|h| h.end <= span.start && KEYWORDS[h.keyword as usize].entity == entity)
             || self.glued_at(span.start).any(|k| k.entity == entity)
+    }
+
+    /// Chỗ kết thúc của mọi nhãn **chỉ tên người**.
+    ///
+    /// Không gồm từ xưng hô (`anh`, `chị`, trọng số 0,15): chúng đứng trước mọi
+    /// thứ, không chỉ trước tên.
+    pub fn name_labels(&self) -> impl Iterator<Item = usize> + '_ {
+        self.hits
+            .iter()
+            .filter(|h| h.names_a_person())
+            .map(|h| h.end)
+    }
+
+    /// Nhãn chỉ tên người gần nhất kết thúc trước `at`, trong tầm một dấu nối.
+    pub fn name_label_before(&self, at: usize) -> Option<usize> {
+        let to = self.hits.partition_point(|h| h.start < at);
+        self.hits[..to]
+            .iter()
+            .rev()
+            .take(4)
+            .filter(|h| h.names_a_person() && h.end <= at)
+            .map(|h| h.end)
+            .max()
     }
 
     /// Mọi lần xuất hiện của từ khóa thuộc `entity`.

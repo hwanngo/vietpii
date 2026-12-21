@@ -101,11 +101,177 @@ impl Recognizer for PersonRecognizer {
     }
 
     fn recognize(&self, doc: &Doc<'_>, out: &mut Vec<Finding>) {
+        let first = out.len();
         for run in candidate_runs(doc) {
             if let Some(f) = score_run(doc, run) {
                 out.push(f);
             }
         }
+        lowercase_names(doc, first, out);
+    }
+}
+
+/// Trừ vào điểm của một tên viết thường: mất chữ hoa là mất một bằng chứng.
+const LOWERCASE_PENALTY: f32 = 0.10;
+
+/// Họ mà bản viết thường gần như không phải một từ thường.
+///
+/// Phần lớn họ còn lại là từ thường (`hồ`, `lý`, `cao`, `lưu`, `mai`, `kim`), và
+/// `quản lý thị trường` thì có đủ họ lẫn "tên đệm" `thị`.
+const PLAIN_SURNAMES: &[&str] = &[
+    "nguyen", "tran", "pham", "hoang", "huynh", "le", "bui", "dinh", "trinh", "doan", "phan", "vu",
+    "vo", "dang", "do", "ngo", "duong", "truong",
+];
+
+/// Những họ ở trên mà bỏ dấu đi thì lại thành từ thường: `đang`, `do`, `vỏ`.
+const PLAIN_ONLY_WITH_ACCENTS: &[&str] = &[
+    "phan", "vu", "vo", "dang", "do", "ngo", "duong", "truong", "doan",
+];
+
+/// Tiếng đệm cuối câu, không bao giờ là âm tiết cuối của tên.
+const PARTICLES: &[&str] = &[
+    "a", "nhe", "oi", "nha", "nhi", "day", "roi", "do", "nho", "luon", "voi", "di", "nua", "ne",
+    "u", "vay", "la", "va", "da", "co",
+];
+
+/// Tên người gõ thường, như trong tin nhắn: `em tên là lê thị thu nguyệt`.
+///
+/// Chữ hoa vốn là thứ tách tên khỏi từ thường. Thiếu nó thì phải có bằng chứng
+/// khác thế chỗ:
+///
+/// - `thị`/`văn` đứng ngay sau một họ, hoặc
+/// - một nhãn chỉ tên đứng sát trước, có dấu `:`/`=` hay chữ "là".
+///
+/// Họ trùng từ thường thì cần **cả hai**. Mọi thành tố phải có trong từ điển, trừ
+/// âm tiết cuối. Chỉ xét tại hai loại mốc ấy chứ không tra từng từ thường.
+fn lowercase_names(doc: &Doc<'_>, first: usize, out: &mut Vec<Finding>) {
+    let w = doc.words;
+    // Các tên viết hoa đã tìm được, tăng dần theo vị trí.
+    let known = first..out.len();
+    for i in 1..w.len() {
+        // Mọi mục của `NAME_MIDDLE_MARKERS` dài ba byte. Hỏi độ dài trước thì gần
+        // hết từ của văn bản ra về mà không bị đọc một chữ nào.
+        if w[i].folded.len() != 3
+            || !NAME_MIDDLE_MARKERS.contains(&w[i].folded)
+            || w[i].name_shaped()
+        {
+            continue;
+        }
+        // `thị trường`, `thị phần`: đây là một từ khác.
+        if w[i].folded == "thi"
+            && w.get(i + 1).is_some_and(|n| {
+                matches!(
+                    n.folded,
+                    "truong" | "phan" | "gia" | "xa" | "tran" | "hieu" | "cong"
+                )
+            })
+        {
+            continue;
+        }
+        let introduced = plain_surname(w, i - 1)
+            || i >= 2
+                && only_spaces_between(doc.norm.text(), &w[i - 2], &w[i - 1])
+                && HONORIFICS.contains(w[i - 2].folded)
+                && accented(w, i - 1)
+            || label_gap(doc, w[i - 1].start).is_some();
+        if introduced {
+            emit_lowercase(doc, i - 1, 3, &known, out);
+        }
+    }
+    for end in doc.ctx.name_labels() {
+        let i = w.partition_point(|x| x.start < end);
+        let Some(mut head) = w.get(i) else { continue };
+        let mut i = i;
+        // `mình tên là …`: nhãn trong bảng dừng ở "tên".
+        let copula = head.folded == "la";
+        if copula {
+            i += 1;
+            let Some(next) = w.get(i) else { continue };
+            head = next;
+        }
+        if head.name_shaped() || !plain_surname(w, i) {
+            continue;
+        }
+        let gap = &doc.text[end..head.start];
+        if !copula && !is_label_gap(gap) || gap.len() > 8 {
+            continue;
+        }
+        let min = if gap.contains([':', '=']) { 2 } else { 3 };
+        emit_lowercase(doc, i, min, &known, out);
+    }
+}
+
+/// Giữa nhãn và giá trị chỉ có dấu nối, và có ít nhất một dấu gán.
+fn is_label_gap(gap: &str) -> bool {
+    gap.contains([':', '='])
+        && gap
+            .chars()
+            .all(|c| matches!(c, ' ' | ':' | '=' | '"' | '\'' | '\t' | '*'))
+}
+
+/// Có nhãn chỉ tên người đứng sát trước byte `at` không.
+fn label_gap(doc: &Doc<'_>, at: usize) -> Option<()> {
+    let end = doc.ctx.name_label_before(at)?;
+    is_label_gap(doc.text.get(end..at)?).then_some(())
+}
+
+/// Văn bản quanh `i` có viết dấu không: `phan quốc bảo` thì có, dù `phan` không.
+fn accented(w: &[Word<'_>], i: usize) -> bool {
+    w[i..w.len().min(i + 3)].iter().any(|x| !x.raw.is_ascii())
+}
+
+fn plain_surname(w: &[Word<'_>], i: usize) -> bool {
+    let f = w[i].folded;
+    PLAIN_SURNAMES.contains(&f)
+        && surname_confidence_folded(f, w[i].raw) >= MIN_DICT_CONFIDENCE
+        && (!PLAIN_ONLY_WITH_ACCENTS.contains(&f) || accented(w, i))
+}
+
+/// Dãy dài nhất bắt đầu ở `from` mà mọi thành tố đều là thành tố tên.
+fn emit_lowercase(
+    doc: &Doc<'_>,
+    from: usize,
+    min: usize,
+    known: &std::ops::Range<usize>,
+    out: &mut Vec<Finding>,
+) {
+    let w = doc.words;
+    let hay = doc.norm.text();
+    let mut to = from;
+    while to < w.len()
+        && to - from < MAX_TOKENS
+        && !w[to].has_digit
+        && (to == from || only_spaces_between(hay, &w[to - 1], &w[to]))
+        && name_token_confidence_folded(w[to].folded, w[to].raw) >= MIN_DICT_CONFIDENCE
+    {
+        to += 1;
+    }
+    if to - from < min || !leads_with_surname(&w[from..to]) {
+        return;
+    }
+    // Tên gọi cuối ngoài từ điển: nhận khi sau nó không còn chữ nào nối tiếp, để
+    // `lê thị thu nguyệt,` không bị che thiếu đúng phần tên gọi.
+    if to - from >= 3
+        && to - from < MAX_TOKENS
+        && let Some(last) = w.get(to)
+        && !last.has_digit
+        && only_spaces_between(hay, &w[to - 1], last)
+        && is_viet_syllable(last.folded)
+        && !PARTICLES.contains(&last.folded)
+        && w.get(to + 1)
+            .is_none_or(|n| n.has_digit || !only_spaces_between(hay, last, n))
+    {
+        to += 1;
+    }
+    let run = &w[from..to];
+    let persons = &out[known.clone()];
+    let at = persons.partition_point(|f| f.end < run[run.len() - 1].end);
+    if persons.get(at).is_some_and(|f| f.start <= run[0].start) {
+        return;
+    }
+    if let Some(mut f) = score_run(doc, run) {
+        f.score = (f.score - LOWERCASE_PENALTY).clamp(0.0, 1.0);
+        out.push(f.note("viết thường: dựa vào nhãn hoặc tên đệm thay cho chữ hoa"));
     }
 }
 
@@ -1018,9 +1184,8 @@ mod tests {
             vec!["NGUYEN VAN AN"]
         );
         assert_eq!(persons("Nguoi nhan: Tran Thi Mai"), vec!["Tran Thi Mai"]);
-        // Giới hạn đã biết, không thuộc việc này: tên viết TOÀN chữ thường thì
-        // `name_shaped` loại ngay, nên không có ứng viên nào.
-        assert!(persons("nguoi nhan: tran thi mai").is_empty());
+        // Toàn chữ thường thì cần nhãn hoặc tên đệm: xem `lowercase_names`.
+        assert_eq!(persons("nguoi nhan: tran thi mai"), vec!["tran thi mai"]);
     }
 
     #[test]
