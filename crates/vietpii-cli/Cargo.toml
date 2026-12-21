@@ -19,7 +19,7 @@ authors.workspace = true
 [dependencies]
 vietpii = { workspace = true, features = ["serde", "parallel"] }
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 clap.workspace = true
 
 [[bin]]

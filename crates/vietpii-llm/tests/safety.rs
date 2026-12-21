@@ -191,3 +191,29 @@ fn it_plugs_into_the_engine_and_adds_to_the_rules() {
         "{found:?}"
     );
 }
+
+#[test]
+fn a_short_name_does_not_match_inside_other_words() {
+    let text = "Anh An ở Lang An, sđtAn";
+    let content = r#"{"findings":[{"type":"PERSON","text":"An"}]}"#;
+    let found = vietpii_llm::parse_findings(
+        text,
+        content,
+        &[vietpii::Entity::Person],
+        0.55,
+        &vietpii_llm::Limits::default(),
+    )
+    .unwrap();
+    let at: Vec<usize> = found.iter().map(|f| f.1).collect();
+    assert_eq!(at, [4, text.find("An,").unwrap()]);
+    // Chỉ có trong một từ dính liền thì vẫn nhận: thà thừa còn hơn lộ.
+    let glued = vietpii_llm::parse_findings(
+        "sđtAn",
+        content,
+        &[vietpii::Entity::Person],
+        0.55,
+        &vietpii_llm::Limits::default(),
+    )
+    .unwrap();
+    assert_eq!(glued.len(), 1);
+}

@@ -73,6 +73,13 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   thành `<PERSON_1> và <PERSON_1>`, và khôi phục trả tên người này vào chỗ người kia.
   **Bí danh có khóa của tên và địa chỉ có dấu vì thế đổi giá trị** so với rc.5; `Hash`
   không đổi.
+- **CLI: khôi phục tệp `--jsonl` không còn trả nhầm người.** Mọi dòng từng nhận tên và số
+  điện thoại của dòng đầu.
+- **CLI: `--jsonl` báo khi có dòng không được che** vì thiếu trường `--field`, và thất bại
+  khi không dòng nào có (gõ sai tên trường). Phần còn lại của dòng nay giữ nguyên từng byte;
+  trước đây số lớn bị làm tròn và khóa bị xếp lại.
+- CLI: bảng của `analyze` trên tệp 1,3 MB in trong 0,1 s thay vì 6,5 s.
+- `vietpii-llm`: tên ngắn do model trả về (`An`) không còn khớp vào giữa `Anh`, `Lang`.
 - Văn bản vốn có sẵn chữ `<PERSON_1>` không còn bị chèn tên người khác khi khôi phục.
 - `restore` chạy theo độ dài thay vì bình phương, và luôn trả cách viết gặp đầu tiên.
 - Ngày mất trong cáo phó không còn bị gọi là ngày sinh; tên trường (`THCS`, `THPT`) và phần

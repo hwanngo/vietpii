@@ -228,14 +228,22 @@ fn anchor(
     if needle.is_empty() || needle.len() > max_span || guard::spans_multiple_lines(needle) {
         return Vec::new();
     }
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
     let mut out = Vec::new();
+    let mut inside = Vec::new();
     let mut from = 0;
     while let Some(off) = text[from..].find(needle) {
         let start = from + off;
-        out.push((entity, start, start + needle.len(), score));
-        from = start + needle.len();
+        let end = start + needle.len();
+        // `An` cũng nằm trong `Anh` và `Lang`: đó không phải cái tên.
+        let cut = word(text[..start].chars().next_back()) && word(needle.chars().next())
+            || word(text[end..].chars().next()) && word(needle.chars().next_back());
+        let list = if cut { &mut inside } else { &mut out };
+        list.push((entity, start, end, score));
+        from = end;
     }
-    out
+    // Chỉ gặp nó trong từ dính liền (`sđtAn`) thì vẫn nhận: thà thừa còn hơn lộ.
+    if out.is_empty() { inside } else { out }
 }
 
 /// Đọc JSON model trả về thành danh sách kết quả đã neo và đã qua hàng rào.

@@ -233,13 +233,13 @@ impl PyFinding {
     }
 }
 
-fn to_finding(text: &str, f: &vietpii::Finding) -> PyFinding {
+fn to_finding(char_start: usize, f: &vietpii::Finding) -> PyFinding {
     PyFinding {
         entity: f.entity.label().to_string(),
         start: f.start,
         end: f.end,
-        char_start: text[..f.start].chars().count(),
-        char_end: text[..f.end].chars().count(),
+        char_start,
+        char_end: char_start + f.text.chars().count(),
         score: f.score,
         text: f.text.clone(),
         normalized: f.normalized.clone(),
@@ -345,7 +345,16 @@ impl PyEngine {
     /// Phát hiện thực thể. Gọi model, nên có thể chậm và có thể lỗi mạng.
     fn analyze(&self, py: Python<'_>, text: &str) -> Vec<PyFinding> {
         let found = py.detach(|| self.inner.analyze(text));
-        found.iter().map(|f| to_finding(text, f)).collect()
+        // Kết quả đã sắp theo vị trí: đếm tiếp từ kết quả trước, đừng đếm lại từ đầu.
+        let (mut chars, mut counted) = (0, 0);
+        found
+            .iter()
+            .map(|f| {
+                chars += text[counted..f.start].chars().count();
+                counted = f.start;
+                to_finding(chars, f)
+            })
+            .collect()
     }
 
     /// Che PII. `operator` là một trong label, remove, mask, hash, pseudonymize.

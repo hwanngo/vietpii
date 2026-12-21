@@ -4728,3 +4728,24 @@ khóa có dấu. Nhận dạng không đổi, giống hệt từng kết quả t
 
 **Còn mơ hồ:** tên đúng chính tả mà không có dấu nào (`Kim Thanh`) không phân biệt được với
 `Kim Thành` gõ thiếu dấu, nên hai tên ấy vẫn chung bí danh.
+
+## 66. Dòng lệnh và gói LLM (2026-12-22)
+
+- **`restore` sau `redact --jsonl` trả nhầm người.** Mỗi dòng đánh số lại từ `<PERSON_1>`,
+  nhưng các bảng bị dồn làm một, nên mọi dòng nhận tên và số của dòng đầu. Nay ghép theo
+  dòng, và báo lỗi khi số dòng không khớp thay vì đoán.
+- **Gõ sai `--field` thì cả tệp đi qua nguyên vẹn, mã thoát 0.** Nay báo số dòng không được
+  che, và thất bại khi không dòng nào có trường ấy.
+- `12345678901234567890123` từng thành `1.2345678901234568e+22`. Nay chỉ thay đúng chuỗi cần
+  che; khôi phục cho lại tệp gốc từng byte.
+- Bảng của `analyze` đếm lại số dòng từ đầu cho mỗi kết quả: 1,3 MB mất 6,5 s, nay 0,1 s.
+  `vietpii-llm-py` đếm ký tự cùng kiểu, cũng đã sửa.
+- Model trả `An` thì `Anh` và `Lang` cũng bị nhận. Nay chỉ nhận trong từ dính liền khi không
+  có chỗ nào đứng riêng.
+
+Test: `crates/vietpii-cli/tests/jsonl.rs` (trước đây CLI không có test nào chạy lệnh thật) và
+`crates/vietpii-llm/tests/safety.rs`; cả bốn ca đỏ với mã cũ. Lõi không đổi, nên hai bộ đo
+không đổi.
+
+**Còn mở:** văn bản ở dạng tổ hợp (NFD) mà model trả về dạng dựng sẵn thì không neo được;
+chuỗi trong mảng hoặc object lồng nhau của JSONL không được che, chỉ được báo.

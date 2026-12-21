@@ -17,9 +17,10 @@
 #![forbid(unsafe_code)]
 
 use clap::{Parser, Subcommand, ValueEnum};
+use serde_json::value::RawValue;
 use std::io::{BufWriter, Read, Write};
 use std::process::ExitCode;
-use vietpii::{Engine, Entity, Finding, Operator, Redaction};
+use vietpii::{Engine, Entity, Finding, Mapping, Operator, Redaction};
 
 #[derive(Parser)]
 #[command(
@@ -195,17 +196,25 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
             if jsonl {
                 let text = read_input(input.as_deref())?;
                 let mut all_mappings = Vec::new();
-                for line in text.lines() {
-                    if line.trim().is_empty() {
-                        continue;
+                let mut untouched = 0;
+                for (n, line) in records(&text) {
+                    let (redacted, found) = redact_record(&engine, &op, line, &field)
+                        .map_err(|e| format!("dòng {}: {e}", n + 1))?;
+                    untouched += usize::from(found.is_none());
+                    // Dòng không có gì để che vẫn giữ một chỗ: `restore` ghép theo dòng.
+                    all_mappings.push(found.unwrap_or_default());
+                    writeln!(out, "{redacted}")?;
+                }
+                if untouched > 0 {
+                    let total = all_mappings.len();
+                    let message = format!(
+                        "{untouched}/{total} dòng không có trường chuỗi `{field}` nên KHÔNG được che"
+                    );
+                    if untouched == total {
+                        out.flush()?;
+                        return Err(message.into());
                     }
-                    let mut v: serde_json::Value = serde_json::from_str(line)?;
-                    if let Some(s) = v.get(&field).and_then(|x| x.as_str()) {
-                        let r = engine.redact(s, &op);
-                        v[&field] = serde_json::Value::String(r.text);
-                        all_mappings.push(r.mapping);
-                    }
-                    writeln!(out, "{v}")?;
+                    eprintln!("cảnh báo: {message}");
                 }
                 if let Some(path) = mapping {
                     std::fs::write(path, serde_json::to_string_pretty(&all_mappings)?)?;
@@ -231,22 +240,111 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
         Command::Restore { input, mapping } => {
             let text = read_input(input.as_deref())?;
             let raw = std::fs::read_to_string(&mapping)?;
-            let mapping: Vec<vietpii::Mapping> = serde_json::from_str(&raw).or_else(|_| {
-                serde_json::from_str::<Vec<Vec<vietpii::Mapping>>>(&raw)
-                    .map(|v| v.into_iter().flatten().collect())
-            })?;
-            let r = Redaction {
-                text: String::new(),
-                mapping,
-            };
-            write!(out, "{}", r.restore_in(&text))?;
-            if !text.ends_with('\n') {
-                writeln!(out)?;
+            if let Ok(mapping) = serde_json::from_str::<Vec<Mapping>>(&raw) {
+                write!(out, "{}", restorer(mapping).restore_in(&text))?;
+                if !text.ends_with('\n') {
+                    writeln!(out)?;
+                }
+            } else {
+                // Của `--jsonl`: mỗi dòng một bảng, và `<PERSON_1>` ở hai dòng là hai người.
+                let mappings: Vec<Vec<Mapping>> = serde_json::from_str(&raw)?;
+                let lines = records(&text).count();
+                if lines != mappings.len() {
+                    return Err(format!(
+                        "bảng ánh xạ có {} dòng còn văn bản có {lines}; `--jsonl` khôi phục theo \
+                         từng dòng nên hai bên phải khớp",
+                        mappings.len()
+                    )
+                    .into());
+                }
+                for ((_, line), mapping) in records(&text).zip(mappings) {
+                    writeln!(out, "{}", restore_record(line, mapping)?)?;
+                }
             }
         }
     }
     out.flush()?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// Các dòng có nội dung của một tệp JSONL, kèm số thứ tự.
+fn records(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, l)| !l.trim().is_empty())
+}
+
+/// Các cặp khóa–giá trị của một object JSON, giá trị giữ nguyên như đã viết.
+struct Fields<'a>(Vec<(String, &'a RawValue)>);
+
+impl<'de: 'a, 'a> serde::Deserialize<'de> for Fields<'a> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> serde::de::Visitor<'de> for V {
+            type Value = Vec<(String, &'de RawValue)>;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("một object JSON")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<Self::Value, A::Error> {
+                let mut fields = Vec::new();
+                while let Some(entry) = map.next_entry()? {
+                    fields.push(entry);
+                }
+                Ok(fields)
+            }
+        }
+        d.deserialize_map(V).map(Fields)
+    }
+}
+
+/// Che trường `field` của một dòng; phần còn lại của dòng giữ nguyên từng byte.
+///
+/// `None` khi dòng không có trường ấy hoặc nó không phải chuỗi.
+fn redact_record(
+    engine: &Engine,
+    op: &Operator,
+    line: &str,
+    field: &str,
+) -> serde_json::Result<(String, Option<Vec<Mapping>>)> {
+    let Fields(fields) = serde_json::from_str(line)?;
+    let mut out = String::with_capacity(line.len());
+    let mut done = 0;
+    let mut mapping = None;
+    for (_, value) in fields.iter().filter(|(k, _)| k == field) {
+        let Ok(text) = serde_json::from_str::<String>(value.get()) else {
+            continue;
+        };
+        let r = engine.redact(&text, op);
+        // `value` mượn từ chính `line`, nên hiệu hai con trỏ là vị trí của nó.
+        let at = value.get().as_ptr() as usize - line.as_ptr() as usize;
+        out.push_str(&line[done..at]);
+        out.push_str(&serde_json::to_string(&r.text)?);
+        done = at + value.get().len();
+        mapping.get_or_insert_with(Vec::new).extend(r.mapping);
+    }
+    out.push_str(&line[done..]);
+    Ok((out, mapping))
+}
+
+fn restorer(mapping: Vec<Mapping>) -> Redaction {
+    Redaction {
+        text: String::new(),
+        mapping,
+    }
+}
+
+/// Khôi phục một dòng. Trong JSON thì giá trị phải được thoát ký tự như mọi chuỗi khác.
+fn restore_record(line: &str, mut mapping: Vec<Mapping>) -> serde_json::Result<String> {
+    if serde_json::from_str::<&RawValue>(line).is_ok() {
+        for m in &mut mapping {
+            let quoted = serde_json::to_string(&m.original)?;
+            m.original = quoted[1..quoted.len() - 1].to_string();
+        }
+    }
+    Ok(restorer(mapping).restore_in(line))
 }
 
 fn build_operator(
@@ -297,8 +395,11 @@ fn print_table(
         "{:<18}{:>7}{:>7}{:>7}  GIÁ TRỊ",
         "THỰC THỂ", "ĐẦU", "CUỐI", "ĐIỂM"
     )?;
+    // Kết quả đã sắp theo vị trí, nên đếm tiếp từ kết quả trước.
+    let (mut line, mut counted) = (1, 0);
     for f in found {
-        let line = text[..f.start].matches('\n').count() + 1;
+        line += text[counted..f.start].matches('\n').count();
+        counted = f.start;
         writeln!(
             out,
             "{:<18}{:>7}{:>7}{:>7.2}  {:?} (dòng {line})",

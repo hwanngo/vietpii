@@ -72,6 +72,17 @@ vietpii restore --mapping m.json out.txt
 Với `remove`, `mask`, `hash`, công cụ **cảnh báo** rằng bảng ánh xạ chỉ để tra
 cứu chứ không khôi phục được.
 
+### Tệp JSONL
+
+```bash
+vietpii redact --jsonl --field message --mapping m.json logs.jsonl > out.jsonl
+vietpii restore --mapping m.json out.jsonl
+```
+
+Chỉ **chuỗi ở cấp ngoài cùng** tên là `--field` được che; phần còn lại của dòng giữ
+nguyên. Dòng không có trường ấy được báo ở stderr, và nếu không dòng nào có thì lệnh thất
+bại. Bí danh đánh số lại ở mỗi dòng, nên khi khôi phục phải giữ đủ số dòng và thứ tự.
+
 ### Xem danh sách thực thể
 
 ```bash
