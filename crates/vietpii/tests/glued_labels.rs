@@ -79,3 +79,40 @@ fn a_glued_label_says_nothing_about_other_numbers() {
     let phone = with.iter().find(|f| f.entity == Entity::Phone).unwrap();
     assert_eq!(phone.score, alone[0].score);
 }
+
+/// Dấu nháy cong, gạch đầu dòng và emoji không phải chữ cái.
+///
+/// Từng coi mọi byte ngoài ASCII là ký tự từ, nên nhãn đứng sát chúng mất hẳn.
+#[test]
+fn typography_around_a_label_is_not_part_of_the_word() {
+    for text in [
+        "“STK”: 19036886612013",
+        "•STK 19036886612013",
+        "—STK: 19036886612013",
+        "STK👉19036886612013",
+        "stk_19036886612013",
+    ] {
+        only(text, Entity::BankAccount, "19036886612013");
+    }
+    only("«ngày sinh» 15/03/1985", Entity::DateOfBirth, "15/03/1985");
+}
+
+/// Chữ ngoài ASCII thì vẫn là chữ.
+#[test]
+fn a_non_ascii_letter_still_joins_the_word() {
+    assert_eq!(found("яstk 19036886612013"), []);
+}
+
+/// Word đổi `-` thành gạch ngang Unicode; PDF dùng dấu cách hẹp.
+#[test]
+fn typographic_dashes_and_spaces_separate_digit_groups() {
+    for v in [
+        "0912–345–678",
+        "0912\u{2011}345\u{2011}678",
+        "0912\u{202f}345\u{202f}678",
+    ] {
+        only(&format!("SĐT {v}"), Entity::Phone, v);
+    }
+    only("ngày sinh 15–03–1985", Entity::DateOfBirth, "15–03–1985");
+    assert_eq!(found("giai đoạn 2010–2015"), []);
+}

@@ -11,6 +11,7 @@
 
 use super::Word;
 use super::{Doc, Recognizer};
+use crate::context::{word_ends_at, word_starts_at};
 use crate::entity::Entity;
 use crate::finding::Finding;
 use aho_corasick::{AhoCorasick, MatchKind};
@@ -156,10 +157,6 @@ struct Sig {
     is_unit: bool,
 }
 
-fn is_word_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80
-}
-
 pub(crate) struct AddressRecognizer;
 
 impl Recognizer for AddressRecognizer {
@@ -191,19 +188,18 @@ impl Recognizer for AddressRecognizer {
 /// chỉ được nửa trọng số.
 fn find_signals(doc: &Doc<'_>) -> Vec<Sig> {
     let hay = doc.norm.text();
-    let bytes = hay.as_bytes();
     let s = &*SIGNALS;
     let mut out: Vec<Sig> = Vec::new();
 
     for m in s.ac.find_iter(hay) {
-        let left_ok = m.start() == 0 || !is_word_byte(bytes[m.start() - 1]);
+        let left_ok = word_starts_at(hay, m.start());
         // Một pattern tự kết thúc bằng ký tự không phải chữ — các viết tắt
         // "p.", "q.", "đ." — đã TỰ cung cấp biên phải: trong "P.12" thì byte
         // ngay sau là `1`, nên đòi biên ở đó là loại mất chính dạng viết tắt
         // phổ biến nhất. Dấu chấm là phần của pattern, nên không có chuyện
         // khớp nhầm một chữ cái đứng lẻ.
-        let self_delimited = !is_word_byte(bytes[m.end() - 1]);
-        let right_ok = self_delimited || m.end() == bytes.len() || !is_word_byte(bytes[m.end()]);
+        let self_delimited = word_starts_at(hay, m.end());
+        let right_ok = self_delimited || word_ends_at(hay, m.end());
         if !left_ok || !right_ok {
             continue;
         }

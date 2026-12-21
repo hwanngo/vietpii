@@ -426,7 +426,7 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
 /// (`mai_khuyen84@example.com`) dựa vào `_` còn nguyên.
 ///
 /// Biên từ vẫn do `scan` kiểm, nên `xngay_sinhx` không khớp: `_` là ký tự từ
-/// (xem `is_word_byte`), nhưng hai đầu mẫu thì không được giáp ký tự từ.
+/// (xem `word_starts_at`), nhưng hai đầu mẫu thì không được giáp ký tự từ.
 static PATTERNS: LazyLock<(Vec<String>, Vec<u32>)> = LazyLock::new(|| {
     let mut texts = Vec::with_capacity(KEYWORDS.len() * 2);
     let mut owner = Vec::with_capacity(KEYWORDS.len() * 2);
@@ -502,8 +502,29 @@ fn glued_to_number(text: &[u8], end: usize, entity: Entity) -> bool {
     n >= GLUED_MIN_DIGITS
 }
 
-fn is_word_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80
+/// Chỗ `at` có phải là ranh giới từ không, trên chuỗi đã chuẩn hóa.
+///
+/// Chỉ gọi khi một phía đã biết là ký tự từ; hàm hỏi phía còn lại. ASCII trả lời
+/// bằng một byte, còn lại thì phải đọc **cả ký tự**: coi mọi byte từ 0x80 trở lên
+/// là chữ thì `“STK”`, `•STK` và `STK👉` đều thành từ khác, và nhãn biến mất.
+pub(crate) fn word_starts_at(text: &str, at: usize) -> bool {
+    match at.checked_sub(1).map(|i| text.as_bytes()[i]) {
+        None => true,
+        Some(b) if b < 0x80 => !(b.is_ascii_alphanumeric() || b == b'_'),
+        Some(_) => !text[..at]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphanumeric),
+    }
+}
+
+/// Như [`word_starts_at`], hỏi ký tự đứng ngay sau.
+pub(crate) fn word_ends_at(text: &str, at: usize) -> bool {
+    match text.as_bytes().get(at) {
+        None => true,
+        Some(&b) if b < 0x80 => !(b.is_ascii_alphanumeric() || b == b'_'),
+        Some(_) => !text[at..].chars().next().is_some_and(char::is_alphanumeric),
+    }
 }
 
 impl Context {
@@ -515,18 +536,24 @@ impl Context {
         for m in AC.find_overlapping_iter(norm.text()) {
             // Biên từ: không khớp giữa lòng một từ dài hơn. Từ khóa kết thúc
             // bằng dấu (`ten:`) thì không cần kiểm tra biên phải.
-            if m.start() != 0 && is_word_byte(text[m.start() - 1]) {
+            if !word_starts_at(norm.text(), m.start()) {
                 continue;
             }
             // `pattern()` đánh số theo PATTERNS, không theo KEYWORDS: một từ
             // khóa nhiều chữ chiếm hai mẫu.
             let keyword = PATTERNS.1[m.pattern().as_usize()];
-            let right_ok = !is_word_byte(text[m.end() - 1])
-                || m.end() == text.len()
-                || !is_word_byte(text[m.end()]);
-            let into = if right_ok {
+            // `word_starts_at(end)`: ký tự cuối của từ khóa không phải chữ.
+            let right_ok =
+                word_starts_at(norm.text(), m.end()) || word_ends_at(norm.text(), m.end());
+            let entity = KEYWORDS[keyword as usize].entity;
+            // `stk_19036886612013`: gạch dưới nối khóa với giá trị. Đòi đủ dãy số
+            // phía sau, để `tel_2` vẫn là tên một cột.
+            let joined = text.get(m.end()) == Some(&b'_')
+                && m.end() + 1 < text.len()
+                && glued_to_number(text, m.end() + 1, entity);
+            let into = if right_ok || joined {
                 &mut hits
-            } else if glued_to_number(text, m.end(), KEYWORDS[keyword as usize].entity) {
+            } else if glued_to_number(text, m.end(), entity) {
                 &mut glued
             } else {
                 continue;

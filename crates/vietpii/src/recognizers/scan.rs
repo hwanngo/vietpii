@@ -37,8 +37,25 @@ pub(crate) fn floor_boundary(text: &str, idx: usize) -> usize {
 }
 
 /// Dấu được phép nằm giữa hai nhóm chữ số.
+///
+/// Kể cả những biến thể mà máy tự thay vào: Word đổi `-` thành gạch nối không
+/// ngắt U+2011 hay gạch ngang U+2013, còn PDF và trang web dùng dấu cách hẹp.
+/// Nhìn bằng mắt thì `0912–345–678` và `0912-345-678` là một.
 fn is_separator(c: char) -> bool {
-    matches!(c, ' ' | '.' | '-' | '\u{00a0}')
+    matches!(
+        c,
+        ' ' | '.'
+            | '-'
+            | '\u{00a0}'
+            | '\u{2007}' // dấu cách rộng bằng chữ số
+            | '\u{2009}' // dấu cách mỏng
+            | '\u{202f}' // dấu cách hẹp không ngắt
+    ) || is_dash(c)
+}
+
+/// Các dấu gạch ngang ngoài ASCII đứng thay cho `-`.
+pub(crate) fn is_dash(c: char) -> bool {
+    matches!(c, '\u{2010}'..='\u{2013}' | '\u{2212}')
 }
 
 /// Số chữ số nhiều nhất mà một thực thể có thể có (số thẻ ngân hàng, 19 số).

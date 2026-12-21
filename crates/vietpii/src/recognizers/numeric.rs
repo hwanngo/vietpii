@@ -913,14 +913,15 @@ fn device_id(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
 /// backreference** — đó là cái giá của bảo đảm thời gian tuyến tính (không
 /// ReDoS) mà kế hoạch đã chọn. Nên bắt cả hai rồi so bằng code.
 static DMY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(\d{1,2})([/.\-])(\d{1,2})([/.\-])(\d{4})").unwrap());
+    LazyLock::new(|| Regex::new(r"^(\d{1,2})([/.\-‐‑‒–])(\d{1,2})([/.\-‐‑‒–])(\d{4})").unwrap());
 
 /// `1985-03-15` (ISO).
 static YMD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(\d{4})-(\d{1,2})-(\d{1,2})").unwrap());
+    LazyLock::new(|| Regex::new(r"^(\d{4})[\-‐‑‒–](\d{1,2})[\-‐‑‒–](\d{1,2})").unwrap());
 
-/// Dài nhất một ngày tháng chiếm: `15/03/1985` = 10 byte, chừa dư vài byte.
-const DATE_WINDOW: usize = 12;
+/// Dài nhất một ngày tháng chiếm: `15–03–1985` = 14 byte vì mỗi gạch ngang
+/// Unicode dài 3 byte, chừa dư vài byte.
+const DATE_WINDOW: usize = 16;
 
 /// Ngày sinh. **Bắt buộc có từ khóa.**
 ///
@@ -934,7 +935,10 @@ const DATE_WINDOW: usize = 12;
 fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     // Đang ở giữa một ngày tháng (`03` và `1985` trong `15/03/1985`): bỏ qua,
     // dãy đầu tiên đã lo cả cụm.
-    if matches!(run.left, Some('/') | Some('-') | Some('.')) {
+    if run
+        .left
+        .is_some_and(|c| matches!(c, '/' | '-' | '.') || super::scan::is_dash(c))
+    {
         return;
     }
     let rest = &doc.text[run.start..];
