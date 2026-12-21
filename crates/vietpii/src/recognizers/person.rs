@@ -418,6 +418,21 @@ fn trims_as_leading_filler(w: &[Word<'_>], i: usize, end: usize) -> bool {
     true
 }
 
+fn opens_a_new_field(rest: &[Word<'_>]) -> bool {
+    const LABELS: &[&str] = &[
+        "ck", "bks", "sdt", "stk", "cccd", "cmnd", "gplx", "mst", "bhxh", "bhyt",
+    ];
+    LABELS.contains(&rest[0].folded)
+        || rest.get(1).is_some_and(|next| {
+            matches!(
+                (rest[0].folded, next.folded),
+                ("chuyen", "tien" | "khoan")
+                    | ("thanh", "toan")
+                    | ("tra" | "gui" | "nop" | "dong", "tien")
+            )
+        })
+}
+
 /// Các dãy token liên tiếp có dạng tên người.
 fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
     let mut runs = Vec::new();
@@ -474,6 +489,11 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
                 }
             }
             j += 1;
+        }
+        // `TRAN QUOC BAO CHUYEN TIEN`, `Mai Xuân Thưởng BKS`: hết tên, sang nhãn kế
+        // tiếp hay nội dung chuyển khoản.
+        if let Some(k) = (start + 2..j).find(|&k| w[k].all_caps && opens_a_new_field(&w[k..j])) {
+            j = k;
         }
         // Cắt từ dẫn ở đầu dãy: "Anh Nguyễn Văn An" -> "Nguyễn Văn An",
         // "Chào Trương Khanh" -> "Trương Khanh", "Khách Thai Danh Tinh" ->
@@ -858,6 +878,8 @@ impl<'a> Evidence<'a> {
 const NOT_PEOPLE: &[&str] = &[
     "hoa ky",
     "viet nam",
+    "dao nha",
+    "trieu tien",
     "trung quoc",
     "han quoc",
     "chau au",
@@ -883,6 +905,8 @@ const NOT_PEOPLE: &[&str] = &[
 /// Ba âm tiết thì chắc chắn, hai âm tiết còn có thể là tên (`Chu Kỳ Anh`) nên chỉ
 /// loại khi không có nhãn chỉ người đứng cạnh.
 const SURELY_COMPOUNDS: &[&str] = &[
+    "dao tao",
+    "ton giao",
     "ma don hang",
     "ma khach hang",
     "ma nhan vien",
@@ -903,6 +927,7 @@ const SURELY_COMPOUNDS: &[&str] = &[
     "chu ho kinh",
 ];
 const LIKELY_COMPOUNDS: &[&str] = &[
+    "ton trong",
     "ma tran",
     "ma tuy",
     "ma sat",
@@ -917,7 +942,7 @@ const LIKELY_COMPOUNDS: &[&str] = &[
 
 /// `folded` mở đầu bằng một cụm trong `list`, dừng đúng ranh giới từ.
 fn opens_with_any(folded: &str, list: &[&str]) -> bool {
-    matches!(folded.get(..2), Some("ma" | "ch"))
+    matches!(folded.get(..2), Some("ma" | "ch" | "da" | "to"))
         && list.iter().any(|c| {
             folded
                 .strip_prefix(c)

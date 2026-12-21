@@ -65,3 +65,34 @@ fn a_quantity_or_a_year_is_not_a_house_number() {
         }
     }
 }
+
+/// Phường viết liền số, hẻm có tên đường, và số điện thoại đứng ngay sau địa chỉ.
+#[test]
+fn alleys_and_glued_ward_numbers_are_addresses() {
+    for (text, want) in [
+        (
+            "đc 56/12 Nguyễn Thượng Hiền P5 Bình Thạnh nhé",
+            "56/12 Nguyễn Thượng Hiền P5 Bình Thạnh",
+        ),
+        ("ở hẻm 48 Trần Kế Xương không ạ", "hẻm 48 Trần Kế Xương"),
+        (
+            "Hồ Văn Thuyền144B Ngõ 32 Đường Số 7",
+            "144B Ngõ 32 Đường Số 7",
+        ),
+        (
+            "ở 285/7 Cách Mạng Tháng 8, P.12, Q.10 nhé",
+            "285/7 Cách Mạng Tháng 8, P.12, Q.10",
+        ),
+        ("ở 40 Ba Tháng Hai, Q.10 nhé", "40 Ba Tháng Hai, Q.10"),
+        ("ở P.12, Q.10, TP.HCM, 0283 868 1122", "P.12, Q.10, TP.HCM"),
+    ] {
+        assert_eq!(addresses(text), [want], "{text}");
+    }
+    for text in [
+        "Giàn P3/P4 đã lắp",
+        "doanh thu Q1 2026 tăng",
+        "con Oppo F7 nửa",
+    ] {
+        assert!(addresses(text).is_empty(), "{text}");
+    }
+}

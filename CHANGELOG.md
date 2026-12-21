@@ -38,6 +38,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - `Tỉnh ủy Cà Mau`, `tôn vinh vẻ đẹp tinh tế`, `năm 1975, huyện …` và danh sách tên
   tỉnh không còn ra ADDRESS sai; khoảng năm và ngày gần tên ngân hàng không còn là số
   tài khoản.
+- Tên viết theo cả hai lối bỏ dấu (`Thùy` và `Thuỳ`); tên dừng trước `CK`, `CHUYEN TIEN`,
+  `BKS`; năm sinh dạng `(SN 1956)`; địa chỉ `hẻm 48 Trần Kế Xương`, `… P5 Bình Thạnh`,
+  `285 Cách Mạng Tháng 8, P.12`. Từ điển tên gọi thêm khoảng 120 âm tiết thông dụng.
 - `L’Oréal`, `People’s Choice`, `La Défense`, `Thai Airways` không còn là tên người;
   `UBND tỉnh Đồng Nai` không còn là địa chỉ. **Đổi hành vi:** tên người nước ngoài như
   `O'Connor` vì thế cũng không còn được che.

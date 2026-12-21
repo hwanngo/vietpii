@@ -43,3 +43,18 @@ fn ordinary_words_that_look_like_a_name_are_left_alone() {
         assert_eq!(persons(text), [""; 0], "{text}");
     }
 }
+
+/// Cùng một tên, hai lối bỏ dấu; và chỗ tên dừng lại.
+#[test]
+fn both_tone_placements_and_the_end_of_a_name() {
+    for text in ["Khách: Đinh Thuỳ Hoà", "Khách: Đinh Thùy Hòa"] {
+        assert_eq!(persons(text), [&text["Khách: ".len()..]]);
+    }
+    for (text, name) in [
+        ("ND: TRAN QUOC BAO CK", "TRAN QUOC BAO"),
+        ("ND: LE THI HUONG CHUYEN TIEN", "LE THI HUONG"),
+        ("Lái xe Mai Xuân Thưởng BKS 29H-714.55", "Mai Xuân Thưởng"),
+    ] {
+        assert_eq!(persons(text), [name], "{text}");
+    }
+}

@@ -4491,3 +4491,33 @@ Hai bộ đo không đổi: mọi tên dân tộc thiểu số trong bộ viết
 **Giá phải trả:** vài tên người nước ngoài trước đây được che **do tình cờ** (`Josh
 O’Connor`, `Kim Kardashian`) nay không còn. Tên không phải tiếng Việt nằm ngoài phạm vi
 của bộ luật này; cần chúng thì gắn NER qua `NerEngine`.
+
+## 57. Bộ văn bản viết mới, và một cái bẫy của bộ sinh (2026-12-22)
+
+Viết 47 dòng thuộc nhiều lĩnh vực (tin nhắn đặt hàng, SMS ngân hàng, bệnh án, hợp đồng,
+biên bản, tờ khai), gán nhãn **trước** khi chạy. Bản đầu tìm đúng 93 trên 109 nhãn.
+
+| | Trước | Sau |
+|---|---|---|
+| Tìm đúng trọn vẹn | 93 | 102 |
+| Báo thừa hoặc lệch biên | 7 | 1 |
+| Bộ viết tay `eval/external`, micro recall | 0,940 | 0,942 |
+| Bộ sinh cố định, PERSON P / R | 0,982 / 0,982 | không đổi |
+
+47 dòng này đã dùng để sửa luật, nên con số "sau" không còn là phép đo độc lập.
+
+Đã sửa: tên viết theo lối bỏ dấu khác (`Thuỳ`, `Hoà`); tên dừng trước `CK`, `CHUYEN
+TIEN`, `BKS`; `(SN 1956)`; `hẻm 48 Trần Kế Xương`; `P5`, `Q7` sau số nhà; `285 Cách
+Mạng Tháng 8, P.12`; số điện thoại đứng ngay sau địa chỉ; `luc 14:02 03-12-2026` không
+còn là số tài khoản.
+
+**Đã thử và gỡ: thêm 26 họ hiếm** (`Ứng`, `Tiết`, `Thẩm`, `Giáp`, `Lục`…). Cả hai bộ đo
+đều không phản đối, nhưng trên 54 tiêu đề viết hoa kiểu văn phòng (`Ứng Dụng Di Động`,
+`Tiết Kiệm Điện Năng`) số báo thừa tăng từ 8 lên 31. Chỉ giữ `Đào`, `Tôn`, `Chử`, `Vưu`
+và họ kép `Âu Dương`.
+
+**Cái bẫy:** bộ sinh bốc tên từ chính `given_names.txt` và `surnames.txt`. Sửa từ điển là
+đổi luôn đề thi, nên con số của bộ sinh trước và sau không so được với nhau. Khi đụng
+tới từ điển, phải chấm hai bản trên cùng một tệp đã sinh sẵn.
+
+**Cố ý không bắt:** tên một chữ sau từ xưng hô (`anh Khải`, `cô Hằng`).

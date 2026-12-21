@@ -237,6 +237,7 @@ fn find_signals(doc: &Doc<'_>) -> Vec<Sig> {
             is_unit: def.is_unit,
         });
     }
+    glued_levels(doc, &mut out);
     out.sort_unstable_by_key(|s| (s.start, s.end));
     out
 }
@@ -472,6 +473,10 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
         if w.has_digit && w.folded.chars().count() > 5 {
             break;
         }
+        // `Q.10, TP.HCM, 0283 868 1122`: số viết thành nhóm ngắn vẫn là một số dài.
+        if w.has_digit && opens_a_long_number(doc, w.start) {
+            break;
+        }
         if trails_off(w) {
             break;
         }
@@ -523,6 +528,120 @@ fn after_a_date(doc: &Doc<'_>, start: usize, raw_start: usize) -> usize {
         raw_start - rest.trim_start().len()
     } else {
         start
+    }
+}
+
+/// `285 Cách Mạng Tháng 8, P.12`, `12 Ba Tháng Hai, Q.10`: tên đường là một ngày, nên
+/// con số cuối của nó không phải số nhà. Trả về chỗ số nhà bắt đầu.
+fn date_named_street(doc: &Doc<'_>, raw_start: usize) -> Option<usize> {
+    let end = doc.words.partition_point(|w| w.end <= raw_start);
+    let words = &doc.words[..end];
+    let last = words.last()?;
+    if doc.text[last.end..raw_start].trim() != "," && last.end + 1 != raw_start {
+        return None;
+    }
+    let month = words.len().checked_sub(2)?;
+    if words[month].folded != "thang" {
+        return None;
+    }
+    let name = match last.folded {
+        "8" | "tam" if month >= 2 && words[month - 1].folded == "mang" => month - 2,
+        "2" | "hai" | "4" | "tu" | "9" | "chin" | "5" | "nam" => month - 1,
+        _ => return None,
+    };
+    let mut at = name.checked_sub(1)?;
+    if words[at].folded == "duong" {
+        at = at.checked_sub(1)?;
+    }
+    let house = |w: &Word<'_>| w.raw.as_bytes()[0].is_ascii_digit() && w.raw.len() <= 5;
+    if !house(&words[at]) || &doc.text[words[at].end..words[at + 1].start] != " " {
+        return None;
+    }
+    while at > 0 && house(&words[at - 1]) && &doc.text[words[at - 1].end..words[at].start] == "/" {
+        at -= 1;
+    }
+    Some(words[at].start)
+}
+
+fn opens_a_long_number(doc: &Doc<'_>, at: usize) -> bool {
+    let i = doc.runs.partition_point(|r| r.start < at);
+    doc.runs
+        .get(i)
+        .is_some_and(|r| r.start == at && r.digits.len() >= 9)
+}
+
+/// `hẻm 48 Trần Kế Xương`: một tín hiệu, nhưng có cả số lẫn tên đường.
+fn names_an_alley(doc: &Doc<'_>, cluster: &[Sig]) -> bool {
+    let [cue] = cluster else { return false };
+    if !matches!(doc.folded(cue.start..cue.end), "hem" | "ngo" | "ngach") {
+        return false;
+    }
+    let from = doc.words.partition_point(|w| w.start < cue.end);
+    let mut rest = doc.words[from..].iter().take(5).peekable();
+    let mut numbers = 0;
+    while rest.next_if(|w| w.has_digit).is_some() {
+        numbers += 1;
+    }
+    let mut end = None;
+    let names = rest
+        .take_while(|w| {
+            let joined = end.is_none_or(|e| &doc.text[e..w.start] == " ");
+            end = Some(w.end);
+            joined && w.capitalized && !w.has_digit
+        })
+        .count();
+    numbers > 0 && names >= 2
+}
+
+/// `Hồ Văn Thuyền144B Ngõ 32`: hai cột ghép mất dấu cách, số nhà dính vào tên.
+fn glued_house_number(doc: &Doc<'_>, start: usize) -> usize {
+    let i = doc.words.partition_point(|w| w.end <= start);
+    let Some(prev) = i.checked_sub(1).map(|k| &doc.words[k]) else {
+        return start;
+    };
+    let digits = prev.raw.find(|c: char| c.is_ascii_digit());
+    match digits {
+        Some(at)
+            if at > 1
+                && (1..=5).contains(&(prev.raw.len() - at))
+                && prev.raw[..at].chars().all(char::is_alphabetic)
+                && &doc.text[prev.end..start] == " " =>
+        {
+            prev.start + at
+        }
+        _ => start,
+    }
+}
+
+/// `P5`, `Q7`, `F12`: phường, quận viết liền số. Chỉ chữ hoa.
+fn glued_levels(doc: &Doc<'_>, out: &mut Vec<Sig>) {
+    for (i, w) in doc.words.iter().enumerate() {
+        if !w.has_digit || w.raw.len() > 3 {
+            continue;
+        }
+        // Phải có số nhà ở trước (`56/12 Nguyễn Thượng Hiền P5`) hoặc nằm giữa hai dấu
+        // phẩy: `Giàn P3`, `F7`, `P5 trong` là mã và tên máy.
+        let numbered = doc.words[i.saturating_sub(6)..i]
+            .iter()
+            .any(|p| p.raw.as_bytes()[0].is_ascii_digit());
+        let listed = doc.text[..w.start].ends_with(", ") && doc.text[w.end..].starts_with(',');
+        if !numbered && !listed {
+            continue;
+        }
+        let b = w.raw.as_bytes();
+        if matches!(b[0], b'P' | b'Q' | b'F')
+            && b.len() >= 2
+            && b[1..].iter().all(u8::is_ascii_digit)
+            // `Q1/2026`, `Q1 2026` là quý.
+            && !doc.text[w.end..].trim_start_matches([' ', '/', '-', '.']).starts_with("20")
+        {
+            out.push(Sig {
+                start: w.start,
+                end: w.end,
+                weight: 0.07,
+                is_unit: false,
+            });
+        }
     }
 }
 
@@ -872,7 +991,8 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
     // Một tín hiệu đơn lẻ chỉ đủ khi có nhãn "địa chỉ"/"thường trú" đi kèm.
     // Cụm toàn tín hiệu yếu (chỉ "tổ", "bản") cũng không đủ.
     // Trừ khi trước nó là số nhà, tên đường, rồi dấu phẩy: `123 Lê Lợi, Quận 1`.
-    let mut start = after_a_date(doc, extend_left(doc, raw_start), raw_start);
+    let mut start = date_named_street(doc, raw_start)
+        .unwrap_or_else(|| after_a_date(doc, extend_left(doc, raw_start), raw_start));
     let street = if start == raw_start {
         lowercase_street(doc, raw_start)
     } else {
@@ -885,6 +1005,8 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
             .then(|| lowercase_street(doc, second))?
             .filter(|at| *at < start)
     });
+    let street =
+        street.or_else(|| names_an_alley(doc, cluster).then(|| glued_house_number(doc, start)));
     if let Some(at) = street {
         start = at;
     }

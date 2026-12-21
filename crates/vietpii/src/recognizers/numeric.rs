@@ -792,6 +792,10 @@ fn opens_with_iso_date(raw: &str) -> bool {
 fn is_a_date_or_year_range(run: &DigitRun<'_>) -> bool {
     let year = |y: &str| y.starts_with("19") || y.starts_with("20");
     let d = &run.digits;
+    // `luc 14:02 03-12-2026`: phút của giờ dính vào ngày.
+    if let [2, 2, 2, 4] = run.groups[..] {
+        return run.left == Some(':') && year(&d[6..]);
+    }
     match run.groups[..] {
         [4, 4] => year(&d[..4]) && year(&d[4..]),
         [1 | 2, 1 | 2, 4] => {
@@ -1033,6 +1037,14 @@ fn english_month_day_before(doc: &Doc<'_>, year: usize) -> Option<usize> {
     (1..=31).contains(&day).then_some(at)
 }
 
+/// `Kiều Thị Tư (SN 1956)`: cách báo chí và hồ sơ vụ việc ghi năm sinh.
+fn in_brackets_after_sn(text: &str, start: usize) -> bool {
+    let head = text[..start].trim_end_matches([' ', ':', '.']);
+    ["(SN", "(sn", "(Sn", "(NS"]
+        .iter()
+        .any(|k| head.ends_with(k))
+}
+
 /// `NS 15/03/1985`, `sn: 15/03/1985`: viết tắt của năm sinh, ngày sinh.
 ///
 /// Không vào bảng từ khóa được, vì `ns` còn là ngân sách, `sn` còn là số nhà và số
@@ -1266,13 +1278,16 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     // sẽ thành ngày sinh. Điều kiện **kề nhau** là thứ phân biệt được, vì trong
     // các cụm kia luôn có từ khác chen giữa `sinh` và ngày.
     let whole_date = span_end > run.end || run.groups.len() == 3 || run.raw.len() == 8;
-    let (b, kw, adjacent) =
-        if b == 0.0 && (sinh_abuts(doc, run.start) || whole_date && ns_abuts(doc, run.start)) {
-            // Cùng trọng số với các từ khóa `ngay sinh` trong `context.rs`.
-            (0.50, kw, true)
-        } else {
-            (b, kw, false)
-        };
+    let (b, kw, adjacent) = if b == 0.0
+        && (sinh_abuts(doc, run.start)
+            || whole_date && ns_abuts(doc, run.start)
+            || in_brackets_after_sn(doc.text, run.start))
+    {
+        // Cùng trọng số với các từ khóa `ngay sinh` trong `context.rs`.
+        (0.50, kw, true)
+    } else {
+        (b, kw, false)
+    };
     if b == 0.0 {
         return;
     }

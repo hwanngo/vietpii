@@ -132,3 +132,6 @@ Khum
 # của file này.
 #
 # `U` bị loại vì chỉ một ký tự; `Hản` vì chính tả chưa kiểm chứng được.
+
+# Họ kép gốc Hoa.
+Âu Dương

@@ -49,6 +49,9 @@ fn codes_and_cycles_are_not_people() {
         "Chu Tai Khoan: Vietcombank",
         "Chu Kỳ Thanh Toán",
         "Ma Trận Quyền Hạn",
+        "Đào Tạo Trực Tuyến",
+        "Tôn Trọng Khách Hàng",
+        "Tiết Kiệm Điện Năng",
         "Chu Trình Tuần Hoàn Nước",
     ] {
         assert!(found(Entity::Person, text).is_empty(), "{text}");
@@ -72,4 +75,11 @@ fn a_representative_is_not_swallowed_by_the_address() {
         found(Entity::Address, text),
         ["số 178 Ma Diệu, phường 10, Điện Biên"]
     );
+}
+
+#[test]
+fn surnames_that_open_a_compound_are_still_surnames() {
+    for name in ["Đào Thái Sơn", "Tôn Trọng Nghĩa", "Âu Dương Khải Minh"] {
+        assert_eq!(found(Entity::Person, &format!("Họ tên: {name}.")), [name]);
+    }
 }

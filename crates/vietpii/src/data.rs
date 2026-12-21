@@ -122,7 +122,7 @@ pub static ADMIN_UNIT_FORMS: LazyLock<Vec<(String, Vec<String>)>> = LazyLock::ne
     for (_, _, name) in admin_unit_list() {
         map.entry(crate::normalize::fold(name))
             .or_default()
-            .push(crate::normalize::nfc_lower(name));
+            .extend(both_tone_styles(crate::normalize::nfc_lower(name)));
     }
     let mut v: Vec<(String, Vec<String>)> = map
         .into_iter()
@@ -270,6 +270,42 @@ pub static MIDDLE_NAMES: LazyLock<HashSet<String>> = LazyLock::new(|| {
 pub static GIVEN_NAMES: LazyLock<HashSet<String>> =
     LazyLock::new(|| words(GIVEN_NAMES_TXT).map(crate::normalize::fold).collect());
 
+/// Hai lối đặt dấu thanh cho cùng một chữ: `thùy` và `thuỳ`, `hòa` và `hoà`.
+///
+/// Bộ gõ để mặc định khác nhau nên cả hai đều có trong dữ liệu thật; từ điển chỉ ghi
+/// một. Chỉ khác nhau ở âm tiết mở kết thúc bằng `oa`, `oe`, `uy`.
+fn both_tone_styles(form: String) -> impl Iterator<Item = String> {
+    const PAIRS: &[(&str, &str)] = &[
+        ("òa", "oà"),
+        ("óa", "oá"),
+        ("ỏa", "oả"),
+        ("õa", "oã"),
+        ("ọa", "oạ"),
+        ("òe", "oè"),
+        ("óe", "oé"),
+        ("ỏe", "oẻ"),
+        ("õe", "oẽ"),
+        ("ọe", "oẹ"),
+        ("ùy", "uỳ"),
+        ("úy", "uý"),
+        ("ủy", "uỷ"),
+        ("ũy", "uỹ"),
+        ("ụy", "uỵ"),
+    ];
+    let other = form
+        .split(' ')
+        .map(|w| {
+            PAIRS
+                .iter()
+                .find_map(|(a, b)| w.strip_suffix(a).map(|stem| format!("{stem}{b}")))
+                .unwrap_or_else(|| w.to_string())
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let other = (other != form).then_some(other);
+    std::iter::once(form).chain(other)
+}
+
 /// Thành tố tên người: dạng đã bỏ dấu -> các cách viết có dấu.
 ///
 /// Cần vì nhiều từ chỉ cấp hành chính trùng tên người sau khi bỏ dấu:
@@ -284,7 +320,7 @@ static NAME_TOKEN_FORMS: LazyLock<HashMap<String, Vec<String>>> = LazyLock::new(
     {
         map.entry(crate::normalize::fold(w))
             .or_default()
-            .push(crate::normalize::nfc_lower(w));
+            .extend(both_tone_styles(crate::normalize::nfc_lower(w)));
     }
     for v in map.values_mut() {
         v.sort_unstable();
@@ -298,7 +334,7 @@ static SURNAME_FORMS: LazyLock<HashMap<String, Vec<String>>> = LazyLock::new(|| 
     for w in words(SURNAMES_TXT).chain(words(ETHNIC_SURNAMES_TXT)) {
         map.entry(crate::normalize::fold(w))
             .or_default()
-            .push(crate::normalize::nfc_lower(w));
+            .extend(both_tone_styles(crate::normalize::nfc_lower(w)));
     }
     for v in map.values_mut() {
         v.sort_unstable();
