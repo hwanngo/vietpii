@@ -106,3 +106,57 @@ fn two_names_in_a_row_are_both_kept() {
         &[(Entity::Person, "Triệu Quí Tú Hồ")],
     );
 }
+
+/// `0912 345 678 2 cái áo`: dấu cách sau một số đã trọn không nối thêm gì vào nó.
+#[test]
+fn a_complete_number_ends_at_the_space_after_it() {
+    use Entity::*;
+    for (text, want) in [
+        ("SĐT 0912 345 678 2 cái áo", vec![(Phone, "0912 345 678")]),
+        ("0912.345.678 25 tuổi", vec![(Phone, "0912.345.678")]),
+        (
+            "gọi +84 912 345 678 12 giờ",
+            vec![(Phone, "+84 912 345 678")],
+        ),
+        (
+            "0912 345 678 0987 654 321",
+            vec![(Phone, "0912 345 678"), (Phone, "0987 654 321")],
+        ),
+        (
+            "CCCD 079 185 004 418 0912 345 678",
+            vec![(NationalId, "079 185 004 418"), (Phone, "0912 345 678")],
+        ),
+        ("3 0912 345 678", vec![(Phone, "0912 345 678")]),
+        ("sinh 1985 0912 345 678", vec![(Phone, "0912 345 678")]),
+        (
+            "IP 113.161.72.44 12 lượt",
+            vec![(IpAddress, "113.161.72.44")],
+        ),
+        (
+            "SĐT: 098 765 4321 12 Lê Lợi, phường 5, quận 3",
+            vec![
+                (Phone, "098 765 4321"),
+                (Address, "12 Lê Lợi, phường 5, quận 3"),
+            ],
+        ),
+        // Số dài mà mười chữ số đầu trông như số di động.
+        (
+            "STK 0371 000 412 345",
+            vec![(BankAccount, "0371 000 412 345")],
+        ),
+        (
+            "CCCD 0961 850 044 18",
+            vec![(NationalId, "0961 850 044 18")],
+        ),
+        (
+            "thẻ 4111 1111 1111 1111 123",
+            vec![(BankCard, "4111 1111 1111 1111")],
+        ),
+        (
+            "thẻ 4111 1111 1111 1111 003",
+            vec![(BankCard, "4111 1111 1111 1111 003")],
+        ),
+    ] {
+        has(text, &want);
+    }
+}

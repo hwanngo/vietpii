@@ -1,7 +1,9 @@
 //! Tách văn bản thành dãy chữ số và token chữ, một lượt duy nhất.
 
 use crate::context::Context;
+use crate::entity::Entity;
 use crate::normalize::is_invisible;
+use crate::validate::{PhoneClass, inspect_national_id, inspect_phone, luhn_ok};
 
 /// Một dãy chữ số liên tục, có thể có dấu phân cách bên trong.
 ///
@@ -190,6 +192,7 @@ pub(crate) fn digit_runs<'a>(text: &'a str, ctx: &Context) -> Vec<DigitRun<'a>> 
             k > 0 && b[k - 1] == b'('
         };
         let mut closed_paren = false;
+        let mut first_separator = None;
 
         while i < b.len() {
             if b[i].is_ascii_digit() {
@@ -282,6 +285,22 @@ pub(crate) fn digit_runs<'a>(text: &'a str, ctx: &Context) -> Vec<DigitRun<'a>> 
                 if starts_after_letter {
                     break;
                 }
+                let nineteen = digits.len() == 16
+                    && next_group == 3
+                    && luhn_ok(&format!("{digits}{}", &text[next..next + 3]));
+                // Thẻ 19 số viết `4-4-4-4-3`: mười sáu số đầu qua Luhn chỉ là tình cờ.
+                if !nineteen && (c == ' ' || first_separator.is_some_and(|s| s != c)) && {
+                    let floor = out.last().map_or(0, |r: &DigitRun<'_>| r.end);
+                    let plus = text[..start].ends_with('+');
+                    is_complete(&text[start..end], &digits, &groups, group, plus, || {
+                        labelled_as_another_number(ctx, start, floor)
+                    }) || groups.is_empty()
+                        && opens_before_a_phone(&digits, &text[next..])
+                        && !labelled_as_another_number(ctx, start, floor)
+                } {
+                    break;
+                }
+                first_separator.get_or_insert(c);
                 groups.push(group);
                 group = 0;
                 i = next;
@@ -304,6 +323,103 @@ pub(crate) fn digit_runs<'a>(text: &'a str, ctx: &Context) -> Vec<DigitRun<'a>> 
         });
     }
     out
+}
+
+/// Các nhóm đã gom có tự chúng là một số trọn vẹn không.
+///
+/// `0912 345 678 25 tuổi` từng gom thành một dãy 12 chữ số không là gì cả, và số điện thoại
+/// mất hẳn. `groups_may_join` không thấy được, vì nó chỉ xét từng nhóm một.
+///
+/// `other` cho biết nhãn sát trước có gọi tên một loại số khác không: `STK 0371 000 412 345`
+/// là một số tài khoản, dù mười chữ số đầu trông như số di động.
+fn is_complete(
+    raw: &str,
+    digits: &str,
+    groups: &[usize],
+    group: usize,
+    plus: bool,
+    other: impl Fn() -> bool,
+) -> bool {
+    if groups.is_empty() {
+        return false;
+    }
+    let phone = || {
+        inspect_phone(digits, plus)
+            .is_some_and(|p| matches!(p.class, PhoneClass::MobileKnown | PhoneClass::LandlineKnown))
+    };
+    match digits.len() {
+        10 | 11 if (digits.starts_with('0') || plus) && phone() => return !other(),
+        12 if matches!(groups, [3, 3, 3] | [4, 4]) => {
+            return inspect_national_id(digits).is_some_and(|n| n.is_structurally_valid());
+        }
+        16 if matches!(groups, [4, 4, 4]) => return luhn_ok(digits),
+        _ => {}
+    }
+    // `113.161.72.44`, `15-03-1985`.
+    match (groups, group) {
+        ([_, _, _], 1..=3) => raw.split('.').count() == 4 && raw.split('.').all(is_octet),
+        ([1 | 2, 1 | 2], 4) => {
+            !raw.contains(' ') && (raw.ends_with(year(digits)) && is_a_year(year(digits)))
+        }
+        _ => false,
+    }
+}
+
+fn is_octet(s: &str) -> bool {
+    !(s.len() > 1 && s.starts_with('0')) && s.parse::<u8>().is_ok()
+}
+
+fn year(digits: &str) -> &str {
+    &digits[digits.len() - 4..]
+}
+
+fn is_a_year(s: &str) -> bool {
+    s.len() == 4 && (s.starts_with("19") || s.starts_with("20"))
+}
+
+/// `3 0912 345 678`, `1985 0912 345 678`: số thứ tự hay năm, rồi một số di động viết giãn.
+fn opens_before_a_phone(digits: &str, rest: &str) -> bool {
+    if digits.starts_with('0')
+        || digits == "84"
+        || !(digits.len() <= 3 || is_a_year(digits))
+        || !rest.starts_with('0')
+    {
+        return false;
+    }
+    let mut phone = String::with_capacity(12);
+    let mut spaced = false;
+    for c in rest.chars() {
+        if c.is_ascii_digit() {
+            phone.push(c);
+            if phone.len() > 11 {
+                return false;
+            }
+        } else if is_separator(c) && phone.len() < 10 {
+            spaced = true;
+        } else {
+            break;
+        }
+    }
+    spaced && inspect_phone(&phone, false).is_some_and(|p| p.class == PhoneClass::MobileKnown)
+}
+
+/// Nhãn sát trước dãy, sau con số liền trước nó, là của một loại số không phải điện thoại.
+fn labelled_as_another_number(ctx: &Context, start: usize, floor: usize) -> bool {
+    let width = (start - floor).min(24);
+    let near = |e| ctx.has_before(e, start..start, width);
+    !near(Entity::Phone)
+        && [
+            Entity::BankAccount,
+            Entity::BankCard,
+            Entity::NationalId,
+            Entity::PersonalTaxId,
+            Entity::CompanyTaxId,
+            Entity::DriverLicense,
+            Entity::SocialInsurance,
+            Entity::DeviceId,
+        ]
+        .into_iter()
+        .any(near)
 }
 
 /// Khoảng trống rộng hơn một dấu ngăn mở ra tại `i`: hai dấu cách, hay ` - `.

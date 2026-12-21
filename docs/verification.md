@@ -4941,5 +4941,29 @@ Bộ viết tay không đổi. Bộ sinh: micro F1 0,996, PERSON 0,988, không �
 ngày tháng và năm thôi là đầu một địa chỉ, một tên người được tách khỏi địa chỉ. Tốc độ không đổi.
 
 **Còn mở:** số viết thành nhóm rồi tới số nhà mà chỉ có dấu cách (`098 765 4321 12 Lê Lợi`) thì
-lọt cả hai số; hai địa chỉ liền nhau ra một span; `MST` không nói rõ của ai, đứng sau số BHXH,
+lọt cả hai số (đã sửa ở mục 74); hai địa chỉ liền nhau ra một span; `MST` không nói rõ của ai, đứng sau số BHXH,
 vẫn ra SOCIAL_INSURANCE để khỏi thành mã số thuế công ty, loại mặc định không che.
+
+## 74. Một số đã trọn thì dừng ở dấu cách (2026-12-22)
+
+`SĐT 0912 345 678 2 cái áo` **lọt hẳn số điện thoại**, kể cả khi có nhãn, từ rc.5 tới nay. Phép
+gom nhóm chữ số nối mọi nhóm ngắn qua dấu cách, nên ra một dãy 11 chữ số không là gì cả.
+`0912 345 678 0987 654 321` thì thành một số thẻ cụt đuôi. Cùng lỗi ấy với CCCD viết giãn, IP và
+ngày tháng khi có con số theo sau, và với số thứ tự hay năm sinh đứng ngay trước số di động.
+
+Nay phép gom dừng khi các nhóm đã có tự chúng là một số di động, cố định, CCCD, thẻ, IP hay ngày
+hợp lệ. Hai ngoại lệ: nhãn sát trước gọi tên một loại số khác (`STK 0371 000 412 345`), và thẻ 19
+số viết `4-4-4-4-3` qua được Luhn cả dãy. Thiếu ngoại lệ sau thì BANK_CARD của bộ sinh tụt từ
+1,000 xuống 0,996; đã bắt được trước khi commit.
+
+| Ghép cặp như mục 73 | Hỏng | Lọt |
+|---|---|---|
+| rc.5 | 1.221 | 492 |
+| Mục 73 | 57 | 12 |
+| Nay | 45 | 1 |
+
+Hai bộ đo, bảy bộ văn bản và văn bản thật **không đổi một kết quả nào**: không bộ nào chứa dạng
+viết này, nên các con số ở đó không nói được gì về lỗi. Tốc độ không đổi.
+
+**Đánh đổi:** một mã dài không nhãn, viết giãn, mà mười chữ số đầu trùng đầu số di động thì nay
+ra PHONE.

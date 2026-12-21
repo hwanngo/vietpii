@@ -111,6 +111,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - **Hai giá trị cạnh nhau không còn làm hỏng nhau**: nhãn BHXH, STK, MST, GPLX không lan sang
   số kế bên; địa chỉ không nuốt ngày sinh, nhãn hay họ tên ở trường kế; hai tên cách nhau
   bằng tab không còn mất cả hai.
+- **Số điện thoại viết giãn có con số theo sau không còn lọt**: `SĐT 0912 345 678 2 cái áo`,
+  `0912 345 678 0987 654 321`. CCCD, IP và ngày tháng cũng vậy.
 
 ## [0.1.0-rc.5]
 
