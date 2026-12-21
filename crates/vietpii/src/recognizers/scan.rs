@@ -242,6 +242,17 @@ pub(crate) fn digit_runs<'a>(text: &'a str, ctx: &Context) -> Vec<DigitRun<'a>> 
                 i = next;
                 continue;
             }
+            // `0912 - 345 - 678`, `0912  345  678`: hai dấu ngăn liền nhau.
+            if c == ' '
+                && let Some(j) = wide_gap(b, i)
+                && !starts_after_letter
+                && phone_groups(&digits, group, &groups, &b[j..])
+            {
+                groups.push(group);
+                group = 0;
+                i = j;
+                continue;
+            }
             if is_separator(c) && next < b.len() && b[next].is_ascii_digit() {
                 // Chỉ gộp khi nhóm tiếp theo còn vừa trong giới hạn; nếu không,
                 // kết thúc dãy ở đây và để nhóm sau thành một dãy riêng.
@@ -293,6 +304,42 @@ pub(crate) fn digit_runs<'a>(text: &'a str, ctx: &Context) -> Vec<DigitRun<'a>> 
         });
     }
     out
+}
+
+/// Khoảng trống rộng hơn một dấu ngăn mở ra tại `i`: hai dấu cách, hay ` - `.
+/// Trả về vị trí chữ số đầu tiên sau nó.
+fn wide_gap(b: &[u8], i: usize) -> Option<usize> {
+    let n = match b.get(i + 1..)? {
+        [b' ', d, ..] if d.is_ascii_digit() => 2,
+        [b'-' | b'.', b' ', d, ..] if d.is_ascii_digit() => 3,
+        _ => return None,
+    };
+    Some(i + n)
+}
+
+/// Nối qua khoảng trống rộng có ra đúng hình dạng một số điện thoại không.
+///
+/// Khoảng trống rộng cũng là thứ ngăn hai cột, và ` - ` cũng là dấu của một
+/// khoảng giá trị (`100 - 200`), nên chỉ nối khi dãy mở đầu bằng `0`, các nhóm
+/// dài như nhóm của một số điện thoại, và tổng không vượt quá nó.
+fn phone_groups(digits: &str, group: usize, groups: &[usize], rest: &[u8]) -> bool {
+    let next = rest.iter().take_while(|x| x.is_ascii_digit()).count();
+    let first = groups.first().copied().unwrap_or(group);
+    if !digits.starts_with('0') || !(3..=4).contains(&first) || !(2..=4).contains(&next) {
+        return false;
+    }
+    if digits.len() + next > 11 {
+        return false;
+    }
+    // Lần nối đầu tiên phải thấy được phần còn lại, để `0800 - 1700` không dính.
+    let mut total = digits.len() + next;
+    let mut at = next;
+    while let Some(j) = wide_gap(rest, at) {
+        let n = rest[j..].iter().take_while(|x| x.is_ascii_digit()).count();
+        total += n;
+        at = j + n;
+    }
+    (10..=11).contains(&total)
 }
 
 /// Một token chữ hoặc chữ-số.

@@ -65,6 +65,11 @@ impl Recognizer for NumericRecognizer {
             // theo mẫu lo, đừng đoán ở đây — trừ khi chính nhãn đứng đó chứng
             // minh được ranh giới.
             if !label_proves_boundary(doc, run) {
+                // `1985-03-15T00:00:00Z`: chữ `T` dính vào đuôi một ngày ISO.
+                // Ngày sinh có cổng từ khóa riêng và tự kiểm cả ba thành phần.
+                if run.groups == [4, 2, 2] && run.right == Some('T') {
+                    date_of_birth(doc, run, out);
+                }
                 continue;
             }
             let from = out.len();
@@ -908,20 +913,66 @@ fn device_id(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     emit(out, f);
 }
 
-/// `15/3/1985`, `15-03-1985`, `15.3.1985`.
+/// `15/03/1985`, `15-3-1985`, `15 / 03 / 1985`, và năm hai chữ số `15/3/85`.
+///
 /// Hai dấu ngăn phải giống nhau, nhưng `regex` **cố ý không có
 /// backreference** — đó là cái giá của bảo đảm thời gian tuyến tính (không
 /// ReDoS) mà kế hoạch đã chọn. Nên bắt cả hai rồi so bằng code.
-static DMY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(\d{1,2})([/.\-‐‑‒–])(\d{1,2})([/.\-‐‑‒–])(\d{4})").unwrap());
+static DMY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^(\d{1,2}) ?([/.\-‐‑‒–]) ?(\d{1,2}) ?([/.\-‐‑‒–]) ?(\d{4}|\d{2})(?:[^\d/.\-]|[.\-]\D|[.\-]?$)",
+    )
+    .unwrap()
+});
 
-/// `1985-03-15` (ISO).
+/// `1985-03-15` (ISO), kể cả khi giờ dính liền sau đó: `1985-03-15T00:00:00Z`.
 static YMD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(\d{4})[\-‐‑‒–](\d{1,2})[\-‐‑‒–](\d{1,2})").unwrap());
 
-/// Dài nhất một ngày tháng chiếm: `15–03–1985` = 14 byte vì mỗi gạch ngang
-/// Unicode dài 3 byte, chừa dư vài byte.
-const DATE_WINDOW: usize = 16;
+/// `15 tháng 3 năm 1985`, có dấu hoặc không: cách viết của giấy tờ hành chính.
+static DMY_WORDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(\d{1,2}) *th[áa]\x{301}?ng *(\d{1,2}),? *n[ăa]\x{306}?m *(\d{4})").unwrap()
+});
+
+/// Dài nhất một ngày tháng chiếm: `15 tháng 03 năm 1985` = 22 byte, chừa dư.
+const DATE_WINDOW: usize = 28;
+
+/// Năm viết hai chữ số: `85` là 1985, `05` là 2005.
+fn full_year(y: u32) -> u32 {
+    if y >= 100 {
+        return y;
+    }
+    let now = crate::validate::current_year();
+    let this_century = now / 100 * 100 + y;
+    if this_century > now {
+        this_century - 100
+    } else {
+        this_century
+    }
+}
+
+/// Giữa con số đứng trước và ngày này có từ chỉ một **sự kiện khác** không.
+///
+/// `Ngày sinh: 15/03/1985, ngày cấp 01/02/2021`: từ khóa ngày sinh vẫn nằm trong
+/// cửa sổ của ngày cấp, nhưng nó đã có giá trị của nó rồi.
+fn belongs_to_another_event(doc: &Doc<'_>, start: usize, line_left: usize) -> bool {
+    const EVENTS: &[&str] = &[
+        "cap", "han", "vao", "nhap", "xuat", "ky", "lap", "hieu", "bat", "ket", "tham", "tao",
+    ];
+    let left = doc.folded(start.saturating_sub(LEFT_WINDOW.min(line_left))..start);
+    let Some(prev) = left.rfind(|c: char| c.is_ascii_digit()) else {
+        return false;
+    };
+    let mut words = left[prev + 1..].split(|c: char| !c.is_alphanumeric());
+    let mut event = false;
+    for w in words.by_ref() {
+        if matches!(w, "sinh" | "dob" | "birth") {
+            return false;
+        }
+        event |= EVENTS.contains(&w);
+    }
+    event
+}
 
 /// Ngày sinh. **Bắt buộc có từ khóa.**
 ///
@@ -941,29 +992,68 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     {
         return;
     }
+    // Nhóm đầu của một ngày là ngày (1–2 số), năm (4 số), hoặc cả ngày viết liền
+    // (8 số). Mọi dãy khác ra về trước khi chạm tới một biểu thức chính quy nào.
+    let head = run.groups[0];
+    if !matches!(head, 1 | 2 | 4 | 8) {
+        return;
+    }
     let rest = &doc.text[run.start..];
     let win = &rest[..super::scan::floor_boundary(rest, DATE_WINDOW.min(rest.len()))];
 
-    let parsed = DMY
-        .captures(win)
+    let parsed = (head <= 2)
+        .then(|| DMY.captures(win))
+        .flatten()
         .and_then(|c| {
             if c.get(2).unwrap().as_str() != c.get(4).unwrap().as_str() {
                 return None; // `15/03-1985` không phải một ngày
             }
             let g = |i: usize| c.get(i).unwrap().as_str().parse::<u32>().ok();
             Some((
-                crate::validate::check_dob(g(1)?, g(3)?, g(5)?)?,
+                crate::validate::check_dob(g(1)?, g(3)?, full_year(g(5)?))?,
+                c.get(5).unwrap().end(),
+            ))
+        })
+        .or_else(|| {
+            (head == 4)
+                .then(|| YMD.captures(win))
+                .flatten()
+                .and_then(|c| {
+                    let g = |i: usize| c.get(i).unwrap().as_str().parse::<u32>().ok();
+                    Some((
+                        crate::validate::check_dob(g(3)?, g(2)?, g(1)?)?,
+                        c.get(0).unwrap().end(),
+                    ))
+                })
+        })
+        .or_else(|| {
+            // Cổng rẻ: chỉ chạy mẫu khi ngay sau ngày là chữ `t`.
+            let after = doc.text[run.end..].trim_start_matches(' ');
+            if run.digits.len() > 2 || !after.starts_with(['t', 'T']) {
+                return None;
+            }
+            let c = DMY_WORDS.captures(win)?;
+            let g = |i: usize| c.get(i).unwrap().as_str().parse::<u32>().ok();
+            Some((
+                crate::validate::check_dob(g(1)?, g(2)?, g(3)?)?,
                 c.get(0).unwrap().end(),
             ))
         })
         .or_else(|| {
-            YMD.captures(win).and_then(|c| {
-                let g = |i: usize| c.get(i).unwrap().as_str().parse::<u32>().ok();
-                Some((
-                    crate::validate::check_dob(g(3)?, g(2)?, g(1)?)?,
-                    c.get(0).unwrap().end(),
-                ))
-            })
+            // `15031985`, `19850315`: tám số liền thì trông như mọi mã khác, nên
+            // nhãn phải đứng ngay trước nó.
+            if run.raw.len() != 8
+                || !run.digits.bytes().eq(run.raw.bytes())
+                || !doc
+                    .ctx
+                    .has_before(Entity::DateOfBirth, run.start..run.end, 14)
+            {
+                return None;
+            }
+            let g = |r: std::ops::Range<usize>| run.digits[r].parse::<u32>().ok();
+            crate::validate::check_dob(g(0..2)?, g(2..4)?, g(4..8)?)
+                .or_else(|| crate::validate::check_dob(g(6..8)?, g(4..6)?, g(0..4)?))
+                .map(|d| (d, 8))
         });
 
     let (span_end, note) = match parsed {
@@ -1015,6 +1105,9 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
             }
         }
     };
+    if belongs_to_another_event(doc, run.start, line_left) {
+        return;
+    }
     let line_right = doc.text[span_end..]
         .find('\n')
         .unwrap_or(doc.text.len() - span_end);

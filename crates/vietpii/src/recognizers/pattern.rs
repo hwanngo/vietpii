@@ -75,7 +75,7 @@ static PLATE_SPECIAL_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Hộ chiếu: 1-2 chữ cái rồi 7 chữ số.
 static PASSPORT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\b([A-Z]{1,2})(\d{7})\b").unwrap());
+    LazyLock::new(|| Regex::new(r"\b([A-Za-z]{1,2})(\d{7})\b").unwrap());
 
 /// Đo thời gian từng mẫu riêng lẻ. Chỉ dùng cho [`crate::profile`].
 #[cfg(test)]
@@ -726,6 +726,12 @@ fn passport_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
         text: w.raw,
     };
     let letters = c.get(1).unwrap().as_str();
+    // Chữ thường (`c1234567`) trông như mọi mã khác, nên nhãn phải đứng sát nó.
+    if letters.bytes().any(|b| b.is_ascii_lowercase())
+        && !doc.ctx.has_before(Entity::Passport, m.start()..m.end(), 24)
+    {
+        return;
+    }
     let (b, note) = kw(doc, Entity::Passport, m.start()..m.end());
     let mut score = 0.20 + b;
     let mut f = Finding::new(
@@ -736,7 +742,7 @@ fn passport_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
         NAME,
     )
     .note("định dạng hộ chiếu hiện hành CHƯA được xác minh: xem docs/verification.md");
-    if letters.len() == 1 && "BCDNP".contains(letters) {
+    if letters.len() == 1 && "BCDNP".contains(&letters.to_ascii_uppercase()) {
         score += 0.05;
         f = f.note(format!(
             "ký tự đầu `{letters}` khớp dải hộ chiếu Việt Nam thường gặp"
