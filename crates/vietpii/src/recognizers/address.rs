@@ -536,8 +536,6 @@ fn after_a_date(doc: &Doc<'_>, start: usize, raw_start: usize) -> usize {
 fn right_after_its_label(doc: &Doc<'_>, start: usize) -> usize {
     const LABELS: &[&str] = &[
         "dia chi",
-        "thuong tru",
-        "tam tru",
         "noi o",
         "cho o",
         "nhan hang",
@@ -571,16 +569,17 @@ fn right_after_its_label(doc: &Doc<'_>, start: usize) -> usize {
     let at = start - between.trim_start().len();
     let label = doc.folded(from..colon).trim_end();
     let first = doc.folded(at..start);
+    let place_only = PLACE_ONLY.iter().any(|l| label.ends_with(l));
     if at < start
-        && (between.contains(',') || PLACE_ONLY.iter().any(|l| label.ends_with(l)))
+        && (between.contains(',') || place_only)
         && !between.contains(['\n', ';', '|', '('])
         && !between.contains(" - ")
-        && LABELS.iter().chain(PLACE_ONLY).any(|l| label.ends_with(l))
+        && (place_only || LABELS.iter().any(|l| label.ends_with(l)))
         && (OPENERS.iter().any(|o| {
             first
                 .strip_prefix(o)
                 .is_some_and(|r| r.starts_with(|c: char| !c.is_alphabetic()))
-        }) || PLACE_ONLY.iter().any(|l| label.ends_with(l))
+        }) || place_only
             && words_in(doc, &(at..start))
                 .iter()
                 .all(|w| w.capitalized || w.all_caps || w.has_digit))
@@ -606,7 +605,7 @@ fn date_named_street(doc: &Doc<'_>, raw_start: usize) -> Option<usize> {
     }
     let name = match last.folded {
         "8" | "tam" if month >= 2 && words[month - 1].folded == "mang" => month - 2,
-        "2" | "hai" | "4" | "tu" | "9" | "chin" | "5" | "nam" => month - 1,
+        "2" | "hai" | "4" | "tu" | "9" | "chin" | "5" | "nam" => month.checked_sub(1)?,
         _ => return None,
     };
     let mut at = name.checked_sub(1)?;

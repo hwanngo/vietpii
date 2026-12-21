@@ -61,6 +61,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ### Sửa (nhánh `auto/optimize-2026-12-21`, chưa phát hành)
 
+- **Văn bản dài viết liền một dòng** không còn chậm theo bình phương: 1 MB có chữ `MoMo`
+  từng mất gần 8 giây, nay dưới 0,1 giây.
 - **Nhãn đứng sát dấu nháy cong, gạch đầu dòng hay emoji không còn mất**:
   `“STK”: …`, `•STK …`. Mọi ký tự ngoài ASCII từng bị coi là chữ cái.
 - Gạch ngang Unicode và dấu cách hẹp ngăn được nhóm chữ số: `0912–345–678`.

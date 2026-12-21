@@ -83,11 +83,18 @@ pub(crate) fn apply(text: &str, findings: &mut [Finding], threshold: impl Fn(Ent
     }
     anchors.sort_unstable();
 
+    // Dòng vừa dò. Ứng viên kế tiếp thường nằm cùng dòng, và dò lại cho từng ứng viên
+    // khiến một dòng dài 1 MB tốn thời gian theo bình phương.
+    let mut line = (0, 0);
+    let mut one_line = false;
     for f in findings.iter_mut() {
         if !BOOSTABLE.contains(&f.entity) || f.score >= threshold(f.entity) {
             continue;
         }
-        let line = line_bounds(text, f.start, f.end);
+        if !one_line || f.start < line.0 || f.end > line.1 {
+            line = line_bounds(text, f.start, f.end);
+            one_line = !text[f.start..f.end].contains('\n');
+        }
         // Một neo nằm **trong** ứng viên không phải bằng chứng độc lập: đó là
         // cùng một dãy ký tự được hai recognizer đọc hai kiểu.
         let has_anchor =

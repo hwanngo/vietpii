@@ -437,6 +437,10 @@ fn opens_a_new_field(rest: &[Word<'_>]) -> bool {
 fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
     let mut runs = Vec::new();
     let w = doc.words;
+    // Cụm liền mạch dấu cách vừa dò: chỗ kết thúc, và chữ hoa bị hỏng cuối cùng trong nó.
+    // Nhớ lại để nhiều dãy trong cùng một câu không dò câu ấy nhiều lần: một dòng 1 MB có
+    // chữ `MoMo` từng mất tám giây.
+    let mut cluster = (0, None);
 
     let mut i = 0;
     while i < w.len() {
@@ -470,7 +474,6 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
         // nào hỏng chữ hoa thì không cửa sổ nào có, nên câu trả lời y hệt mà
         // không đụng tới token nào. Đo được **−2,3 ms trên 2 MB**. Xem mục 44
         // của `docs/verification.md`.
-        let mut mangled_caps: Option<bool> = None;
         let mut j = i + 1;
         while j < w.len() && only_spaces_between(doc.norm.text(), &w[j - 1], &w[j]) {
             // `NGUYỄN THỊ LÀI    Tuổi: 71`: khoảng trống rộng là ranh giới cột, trừ khi
@@ -482,16 +485,17 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
                 break;
             }
             if !w[j].name_shaped() {
-                let mangled = *mangled_caps.get_or_insert_with(|| {
-                    doc.norm.any_internal_caps() && {
+                let mangled = doc.norm.any_internal_caps() && {
+                    if i >= cluster.0 {
                         let mut k = i + 1;
                         while k < w.len() && only_spaces_between(doc.norm.text(), &w[k - 1], &w[k])
                         {
                             k += 1;
                         }
-                        w[i..k].iter().any(|x| x.internal_caps)
+                        cluster = (k, (i..k).rev().find(|&t| w[t].internal_caps));
                     }
-                });
+                    cluster.1.is_some_and(|t| t >= i)
+                };
                 if !(mangled && !w[j].has_digit && is_name_component(w, j)) {
                     break;
                 }

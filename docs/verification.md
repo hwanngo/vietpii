@@ -4596,3 +4596,27 @@ chấm: học hàm `BS.CKII.` không thuộc tên.
 
 **Cố ý không bắt:** ngày đứng sau tên trong một danh sách không có chữ nào nói đó là ngày
 sinh (`1. Bạch Gia Hưng - 02/03/2015`); ngày sinh không có năm (`22/12`).
+
+## 61. Đầu vào hỏng và dòng rất dài (2026-12-22)
+
+153 văn bản mẫu bị cắt, đảo, chèn ký tự ngẫu nhiên, chạy với bản dựng có kiểm tra tràn số.
+Sau khi sửa: hơn 25 triệu đầu vào, không lỗi sập, không span sai.
+
+**Hai lỗi sập, đều do các thay đổi cùng đợt này, chưa từng phát hành:**
+
+- Bảng HTML bị cắt đúng sau `</tr`.
+- Văn bản mở đầu bằng `Tháng 5, …` rồi tới một tín hiệu địa chỉ.
+
+**Hai chỗ chạy theo bình phương độ dài dòng, đã có trong rc.5:**
+
+| 1 MB viết liền một dòng | rc.5 | Nay |
+|---|---|---|
+| Câu có chữ `MoMo` và nhiều dãy viết hoa | 7,9 s | 0,09 s |
+
+- Bộ nhận tên dò lại cả cụm chữ phía sau cho mỗi dãy viết hoa. Nay nhớ cụm vừa dò.
+- Bước đồng hiện diện dò lại đầu và cuối dòng cho mỗi ứng viên dưới ngưỡng
+  (`N2214573 Dương Minh, …`: 240 kB mất 0,9–1,1 s, nay 0,05 s). Nay nhớ dòng vừa dò.
+
+Trên cả 306 phép thử (153 mẫu, xuống dòng và liền dòng), văn bản dài bốn lần tốn dưới bốn
+lần thời gian. Kết quả nhận dạng không đổi trên hai bộ đo và hai kho văn bản thật.
+`tests/truncated.rs` canh cả bốn lỗi.

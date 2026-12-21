@@ -244,7 +244,8 @@ fn html_row(text: &str, tr: usize) -> Option<(Vec<Range<usize>>, usize)> {
         out.push(from..to);
         at = close;
     }
-    Some((out, end + 5))
+    // `</tr` có thể là chỗ văn bản bị cắt, nên không tính dấu `>`.
+    Some((out, end + "</tr".len()))
 }
 
 /// Hàng kẻ ngang: `-----+-----`, `+----+----+`, `|---|:--:|`.
