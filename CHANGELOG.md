@@ -24,6 +24,10 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - **Bớt báo thừa trên văn xuôi**: ISBN không còn là số điện thoại, `Hoa Kỳ` không
   còn là tên người, `địa bàn`/`cơ bản`/`nhà xuất bản` không còn mở đầu một địa chỉ,
   dấu thời gian đầu dòng log không còn là số tài khoản.
+- **Địa chỉ dừng đúng chỗ câu văn đi tiếp**: `tỉnh Bình Định đã yêu cầu các` không
+  còn nằm trong span.
+- **Đổi hành vi:** cả một tỉnh hay thành phố đứng một mình (`tỉnh Cà Mau`) không còn
+  là ADDRESS khi không có nhãn địa chỉ. Từ cấp quận trở xuống vẫn nhận như cũ.
 - `VCB`, `TCB`, `ck vào` là nhãn số tài khoản; email có dấu cách cạnh `@` với các
   hộp thư phổ biến.
 

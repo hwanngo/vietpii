@@ -87,6 +87,14 @@ impl Recognizer for NumericRecognizer {
 }
 
 fn recognize_run(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    // `ISBN 0-521-64685-5`: bốn nhóm số mở bằng 0, đúng hình một số cố định.
+    if run.raw.contains('-')
+        && doc
+            .folded(run.start.saturating_sub(12)..run.start)
+            .contains("isbn")
+    {
+        return;
+    }
     phone(doc, run, out);
     national_id_and_personal_tax(doc, run, out);
     company_tax(doc, run, out);
@@ -418,14 +426,6 @@ fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         return;
     };
 
-    // `ISBN 0-521-64685-5`: bốn nhóm số mở bằng 0, đúng hình một số cố định.
-    if run.raw.contains('-')
-        && doc
-            .folded(run.start.saturating_sub(12)..run.start)
-            .contains("isbn")
-    {
-        return;
-    }
     // Số tiền viết nhóm nghìn không bao giờ là số điện thoại.
     if run.looks_like_grouped_amount() && info.class != PhoneClass::MobileKnown {
         return;
@@ -984,7 +984,8 @@ fn full_year(y: u32) -> u32 {
 /// cửa sổ của ngày cấp, nhưng nó đã có giá trị của nó rồi.
 fn belongs_to_another_event(doc: &Doc<'_>, start: usize, line_left: usize) -> bool {
     const EVENTS: &[&str] = &[
-        "cap", "han", "vao", "nhap", "xuat", "ky", "lap", "hieu", "bat", "ket", "tham", "tao",
+        "cap", "han", "mat", "vao", "nhap", "xuat", "ky", "lap", "hieu", "bat", "ket", "tham",
+        "tao",
     ];
     let left = doc.folded(start.saturating_sub(LEFT_WINDOW.min(line_left))..start);
     let Some(prev) = left.rfind(|c: char| c.is_ascii_digit()) else {
@@ -1088,6 +1089,13 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
             run.start + len,
             format!("ngày sinh {:02}/{:02}/{}", d.day, d.month, d.year),
         ),
+        // `Mùa Giáng sinh năm 2017`.
+        None if doc
+            .folded(run.start.saturating_sub(24)..run.start)
+            .contains("giang sinh") =>
+        {
+            return;
+        }
         // Năm sinh đứng một mình: "sinh năm 1985".
         None if run.digits.len() == 4 && run.raw.len() == 4 => {
             match run

@@ -788,6 +788,10 @@ fn plates(doc: &Doc<'_>, out: &mut Vec<Finding>) {
             if m.start() != 0 {
                 continue;
             }
+            // `18th 2005`: hậu tố thứ tự của tiếng Anh, không phải seri.
+            if matches!(c.get(2).unwrap().as_str(), "th" | "st" | "nd" | "rd") {
+                continue;
+            }
             out.push(plate_finding(
                 doc,
                 run.start..run.start + m.end(),

@@ -289,6 +289,24 @@ fn preceded_by_level_cue(doc: &Doc<'_>, at: usize) -> bool {
     })
 }
 
+/// Giữa hai tín hiệu có một hư từ không: `thành phố lớn là Hà Nội`.
+///
+/// Chỉ so dạng **có dấu, viết thường**. Địa chỉ gõ không dấu đi qua nguyên vẹn,
+/// và không có hư từ nào ở đây là một phần của tên đường hay tên xã.
+fn reads_as_prose(gap: &str) -> bool {
+    const FUNCTION_WORDS: &[&str] = &[
+        "đã", "là", "để", "với", "những", "được", "về", "trong", "tại", "như", "này", "sẽ", "có",
+        "nằm", "cách", "từ", "đến", "một", "bao", "của", "trên", "gồm", "ở", "đang", "phải",
+    ];
+    // `hẻm 171 (trước đây là hẻm 302), khu phố 3A`: chú thích trong ngoặc.
+    gap.len() > 3
+        && !gap.is_ascii()
+        && !gap.contains('(')
+        && gap
+            .split(|c: char| !c.is_alphabetic())
+            .any(|w| FUNCTION_WORDS.contains(&w))
+}
+
 fn cluster<'a>(doc: &Doc<'_>, sigs: &'a [Sig]) -> Vec<&'a [Sig]> {
     let text = doc.text;
     let mut out = Vec::new();
@@ -296,7 +314,8 @@ fn cluster<'a>(doc: &Doc<'_>, sigs: &'a [Sig]) -> Vec<&'a [Sig]> {
     for i in 1..=sigs.len() {
         let split = i == sigs.len()
             || sigs[i].start.saturating_sub(sigs[i - 1].end) > CLUSTER_GAP
-            || text[sigs[i - 1].end..sigs[i].start].contains(['\n', '\t', '`']);
+            || text[sigs[i - 1].end..sigs[i].start].contains(['\n', '\t', '`'])
+            || reads_as_prose(&text[sigs[i - 1].end..sigs[i].start]);
         if split {
             out.push(&sigs[start..i]);
             start = i;
@@ -600,6 +619,23 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
         return None;
     }
 
+    // `tỉnh Cà Mau`: cả một tỉnh thì quá thô để định danh ai, trừ khi có nhãn địa
+    // chỉ đứng trước. Từ cấp quận trở xuống thì không: `em ở quận Bình Thạnh` là
+    // chỗ ở của một người, và nhãn vàng viết tay có đánh dấu nó.
+    if ctx_boost == 0.0
+        && hits == 2
+        && matches!(
+            doc.folded(cluster[0].start..cluster[0].end),
+            "tinh" | "thanh pho" | "tp"
+        )
+        && cluster[1].is_unit
+        && cluster[1].start - cluster[0].end <= 1
+        && !words_in(doc, &(start..end)).iter().any(|w| w.has_digit)
+        && !doc.text[start..end].contains(',')
+    {
+        return None;
+    }
+
     // Từ khóa cấp phải gán nhãn cho một giá trị, và một cấp đơn lẻ thì chưa đủ
     // để định danh ai — xem `value_count`.
     let values = value_count(doc, start..end, cluster);
@@ -686,29 +722,14 @@ mod tests {
     }
 
     #[test]
-    fn prose_right_after_an_address_still_gets_pulled_in() {
-        // GIỚI HẠN ĐÃ BIẾT, ghi lại chứ không phải mong muốn.
-        //
-        // Chữ `xã` cuối câu "Lào Cai đã lên xã" là văn xuôi, nhưng nó chỉ cách
-        // tín hiệu `Lào Cai` 12 byte nên nằm trong cùng khoảng gộp cụm và span
-        // ăn cả đuôi. Tôi đã thử chặn bằng cách đòi token giữa hai cấp phải
-        // thuộc địa chỉ, và CẢ HAI cách đều thất bại:
-        //
-        //   · đòi viết hoa  -> chẻ nát địa chỉ gõ không dấu viết thường,
-        //                      F1 dữ liệu sinh 0,930 -> 0,762;
-        //   · đòi có trong từ điển tên / là âm tiết Việt
-        //                   -> `đã` và `lên` đều hợp lệ, luật không bao giờ bắn
-        //                      (số đo giống hệt khi bỏ luật đi).
-        //
-        // Chữa đúng cách cần một danh sách hư từ, tức một file từ vựng mới chỉ
-        // để phục vụ một ca. Chưa đáng, nên để nguyên và ghi ở đây.
-        //
-        // `trim_trailing_bare_cue` cắt được chữ `xã` cuối cùng (nó không gán
-        // nhãn cho gì), nên chỉ còn "đã lên" sót lại.
+    fn prose_right_after_an_address_is_left_out() {
+        // Hai cách chẻ cụm khác đều đã đo và hỏng: đòi viết hoa thì chẻ nát địa
+        // chỉ gõ thường (F1 dữ liệu sinh 0,930 -> 0,762), đòi có trong từ điển
+        // tên thì `đã` với `lên` đều lọt. Hư từ là thứ địa chỉ thật không có.
         let got = addresses("Quê ở bản Sa Pả, xã Tả Phìn, thị xã Sa Pa, Lào Cai đã lên xã");
         assert_eq!(got.len(), 1, "{got:?}");
         assert!(got[0].starts_with("bản Sa Pả"), "{got:?}");
-        assert!(got[0].ends_with("Lào Cai đã lên"), "{got:?}");
+        assert!(got[0].ends_with("Lào Cai"), "{got:?}");
     }
 
     #[test]

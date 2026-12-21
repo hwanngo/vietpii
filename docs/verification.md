@@ -4313,3 +4313,35 @@ chỉ. Thay bằng danh sách từ ghép cụ thể.
 
 **Còn mở:** nhân vật lịch sử và địa danh nước ngoài mở đầu bằng một họ (`Lai Khê`,
 `Hoàng Hà`) vẫn ra PERSON; văn xuôi kể lịch sử hành chính vẫn ra ADDRESS.
+
+## 50. Kiểm trên văn bản chưa từng xem, và lần đầu bộ viết tay nhích lên (2026-12-21)
+
+Mục 49 vá theo 400 bài đã đọc, nên phải thử trên ngữ liệu khác: 400 bài Wikipedia ở
+vị trí khác, 400 bài tin tức (`ICCIES-2025-DetectAI/vietnamese_news_human_ai`,
+CC-BY-4.0) và 600 bình luận mua sắm
+(`anotherpolarbear/vietnamese-sentiment-analysis`, MIT). Các bản vá cũ vẫn đúng ở đó.
+Lỗi mới lộ ra được vá tiếp trong mục này, nên từ đây ngữ liệu ấy cũng là "đã xem".
+
+Số kết quả, không phải precision:
+
+| Ngữ liệu | Loại | rc.5 | Sau mục này |
+|---|---|---|---|
+| Tin tức | ADDRESS | 228 | 121 |
+| Tin tức | PERSON | 571 | 501 |
+| Wikipedia, 400 bài mới | ADDRESS | 889 | 623 |
+| Wikipedia, 400 bài mới | PERSON | 5.089 | 4.507 |
+
+**Hư từ chẻ cụm địa chỉ.** Bản trước từng ghi "chữa đúng cách cần một danh sách hư
+từ, chưa đáng". Tin tức cho thấy là đáng: `đã`, `là`, `để` nằm giữa hai địa danh ở
+khắp nơi. Chỉ so dạng có dấu, nên địa chỉ gõ không dấu không bị chạm tới.
+
+| Bộ viết tay | Trước | Sau |
+|---|---|---|
+| micro P / R / F1 | 0,961 / 0,935 / 0,948 | 0,963 / 0,937 / 0,950 |
+| ADDRESS F1 | 0,944 | 0,966 |
+
+553 nhãn, nên mức tăng này là **một** nhãn địa chỉ đúng thêm; đừng đọc nó thành một
+bước tiến lớn. Bộ sinh: ADDRESS precision 0,931 → 0,932, còn lại giữ nguyên.
+
+**Đã thử và gỡ:** bỏ mọi địa chỉ chỉ có một cấp. Bộ viết tay mất `em ở quận Bình
+Thạnh` (micro F1 0,950 → 0,949). Bản giữ lại chỉ bỏ cấp tỉnh và thành phố.

@@ -812,9 +812,9 @@ impl<'a> Evidence<'a> {
     }
 }
 
-/// Nước và vùng đất mà tên mở đầu bằng một họ. So **trọn** cụm, nên
+/// Nước, vùng đất và chức danh mở đầu bằng một họ. So **trọn** cụm, nên
 /// `Nguyễn Việt Nam` không bị ảnh hưởng.
-const COUNTRIES: &[&str] = &[
+const NOT_PEOPLE: &[&str] = &[
     "hoa ky",
     "viet nam",
     "trung quoc",
@@ -825,6 +825,10 @@ const COUNTRIES: &[&str] = &[
     "thai binh duong",
     "dai tay duong",
     "do thai",
+    "pho chu",
+    "pho thu",
+    "pho tong",
+    "nhan vien",
 ];
 
 /// Như trên, nhưng cũng đặt được cho người (`chị Hà Lan`): có nhãn thì vẫn nhận.
@@ -841,7 +845,7 @@ fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
     // bằng chứng — vừa đúng vừa rẻ.
     //
     // Địa danh, không phải người.
-    if ADMIN_UNITS.contains(folded) || COUNTRIES.contains(&folded) {
+    if ADMIN_UNITS.contains(folded) || NOT_PEOPLE.contains(&folded) {
         return None;
     }
     // Tên đường / tên tổ chức.
