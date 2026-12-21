@@ -136,3 +136,30 @@ fn levels_and_birthplaces_at_the_end() {
         ["Hà Nội, Nam Định"]
     );
 }
+
+/// `Chu`, `Ma`, `Châu` là họ; xưng hô viết `Chú`, `Má`, `Cháu`.
+#[test]
+fn a_surname_that_looks_like_a_form_of_address() {
+    for name in ["Chu Hà Khôi", "Chu Kim Lễ", "Ma Hà Kính", "Châu Hoàng Hải"] {
+        let text = format!("hồ sơ của {name} đã được duyệt");
+        assert_eq!(found(&text, Entity::Person), [name]);
+    }
+    assert_eq!(
+        found("Chú Hoàng Văn Hải", Entity::Person),
+        ["Hoàng Văn Hải"]
+    );
+    assert_eq!(found("Cháu Hà Anh Khôi", Entity::Person), ["Hà Anh Khôi"]);
+}
+
+#[test]
+fn a_phone_after_someone_named_like_a_company() {
+    let phone = ["0912345678"];
+    assert_eq!(found("Cao Công Tý, 0912345678", Entity::Phone), phone);
+    assert_eq!(found("anh Lê Công Tý - 0912345678", Entity::Phone), phone);
+    for text in [
+        "Hoá đơn công ty, MST 0101243150",
+        "CÔNG TY A, MST 0101243150",
+    ] {
+        assert!(found(text, Entity::PersonalTaxId).is_empty(), "{text}");
+    }
+}

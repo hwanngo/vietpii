@@ -397,7 +397,10 @@ fn trims_as_leading_filler(w: &[Word<'_>], i: usize, end: usize) -> bool {
     if honorific
         && end - i >= 3
         && surname_confidence_folded(tok.folded, tok.raw) >= MIN_DICT_CONFIDENCE
-        && !leads_with_surname(&w[i + 1..end])
+        // `Chu Hà Khôi`, `Châu Hoàng Hải`: chữ sau cũng là một họ, nhưng văn bản có dấu
+        // mà không viết `Chú`, `Cháu`.
+        && (!leads_with_surname(&w[i + 1..end])
+            || w[i..end].iter().any(|x| !x.raw.is_ascii()))
         && ((i + 1..end).all(|k| is_name_component(w, k))
             || w[i + 1..end].iter().any(|x| !x.raw.is_ascii()))
         && tok.folded != "ong"

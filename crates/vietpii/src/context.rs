@@ -642,6 +642,19 @@ pub(crate) fn word_ends_at(text: &str, at: usize) -> bool {
     }
 }
 
+/// `Cao Công Tý`, `Hoa Đơn`: tên người mà bỏ dấu thì thành `công ty`, `hóa đơn`, và số
+/// điện thoại đứng sau bị đọc thành mã số thuế của công ty.
+fn is_a_name_instead(keyword: &str, raw: &str) -> bool {
+    let accented = match keyword {
+        "cong ty" => "công ty",
+        "hoa don" => "hóa đơn",
+        _ => return false,
+    };
+    !raw.is_ascii()
+        && raw != accented
+        && crate::normalize::accented_key(raw) != crate::normalize::accented_key(accented)
+}
+
 impl Context {
     /// Quét toàn bộ từ khóa trên chuỗi đã chuẩn hóa.
     pub fn scan(original: &str, norm: &Normalized) -> Self {
@@ -685,6 +698,9 @@ impl Context {
                 continue;
             };
             let span = norm.to_original(m.start()..m.end());
+            if is_a_name_instead(KEYWORDS[keyword as usize].text, &original[span.clone()]) {
+                continue;
+            }
             into.push(Hit {
                 keyword,
                 start: span.start,

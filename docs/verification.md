@@ -4859,3 +4859,24 @@ Lê Nin` mất số nhà trên văn bản thật, nên `lộ` được giữ.
 **Còn mở:** tên `Công Tý`, `Hoa Đơn` đọc thành từ khóa `công ty`, `hóa đơn` nên số điện thoại
 đứng sau bị coi là mã số thuế công ty và không được che (4 trên 4.167, tính cả hai số đứng ở
 dòng kế bên); ngày đứng sau từng tên trong danh sách không nhãn, như đã ghi ở trên.
+
+## 71. Người họ Chu, Ma, Châu, và tên trùng từ khóa (2026-12-22)
+
+Thêm 25 mẫu câu vào phép dò của mục 70.
+
+- **Họ bị cắt khỏi tên.** `Chu Hà Khôi`, `Ma Hà Kính`, `Châu Hoàng Hải`: khi chữ thứ hai cũng
+  là một họ, chữ đầu bị coi là xưng hô `chú`, `má`, `cháu` và để lộ. Văn bản có dấu viết `Chú`,
+  `Cháu` nên phân biệt được. Có dấu: còn 3 trên 4.158 tên hỏng (`Chu Toàn`, `Lâm Đông`,
+  `Lưu Ý`), trước là 27. Không dấu thì không phân biệt được: 46.
+- **`Cao Công Tý, 0912345678`** nay che được số điện thoại; trước, tên bị đọc thành từ khóa
+  `công ty` nên số ấy thành mã số thuế công ty. Lỗi có từ rc.5. Viết không dấu thì vẫn vậy.
+- Bỏ mục rác `xanh` khỏi `given_names.txt`.
+
+| Bộ sinh | Trước | Chỉ sửa luật | Bỏ thêm `xanh` |
+|---|---|---|---|
+| PERSON F1 | 0,983 | 0,986 | 0,988 |
+| micro F1 | 0,995 | 0,996 | 0,996 |
+
+Cột cuối **không phải tiến bộ của bộ nhận dạng**: bộ sinh lấy tên từ chính tệp ấy, nên bỏ
+`xanh` chỉ khiến nó thôi sinh ra `Hà xanh`. Bộ viết tay không đổi. Văn bản thật: tám khác
+biệt, bảy tên nay đủ họ, một địa danh (`Chu Đậu Nam Sách`) trước sau đều sai. Tốc độ không đổi.
