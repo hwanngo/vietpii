@@ -259,3 +259,39 @@ def test_presidio_analyzer_engine_end_to_end():
     labels = {r.entity_type for r in results}
     assert "NATIONAL_ID" in labels
     assert "LICENSE_PLATE" in labels
+
+
+def test_anonymizer_keeps_people_apart_between_calls():
+    from vietpii.langchain import Anonymizer
+
+    for key in (None, b"khoa"):
+        anon = Anonymizer(key=key)
+        first = anon.anonymize("Anh Nguyễn Văn An gọi 0912345678")
+        second = anon.anonymize("Chị Trần Thị Bình và anh Nguyễn Văn An, 0912 345 678")
+        assert anon.deanonymize(first) == "Anh Nguyễn Văn An gọi 0912345678"
+        assert anon.deanonymize(second) == (
+            "Chị Trần Thị Bình và anh Nguyễn Văn An, 0912345678"
+        )
+        # Cùng người, cùng số thì cùng nhãn ở cả hai lượt.
+        assert first.split()[1] in second
+        assert first.split()[-1] in second
+
+
+def test_anonymizer_numbers_labels_and_leaves_existing_ones_alone():
+    from vietpii.langchain import Anonymizer
+
+    anon = Anonymizer()
+    text = "Mẫu <PERSON_1> gửi anh Nguyễn Văn An"
+    assert anon.anonymize(text) == "Mẫu <PERSON_1> gửi anh <PERSON_2>"
+    assert anon.deanonymize(anon.anonymize(text)) == text
+
+
+def test_anonymizer_reads_chat_messages():
+    from vietpii.langchain import Anonymizer
+
+    class Message:
+        content = "Đã gọi <PERSON_1>."
+
+    anon = Anonymizer()
+    anon.anonymize("Anh Nguyễn Văn An")
+    assert anon.deanonymize(Message()) == "Đã gọi Nguyễn Văn An."

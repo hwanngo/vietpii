@@ -19,7 +19,12 @@ viết gặp đầu tiên — đúng giá trị, có thể khác bản gốc t�
 
 from __future__ import annotations
 
+import os
+import re
+
 from . import Engine
+
+_LABEL = re.compile(r"<[A-Za-z0-9_]+>")
 
 
 class Anonymizer:
@@ -32,28 +37,53 @@ class Anonymizer:
     def __init__(self, key: bytes | None = None, **engine_kwargs):
         self._engine = Engine(**engine_kwargs)
         self._key = key
+        # Không có khóa thì vẫn cần nhận ra cùng một giá trị ở các lượt sau: dùng một
+        # khóa riêng của đối tượng này, rồi đổi mã băm thành số thứ tự.
+        self._session = key if key is not None else os.urandom(32)
+        self._numbered: dict[str, str] = {}
+        self._count: dict[str, int] = {}
         #: nhãn -> giá trị gốc, tích lũy qua các lần gọi ``anonymize``.
         self.mapping: dict[str, str] = {}
 
     def anonymize(self, text: str) -> str:
         """Thay PII bằng bí danh và ghi nhớ ánh xạ."""
-        r = self._engine.redact(text, operator="pseudonymize", key=self._key)
+        r = self._engine.redact(text, operator="pseudonymize", key=self._session)
+        raw = text.encode()
+        taken = set(_LABEL.findall(text))
+        out, done = [], 0
         for m in r.mapping:
+            label = m["placeholder"]
+            if self._key is None:
+                label = self._number(label, m["entity"], taken)
             # Lần đầu thấy nhãn nào thì giữ cách viết đó.
-            self.mapping.setdefault(m["placeholder"], m["original"])
-        return r.text
+            self.mapping.setdefault(label, m["original"])
+            out += [raw[done : m["start"]].decode(), label]
+            done = m["end"]
+        out.append(raw[done:].decode())
+        return "".join(out)
 
-    def deanonymize(self, text: str) -> str:
-        """Đưa giá trị gốc trở lại, dựa trên mọi lần ``anonymize`` trước đó."""
-        out = text
-        # Nhãn dài trước, để <PERSON_1> không ăn mất phần đầu của <PERSON_11>.
-        for ph in sorted(self.mapping, key=len, reverse=True):
-            out = out.replace(ph, self.mapping[ph])
-        return out
+    def _number(self, hashed: str, entity: str, taken: set[str]) -> str:
+        while hashed not in self._numbered:
+            self._count[entity] = self._count.get(entity, 0) + 1
+            label = f"<{entity}_{self._count[entity]}>"
+            if label not in taken:
+                self._numbered[hashed] = label
+        return self._numbered[hashed]
+
+    def deanonymize(self, text) -> str:
+        """Đưa giá trị gốc trở lại, dựa trên mọi lần ``anonymize`` trước đó.
+
+        Nhận cả tin nhắn của model chat (đối tượng có ``.content`` là chuỗi).
+        """
+        if not isinstance(text, str):
+            text = text.content
+        return _LABEL.sub(lambda m: self.mapping.get(m[0], m[0]), text)
 
     def reset(self) -> None:
         """Quên hết bí danh. Gọi khi chuyển sang một người dùng khác."""
         self.mapping.clear()
+        self._numbered.clear()
+        self._count.clear()
 
     def __repr__(self) -> str:
         return f"Anonymizer({len(self.mapping)} bí danh)"

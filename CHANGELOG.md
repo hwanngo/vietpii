@@ -73,6 +73,13 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   thành `<PERSON_1> và <PERSON_1>`, và khôi phục trả tên người này vào chỗ người kia.
   **Bí danh có khóa của tên và địa chỉ có dấu vì thế đổi giá trị** so với rc.5; `Hash`
   không đổi.
+- **Danh sách cho phép không còn thả nhầm người khác dấu**: cho phép `Nguyễn Văn Hùng` từng
+  thả luôn `Nguyễn Văn Hưng`. Khai không dấu thì vẫn khớp mọi cách bỏ dấu.
+- Số điện thoại trong danh sách cho phép khớp mọi cách viết (`0912 345 678`, `+84912345678`),
+  và địa chỉ được phép không còn bị che lẻ từng mảnh.
+- **`vietpii.langchain.Anonymizer`: hai người ở hai lượt gọi không còn chung `<PERSON_1>`**,
+  nên câu trả lời không còn mang tên của người ở lượt trước. `deanonymize` nhận cả tin nhắn
+  của model chat.
 - **CLI: khôi phục tệp `--jsonl` không còn trả nhầm người.** Mọi dòng từng nhận tên và số
   điện thoại của dòng đầu.
 - **CLI: `--jsonl` báo khi có dòng không được che** vì thiếu trường `--field`, và thất bại

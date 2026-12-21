@@ -4749,3 +4749,25 @@ không đổi.
 
 **Còn mở:** văn bản ở dạng tổ hợp (NFD) mà model trả về dạng dựng sẵn thì không neo được;
 chuỗi trong mảng hoặc object lồng nhau của JSONL không được che, chỉ được báo.
+
+## 67. Danh sách cho phép, bật riêng từng loại, và LangChain (2026-12-22)
+
+- **Cho phép một tên là thả cả tên khác dấu.** So khớp chạy trên dạng bỏ dấu, nên cho phép
+  `Nguyễn Văn Hùng` làm lộ `Nguyễn Văn Hưng`. Nay tên có dấu phải đúng dấu.
+- **Cho phép `0912 345 678` không có tác dụng** với `0912.345.678`, trái với tài liệu.
+- Cho phép `12 Lê Lợi, Quận 1` thì `Lê Lợi` bên trong vẫn bị che thành PERSON.
+- **`Anonymizer` của LangChain trả nhầm người giữa các lượt.** Mỗi lượt đánh số lại từ 1 còn
+  bảng ánh xạ giữ giá trị cũ: `Chị Trần Thị Bình` ở lượt hai khôi phục thành `Chị Nguyễn Văn
+  An`. Nay số được cấp theo giá trị, dùng chung cho mọi lượt tới khi gọi `reset`.
+- Chuỗi LangChain ghi trong tài liệu hỏng với model chat vì nó trả về tin nhắn, không phải
+  chuỗi. Nay nhận cả hai.
+
+Test: `tests/allow_list.rs` và ba test trong `crates/vietpii-py/tests`; năm trong sáu ca đỏ
+với mã cũ.
+
+**Hai nghi vấn đã loại** trên bốn kho văn bản: bật mọi loại không làm mất kết quả nào của bộ
+mặc định; bật riêng từng loại chỉ mất đúng một kết quả so với khi bật cả bộ, là một số hộ
+chiếu không nhãn vốn dựa vào tên người đứng cạnh.
+
+Không dùng danh sách cho phép thì kết quả giống hệt bản trước trên 45 MB; hai bộ đo và tốc độ
+không đổi.

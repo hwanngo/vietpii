@@ -4,9 +4,10 @@ use crate::context::Context;
 use crate::entity::Entity;
 use crate::error::{Error, Result};
 use crate::finding::{Finding, resolve_overlaps};
-use crate::normalize::{Normalized, fold};
+use crate::normalize::{Normalized, accented_key, fold};
 use crate::operators::{Mapping, Operator, Redaction, Replacer};
 use crate::recognizers::{self, Doc, Recognizer};
+use crate::validate::inspect_phone;
 use std::collections::{HashMap, HashSet};
 
 /// Che mọi lần lặp lại của một số đã nhận ra.
@@ -54,6 +55,84 @@ fn repeat_known_numbers(runs: &[recognizers::DigitRun<'_>], found: &mut Vec<Find
     }
 }
 
+/// Những giá trị không bao giờ che.
+#[derive(Default)]
+struct AllowList {
+    /// Dạng bỏ dấu, bỏ ký tự phân cách; và dạng chuẩn hóa.
+    folded: HashSet<String>,
+    /// Dạng bỏ dấu của riêng những giá trị khai không dấu.
+    unaccented: HashSet<String>,
+    /// Dạng còn dấu của những giá trị khai có dấu.
+    accented: HashSet<String>,
+}
+
+impl AllowList {
+    fn squash(value: &str) -> String {
+        fold(value)
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect()
+    }
+
+    fn insert(&mut self, value: &str) {
+        let squashed = Self::squash(value);
+        let accented = accented_key(value);
+        if accented.is_ascii() {
+            self.unaccented.insert(squashed.clone());
+        } else {
+            self.accented.insert(accented);
+        }
+        // `0912 345 678` cũng là `+84 912 345 678`.
+        if squashed.bytes().all(|b| b.is_ascii_digit())
+            && let Some(phone) = inspect_phone(&squashed, value.trim_start().starts_with('+'))
+        {
+            self.folded.insert(phone.e164);
+        }
+        self.folded.insert(squashed);
+        self.folded.insert(value.to_string());
+    }
+
+    fn contains(&self, f: &Finding) -> bool {
+        let squashed = Self::squash(&f.text);
+        let accented = accented_key(&f.text);
+        if !accented.is_ascii() {
+            // Chỉ khác dấu là khác người.
+            return self.accented.contains(&accented) || self.unaccented.contains(&squashed);
+        }
+        self.folded.contains(&squashed)
+            || f.normalized
+                .as_ref()
+                .is_some_and(|n| self.folded.contains(n))
+    }
+
+    /// Bỏ những kết quả được phép, cùng mọi thứ nằm trọn trong chúng: cho phép một địa chỉ
+    /// rồi che tên đường của nó thành tên người thì vẫn là che.
+    fn drop_allowed(&self, found: &mut Vec<Finding>) {
+        if self.folded.is_empty() {
+            return;
+        }
+        let mut allowed: Vec<(usize, usize)> = found
+            .iter()
+            .filter(|f| self.contains(f))
+            .map(|f| (f.start, f.end))
+            .collect();
+        if allowed.is_empty() {
+            return;
+        }
+        allowed.sort_unstable();
+        // Điểm cuối xa nhất của những đoạn mở đầu từ đó trở về trước.
+        let mut reach = 0;
+        for a in &mut allowed {
+            reach = reach.max(a.1);
+            a.1 = reach;
+        }
+        found.retain(|f| {
+            let before = allowed.partition_point(|a| a.0 <= f.start);
+            before == 0 || allowed[before - 1].1 < f.end
+        });
+    }
+}
+
 /// Ngưỡng điểm mặc định.
 ///
 /// Chọn theo nguyên tắc của kế hoạch: bỏ sót PII nguy hiểm hơn che nhầm, nên
@@ -84,7 +163,7 @@ pub struct Engine {
     recognizers: Vec<Box<dyn Recognizer>>,
     threshold: f32,
     entity_threshold: HashMap<Entity, f32>,
-    allow: HashSet<String>,
+    allow: AllowList,
     default_operator: Operator,
     entity_operator: HashMap<Entity, Operator>,
     ner: Option<Box<dyn NerEngine>>,
@@ -226,24 +305,12 @@ impl Engine {
         // thể không bật vẫn là bằng chứng. "MST 0342027564" trông y hệt một số
         // di động; chỉ khi để COMPANY_TAX_ID cùng tham gia giải quyết chồng lấn
         // thì nhãn PHONE mới bị loại, dù COMPANY_TAX_ID không được báo ra.
-        raw.retain(|f| {
-            f.score >= self.threshold_for(f.entity) && !f.is_empty() && !self.is_allowed(f)
-        });
+        raw.retain(|f| f.score >= self.threshold_for(f.entity) && !f.is_empty());
+        self.allow.drop_allowed(&mut raw);
         let mut resolved = resolve_overlaps(raw);
         repeat_known_numbers(&runs, &mut resolved);
         resolved.retain(|f| self.entities.contains(&f.entity));
         resolved
-    }
-
-    fn is_allowed(&self, f: &Finding) -> bool {
-        if self.allow.is_empty() {
-            return false;
-        }
-        self.allow.contains(&f.identity_key())
-            || self.allow.contains(&fold(&f.text))
-            || f.normalized
-                .as_ref()
-                .is_some_and(|n| self.allow.contains(n))
     }
 
     /// Phân tích nhiều văn bản.
@@ -314,7 +381,7 @@ pub struct EngineBuilder {
     entities: Option<HashSet<Entity>>,
     threshold: f32,
     entity_threshold: HashMap<Entity, f32>,
-    allow: HashSet<String>,
+    allow: AllowList,
     default_operator: Operator,
     entity_operator: HashMap<Entity, Operator>,
     ner: Option<Box<dyn NerEngine>>,
@@ -327,7 +394,7 @@ impl Default for EngineBuilder {
             entities: None,
             threshold: DEFAULT_THRESHOLD,
             entity_threshold: HashMap::new(),
-            allow: HashSet::new(),
+            allow: AllowList::default(),
             default_operator: Operator::default(),
             entity_operator: HashMap::new(),
             decode_percent: false,
@@ -366,14 +433,11 @@ impl EngineBuilder {
     /// Danh sách giá trị không bao giờ che (hotline công ty, email hỗ trợ...).
     ///
     /// So khớp theo dạng đã bỏ dấu và bỏ ký tự phân cách, nên `1900 1234` và
-    /// `19001234` là một.
+    /// `19001234` là một; số điện thoại viết kiểu nào cũng được. Tên có dấu thì phải
+    /// đúng dấu: cho phép `Nguyễn Văn Hùng` không thả `Nguyễn Văn Hưng`.
     pub fn allow_list(mut self, values: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
         for v in values {
-            let v = v.as_ref();
-            self.allow.insert(fold(v));
-            self.allow
-                .insert(fold(v).chars().filter(|c| c.is_alphanumeric()).collect());
-            self.allow.insert(v.to_string());
+            self.allow.insert(v.as_ref());
         }
         self
     }
