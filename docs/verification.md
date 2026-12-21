@@ -4494,17 +4494,17 @@ của bộ luật này; cần chúng thì gắn NER qua `NerEngine`.
 
 ## 57. Bộ văn bản viết mới, và một cái bẫy của bộ sinh (2026-12-22)
 
-Viết 47 dòng thuộc nhiều lĩnh vực (tin nhắn đặt hàng, SMS ngân hàng, bệnh án, hợp đồng,
-biên bản, tờ khai), gán nhãn **trước** khi chạy. Bản đầu tìm đúng 93 trên 109 nhãn.
+Viết 46 dòng thuộc nhiều lĩnh vực (tin nhắn đặt hàng, SMS ngân hàng, bệnh án, hợp đồng,
+biên bản, tờ khai), gán nhãn **trước** khi chạy. Bản đầu tìm đúng 94 trên 109 nhãn.
 
 | | Trước | Sau |
 |---|---|---|
-| Tìm đúng trọn vẹn | 93 | 102 |
+| Tìm đúng trọn vẹn | 94 | 102 |
 | Báo thừa hoặc lệch biên | 7 | 1 |
 | Bộ viết tay `eval/external`, micro recall | 0,940 | 0,942 |
 | Bộ sinh cố định, PERSON P / R | 0,982 / 0,982 | không đổi |
 
-47 dòng này đã dùng để sửa luật, nên con số "sau" không còn là phép đo độc lập.
+Các dòng này đã dùng để sửa luật, nên con số "sau" không còn là phép đo độc lập.
 
 Đã sửa: tên viết theo lối bỏ dấu khác (`Thuỳ`, `Hoà`); tên dừng trước `CK`, `CHUYEN
 TIEN`, `BKS`; `(SN 1956)`; `hẻm 48 Trần Kế Xương`; `P5`, `Q7` sau số nhà; `285 Cách
