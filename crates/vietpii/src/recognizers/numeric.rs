@@ -1237,34 +1237,71 @@ fn is_only_a_birth_label(doc: &Doc<'_>, prev: &str) -> bool {
 /// `Ngày sinh: 15/03/1985, ngày cấp 01/02/2021`: từ khóa ngày sinh vẫn nằm trong
 /// cửa sổ của ngày cấp, nhưng nó đã có giá trị của nó rồi.
 fn belongs_to_another_event(doc: &Doc<'_>, start: usize, line_left: usize) -> bool {
-    const EVENTS: &[&str] = &[
-        "cap", "han", "mat", "vao", "nhap", "xuat", "ky", "lap", "hieu", "bat", "ket", "tham",
-        "tao",
+    const EVENTS: &[(&str, &str)] = &[
+        ("cap", "cấp"),
+        ("han", "hạn"),
+        ("mat", "mất"),
+        ("vao", "vào"),
+        ("nhap", "nhập"),
+        ("xuat", "xuất"),
+        ("ky", "ký"),
+        ("lap", "lập"),
+        ("hieu", "hiệu"),
+        ("bat", "bắt"),
+        ("ket", "kết"),
+        ("tham", "tham"),
+        ("tao", "tạo"),
     ];
-    let left = doc.folded(start.saturating_sub(LEFT_WINDOW.min(line_left))..start);
-    let Some(prev) = left.rfind(|c: char| c.is_ascii_digit()) else {
-        return false;
-    };
-    let mut words = left[prev + 1..].split(|c: char| !c.is_alphanumeric());
+    let from = start.saturating_sub(LEFT_WINDOW.min(line_left));
+    let end = doc.words.partition_point(|w| w.end <= start);
     let mut event = false;
-    for w in words.by_ref() {
-        if matches!(w, "sinh" | "dob" | "birth") {
+    // Một chữ có thể là tên gọi (`Lê Văn Lập 15/03/1985`), trừ khi gần đó có chữ `ngày`.
+    let (mut named, mut a_day) = (false, false);
+    for i in (0..end).rev() {
+        let w = &doc.words[i];
+        if w.start < from {
             return false;
         }
-        event |= EVENTS.contains(&w);
+        if w.has_digit {
+            return event || named && a_day;
+        }
+        if matches!(w.folded, "sinh" | "dob" | "birth") {
+            return false;
+        }
+        a_day |= w.folded == "ngay";
+        let Some((_, accented)) = EVENTS.iter().find(|(f, _)| *f == w.folded) else {
+            continue;
+        };
+        // `Nguyễn Văn Hiếu`, `Trần Thị Thắm`: bỏ dấu mới trùng `hiệu`, `tham`.
+        if !w.raw.is_ascii() && crate::normalize::nfc_lower(w.raw) != *accented {
+            continue;
+        }
+        let upper = |w: &crate::recognizers::Word<'_>| w.capitalized || w.all_caps;
+        if upper(w) && i > 0 && upper(&doc.words[i - 1]) {
+            named = true;
+        } else {
+            event = true;
+        }
     }
-    event
+    false
 }
 
-/// Ngày sinh. **Bắt buộc có từ khóa.**
-///
-/// Nguồn: Luật 91/2025/QH15 và NĐ 356/2025/NĐ-CP xếp ngày sinh vào dữ liệu cá
-/// nhân cơ bản. ⚠️ danh mục chưa đối chiếu bản gốc.
-///
-/// Một ngày tháng tự nó không phải PII — ngày lập hóa đơn, hạn hợp đồng, ngày
-/// giao hàng đều là ngày tháng. Presidio nhận mọi ngày tháng và vì thế báo thừa
-/// **288 lần** trên 400 mẫu trong bảng so sánh của dự án này, kéo precision
-/// xuống 0,136. Cổng từ khóa ở đây là thứ tách "ngày sinh" khỏi "ngày".
+/// `Mùa Giáng sinh năm 2017`, mà không phải `bà Trần Thị Giang sinh năm 1980`.
+fn at_christmas(doc: &Doc<'_>, start: usize) -> bool {
+    if !doc
+        .folded(start.saturating_sub(24)..start)
+        .contains("giang sinh")
+    {
+        return false;
+    }
+    let from = super::scan::floor_boundary(doc.text, start.saturating_sub(32));
+    let left = crate::normalize::nfc_lower(&doc.text[from..start]);
+    left.contains("giáng sinh")
+        || ["mua giang sinh", "dip giang sinh", "dem giang sinh"]
+            .iter()
+            .any(|k| left.contains(k))
+}
+
 /// `sinh năm 1938, đã từ trần lúc 4h20 ngày 9/11/2026`: ngày mất.
 fn is_a_date_of_death(doc: &Doc<'_>, start: usize) -> bool {
     const DEATHS: &[&str] = &[
@@ -1276,7 +1313,11 @@ fn is_a_date_of_death(doc: &Doc<'_>, start: usize) -> bool {
         .iter()
         .filter_map(|d| left.rfind(d))
         .max()
-        .is_some_and(|at| !left[at..].contains("sinh") && !left[at..].contains("sn "))
+        .is_some_and(|at| {
+            !["sinh", "sn ", "ns ", "dob", "birth"]
+                .iter()
+                .any(|k| left[at..].contains(k))
+        })
 }
 
 fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
@@ -1372,10 +1413,7 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
             format!("ngày sinh {:02}/{:02}/{}", d.day, d.month, d.year),
         ),
         // `Mùa Giáng sinh năm 2017`.
-        None if doc
-            .folded(run.start.saturating_sub(24)..run.start)
-            .contains("giang sinh") =>
-        {
+        None if at_christmas(doc, run.start) => {
             return;
         }
         // Năm sinh đứng một mình: "sinh năm 1985".

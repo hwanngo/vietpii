@@ -19,6 +19,7 @@ use crate::data::{
 };
 use crate::entity::Entity;
 use crate::finding::Finding;
+use std::sync::LazyLock;
 
 const NAME: &str = "person-rules";
 const LEFT_WINDOW: usize = 32;
@@ -555,7 +556,12 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
         }
         // `TRAN QUOC BAO CHUYEN TIEN`, `Mai Xuân Thưởng BKS`: hết tên, sang nhãn kế
         // tiếp hay nội dung chuyển khoản.
-        if let Some(k) = (start + 2..j).find(|&k| w[k].all_caps && opens_a_new_field(&w[k..j])) {
+        if let Some(k) = (start + 2..j).find(|&k| {
+            // `NGUYEN VAN THANH TOAN`: tên không dừng ở chữ đệm.
+            w[k].all_caps
+                && !NAME_MIDDLE_MARKERS.contains(&w[k - 1].folded)
+                && opens_a_new_field(&w[k..j])
+        }) {
             j = k;
         }
         // Cắt từ dẫn ở đầu dãy: "Anh Nguyễn Văn An" -> "Nguyễn Văn An",
@@ -942,102 +948,187 @@ impl<'a> Evidence<'a> {
 
 /// Nước, vùng đất và chức danh mở đầu bằng một họ. So **trọn** cụm, nên
 /// `Nguyễn Việt Nam` không bị ảnh hưởng.
-const NOT_PEOPLE: &[&str] = &[
-    "hoa ky",
-    "viet nam",
-    "vi bang",
-    "ly lich",
-    "luong thang",
-    "dao nha",
-    "trieu tien",
-    "trung quoc",
-    "han quoc",
-    "chau au",
-    "chau phi",
-    "chau my",
-    "thai binh duong",
-    "dai tay duong",
-    "do thai",
-    "chau a",
-    "chau uc",
-    "chau dai duong",
-    "chau nam cuc",
-    "chau my la",
-    "nhan vien",
-    "nguyen dan",
-    "nguyen mong",
-    "dinh doc lap",
-    "hoang de",
-    "hoa kieu",
-    "hoang anh gia lai",
-    "luu y",
-    "ho so so",
-];
+static NOT_PEOPLE: LazyLock<Phrases> = LazyLock::new(|| {
+    phrases(&[
+        "hoa kỳ",
+        "việt nam",
+        "vi bằng",
+        "lý lịch",
+        "đào nha",
+        "trung quốc",
+        "hàn quốc",
+        "châu âu",
+        "châu phi",
+        "châu mỹ",
+        "thái bình dương",
+        "đại tây dương",
+        "châu á",
+        "châu úc",
+        "châu đại dương",
+        "châu nam cực",
+        "châu mỹ la",
+        "nhân viên",
+        "dinh độc lập",
+        "hoàng đế",
+        "hoa kiều",
+        "hoàng anh gia lai",
+        "lưu ý",
+        "hồ sơ số",
+    ])
+});
 
 /// Từ ghép mở đầu bằng `Ma`, `Chu`, hai họ cũng là `mã` và `chủ` gõ không dấu.
 /// Ba âm tiết thì chắc chắn, hai âm tiết còn có thể là tên (`Chu Kỳ Anh`) nên chỉ
 /// loại khi không có nhãn chỉ người đứng cạnh.
-const SURELY_COMPOUNDS: &[&str] = &[
-    "dao tao",
-    "ton giao",
-    "ma don hang",
-    "ma khach hang",
-    "ma nhan vien",
-    "ma so thue",
-    "ma van don",
-    "ma san pham",
-    "ma giao dich",
-    "ma hoa don",
-    "ma giam gia",
-    "ma xac nhan",
-    "ma hop dong",
-    "ma ho so",
-    "ma sinh vien",
-    "ma hoc sinh",
-    "ma benh nhan",
-    "chu tai khoan",
-    "chu dau tu",
-    "chu ho kinh",
-];
-const LIKELY_COMPOUNDS: &[&str] = &[
-    "ton trong",
-    "ma tran",
-    "ma tuy",
-    "ma sat",
-    "ma thuat",
-    "chu ky",
-    "chu trinh",
-    "chu dao",
-    "chu vi",
-    "chu toan",
-    "chu cap",
-];
+static SURELY_COMPOUNDS: LazyLock<Phrases> = LazyLock::new(|| {
+    phrases(&[
+        "đào tạo",
+        "tôn giáo",
+        "mã đơn hàng",
+        "mã khách hàng",
+        "mã nhân viên",
+        "mã số thuế",
+        "mã vận đơn",
+        "mã sản phẩm",
+        "mã giao dịch",
+        "mã hóa đơn",
+        "mã giảm giá",
+        "mã xác nhận",
+        "mã hợp đồng",
+        "mã hồ sơ",
+        "mã sinh viên",
+        "mã học sinh",
+        "mã bệnh nhân",
+        "chủ tài khoản",
+        "chủ đầu tư",
+        "chủ hộ kinh",
+    ])
+});
+static LIKELY_COMPOUNDS: LazyLock<Phrases> = LazyLock::new(|| {
+    phrases(&[
+        "tôn trọng",
+        "ma trận",
+        "ma túy",
+        "ma sát",
+        "ma thuật",
+        "chu kỳ",
+        "chu trình",
+        "chu đáo",
+        "chu vi",
+        "chu toàn",
+        "chu cấp",
+        "chữ ký",
+    ])
+});
 
-/// `folded` mở đầu bằng một cụm trong `list`, dừng đúng ranh giới từ.
-fn opens_with_any(folded: &str, list: &[&str]) -> bool {
+/// Chỉ dấu mới tách được khỏi tên người: `Do Thái` và `Đỗ Thái`, `lương tháng` và
+/// `Lương Thắng`. Viết không dấu mà có nhãn chỉ người thì vẫn nhận.
+static NAMES_WITHOUT_ACCENTS: LazyLock<Phrases> = LazyLock::new(|| {
+    phrases(&[
+        "do thái",
+        "lương tháng",
+        "triều tiên",
+        "nguyên đán",
+        "nguyên mông",
+    ])
+});
+
+/// Các cụm từ loại trừ: dạng bỏ dấu để dò nhanh, dạng có dấu để khẳng định.
+type Phrases = Vec<(String, &'static str)>;
+
+fn phrases(list: &[&'static str]) -> Phrases {
+    list.iter()
+        .map(|p| (crate::normalize::fold(p), *p))
+        .collect()
+}
+
+/// Các chữ đầu của `run` có viết đúng `phrase` không, dấu cũng phải khớp.
+///
+/// Bỏ dấu thì `Đỗ Thái` là `Do Thái`, `Lương Thắng` là `lương tháng`: so như vậy từng
+/// để lộ tên người ngay sau nhãn `Khách hàng:`. Viết không dấu thì không phân biệt được,
+/// nên vẫn tính là khớp.
+fn spells(run: &[Word<'_>], phrase: &str) -> bool {
+    let n = phrase.split(' ').count();
+    let Some(head) = run.get(..n) else {
+        return false;
+    };
+    head.iter().all(|w| w.raw.is_ascii())
+        || head
+            .iter()
+            .zip(phrase.split(' '))
+            .all(|(w, p)| spelled_as(w, p))
+}
+
+/// `Chu Kỳ Anh`, `Chu Toàn Thắng`: đủ ba chữ, viết có dấu, chữ cuối là tên gọi.
+fn ends_like_a_name(run: &[Word<'_>]) -> bool {
+    run.len() == 3
+        && run.iter().any(|w| !w.raw.is_ascii())
+        && name_token_confidence_folded(run[2].folded, run[2].raw) >= MIN_DICT_CONFIDENCE
+}
+
+fn spelled_as(w: &Word<'_>, plain: &str) -> bool {
+    crate::normalize::accented_key(w.raw) == crate::normalize::accented_key(plain)
+}
+
+fn is_one_of(folded: &str, run: &[Word<'_>], list: &Phrases) -> bool {
+    list.iter().any(|(f, p)| f == folded && spells(run, p))
+}
+
+/// `run` mở đầu bằng một cụm trong `list`, dừng đúng ranh giới từ.
+fn opens_with_any(folded: &str, run: &[Word<'_>], list: &Phrases) -> bool {
     matches!(folded.get(..2), Some("ma" | "ch" | "da" | "to"))
-        && list.iter().any(|c| {
+        && list.iter().any(|(f, p)| {
             folded
-                .strip_prefix(c)
+                .strip_prefix(f.as_str())
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+                && spells(run, p)
         })
 }
 
 /// `Phó Chủ tịch`, `Phó Tổng Tham mưu trưởng`: chữ sau viết thường nên dãy chỉ còn
 /// một mẩu chức danh, mà `Phó` cũng là một họ.
 const DEPUTY_OF: &[&str] = &[
-    "chu", "thu", "bi", "tong", "truong", "giam", "tu", "chinh", "ban", "vien", "phong", "hieu",
-    "cuc", "vu", "khoa", "doan",
+    "chủ",
+    "thủ",
+    "thư",
+    "bí",
+    "tổng",
+    "trưởng",
+    "giám",
+    "tư",
+    "chính",
+    "ban",
+    "viện",
+    "phòng",
+    "hiệu",
+    "cục",
+    "vụ",
+    "khoa",
+    "đoàn",
 ];
 
 /// Khoa và trường ngành y: `Đại học Y Dược`. `Y` cũng mở đầu tên nam Ê Đê (`Y Moan`).
-const MEDICAL: &[&str] = &["duoc", "khoa", "te", "ha", "tuc"];
+const MEDICAL: &[&str] = &["dược", "khoa", "tế", "hà", "tức"];
 
 fn is_a_job_title_or_faculty(run: &[Word<'_>]) -> bool {
+    // `Phó Đoan Trang` không phải `Phó Đoàn`.
+    let ascii = run.iter().all(|w| w.raw.is_ascii());
+    let reads = |w: &Word<'_>, list: &[&str]| {
+        list.iter().any(|p| {
+            if ascii {
+                crate::normalize::fold(p) == w.folded
+            } else {
+                spelled_as(w, p)
+            }
+        })
+    };
     match run {
         [first, second, rest @ ..] if rest.len() <= 1 => match first.folded {
-            "pho" => DEPUTY_OF.contains(&second.folded),
-            "y" => MEDICAL.contains(&second.folded),
+            "pho" => reads(second, DEPUTY_OF),
+            // `Y Khoa Niê`: chữ cuối là một họ Tây Nguyên.
+            "y" => {
+                reads(second, MEDICAL) && !rest.iter().any(|w| ETHNIC_SURNAMES.contains(w.folded))
+            }
             _ => false,
         },
         _ => false,
@@ -1048,15 +1139,26 @@ fn is_a_job_title_or_faculty(run: &[Word<'_>]) -> bool {
 ///
 /// Chỉ so dạng **có dấu**: gõ không dấu thì `chua`, `den`, `song` là từ thường.
 /// Không có `đình`, vì `gia đình` đứng trước tên người thật; `cầu` thì chừa `yêu cầu`.
-fn preceded_by_a_landmark(doc: &Doc<'_>, start: usize) -> bool {
+fn preceded_by_a_landmark(doc: &Doc<'_>, run: &[Word<'_>]) -> bool {
     const LANDMARKS: &[&str] = &[
         "sông", "núi", "chùa", "đền", "đèo", "cảng", "vịnh", "ngã ba", "ngã tư", "Sông", "Núi",
         "Chùa", "Đền", "Đèo", "Cảng", "Vịnh", "miếu", "Miếu", "lăng", "Lăng",
     ];
-    let Some(before) = doc.text[..start].strip_suffix(' ') else {
+    let Some(before) = doc.text[..run[0].start].strip_suffix(' ') else {
         return false;
     };
-    const NOT_A_BRIDGE: &[&str] = &["yêu", "Yêu", "nhu", "Nhu", "thỉnh", "Thỉnh", "khẩn", "Khẩn"];
+    // `phải đền Nguyễn Văn An 5 triệu`: ở đây `đền` là bồi thường.
+    if before.ends_with("đền")
+        && run
+            .get(1)
+            .is_some_and(|w| NAME_MIDDLE_MARKERS.contains(&w.folded))
+    {
+        return false;
+    }
+    const NOT_A_BRIDGE: &[&str] = &[
+        "yêu", "Yêu", "nhu", "Nhu", "thỉnh", "Thỉnh", "khẩn", "Khẩn", "bạch", "Bạch", "hồng",
+        "Hồng", "tiểu", "Tiểu", "toàn",
+    ];
     let bridge = ["cầu", "Cầu"].iter().any(|l| {
         before.strip_suffix(l).is_some_and(|h| {
             !h.ends_with(char::is_alphanumeric)
@@ -1072,9 +1174,20 @@ fn preceded_by_a_landmark(doc: &Doc<'_>, start: usize) -> bool {
 }
 
 /// Như trên, nhưng cũng đặt được cho người (`chị Hà Lan`): có nhãn thì vẫn nhận.
-const PLACES_THAT_ARE_ALSO_NAMES: &[&str] = &[
-    "ha lan", "thai lan", "la ma", "ma cao", "cao mien", "cao dai", "son tay", "ha tay", "son dong",
-];
+static PLACES_THAT_ARE_ALSO_NAMES: LazyLock<Phrases> = LazyLock::new(|| {
+    phrases(&[
+        "hà lan",
+        "thái lan",
+        "la mã",
+        "ma cao",
+        "cao miên",
+        "cao đài",
+        "sơn tây",
+        "hà tây",
+        "sơn động",
+        "sơn đông",
+    ])
+});
 
 /// `ngã tư Hùng Vương - Nguyễn Trãi`, `giao lộ Lê Văn Sỹ - Trần Huy Liệu`: hai tên đường.
 ///
@@ -1164,20 +1277,24 @@ fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
     //
     // Địa danh, không phải người.
     if ADMIN_UNITS.contains(folded)
-        || NOT_PEOPLE.contains(&folded)
+        || is_one_of(folded, run, &NOT_PEOPLE)
+        || !raw.is_ascii() && is_one_of(folded, run, &NAMES_WITHOUT_ACCENTS)
         || folded.ends_with("ghi chu")
         || is_a_job_title_or_faculty(run)
-        || opens_with_any(folded, SURELY_COMPOUNDS)
+        || opens_with_any(folded, run, &SURELY_COMPOUNDS)
     {
         return None;
     }
     // Tên đường / tên tổ chức.
-    if preceded_by_address_cue(doc, run).is_some() || preceded_by_a_landmark(doc, run[0].start) {
+    if preceded_by_address_cue(doc, run).is_some() || preceded_by_a_landmark(doc, run) {
         return None;
     }
     // `HÀ NỘI GIÚP EM`: câu nhắn viết hoa. Để nó thành tên người thì nó còn đẩy cả
     // địa chỉ đứng trước ra khỏi kết quả, vì hai span chồng nhau.
-    if run.iter().any(|w| matches!(w.folded, "giup" | "nhe")) {
+    // Chỉ khi trước nó là địa danh: `Nguyễn Văn Giúp`, `Trần Thị Nhẹ` là tên người.
+    if let Some(k) = run.iter().position(|w| matches!(w.folded, "giup" | "nhe"))
+        && (k < 1 || ADMIN_UNITS.contains(&doc.norm.text()[run[0].nstart..run[k - 1].nend]))
+    {
         return None;
     }
     // `Đường Võ Văn Kiệt` đầu câu, và `Nhà Văn Hóa Thanh Niên`.
@@ -1221,8 +1338,9 @@ fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
         .ctx
         .boost(Entity::Person, span.clone(), LEFT_WINDOW, RIGHT_WINDOW);
     if boost == 0.0
-        && (PLACES_THAT_ARE_ALSO_NAMES.contains(&folded)
-            || opens_with_any(folded, LIKELY_COMPOUNDS))
+        && (is_one_of(folded, run, &PLACES_THAT_ARE_ALSO_NAMES)
+            || is_one_of(folded, run, &NAMES_WITHOUT_ACCENTS)
+            || opens_with_any(folded, run, &LIKELY_COMPOUNDS) && !ends_like_a_name(run))
     {
         return None;
     }

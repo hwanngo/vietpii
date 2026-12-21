@@ -4795,3 +4795,31 @@ Văn bản thật: năm khác biệt, cả năm đúng. Hai bộ đo không đ�
 `tuyển`, làm mất tên người thật trên cả bộ sinh lẫn văn bản thật.
 
 **Còn mở:** tên không họ đứng cạnh số điện thoại, `0868123456 (Thảo Vy)`.
+
+## 69. Rà lại các luật loại trừ thêm trong nhánh này (2026-12-22)
+
+Đọc lại mọi luật **bỏ** kết quả đã thêm từ rc.5, thử phản ví dụ, so từng câu với rc.5. Mấy
+luật thêm để bớt báo thừa đã làm lộ dữ liệu mà rc.5 vẫn che. Gốc chung: so chữ đã bỏ dấu.
+
+| Câu | Bị nhầm với |
+|---|---|
+| `Khách hàng: Đỗ Thái`, `Lương Thắng`, `Nguyễn Đan`, `Triệu Tiến` | Do Thái, lương tháng, Nguyên Đán, Triều Tiên |
+| `Phó Đoan Trang`, `Phó Thu Hà` | Phó Đoàn, Phó Thư |
+| `Nguyễn Văn Giúp`, `Trần Thị Nhẹ` | `HÀ NỘI GIÚP EM`, `nhé` |
+| `NGUYEN VAN THANH TOAN`, `LE THI DONG TIEN` (mất tên gọi) | thanh toán, đóng tiền |
+| `phải đền Nguyễn Văn An`, `bạch cầu Nguyễn Văn An` | ngôi đền, cây cầu |
+| `bà Trần Thị Giang sinh năm 1980` (mất năm sinh) | Giáng sinh |
+| ngày sinh đứng sau tên `Hiếu`, `Hân`, `Thắm`, `Lập` trong bảng | hiệu lực, hạn, tham gia, ngày lập |
+| `qua đời, DOB 12/03/1980` | ngày mất |
+
+Nay các bảng này so **có dấu**. Văn bản không dấu thì không phân biệt được, nên `DO THAI` chỉ
+được nhận khi có nhãn chỉ người đứng cạnh. Test: `tests/names_like_words.rs`.
+
+Hai bộ đo và năm kho văn bản không bắt được lỗi nào trong số này: tên trong bộ sinh không gồm
+những họ tên ấy, còn văn bản thật hiếm khi có. Chúng chỉ lộ ra khi đọc lại từng bảng.
+
+Kết quả trên văn bản thật giống hệt bản trước; bộ sinh nhích một nấc ở PERSON (0,999 lên
+1,000). Chậm thêm khoảng 1,5% trên văn bản dày đặc.
+
+**Giữ nguyên có chủ ý:** `cô giáo THCS Trần Thị Bình` không còn ra PERSON. Sau `THCS`,
+`THPT` hầu hết là tên trường. `Vi Bằng`, `Hoàng Đế`, `Hoa Kỳ` viết đúng dấu vẫn bị bỏ.
