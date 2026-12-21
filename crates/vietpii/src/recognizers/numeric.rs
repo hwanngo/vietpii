@@ -55,7 +55,8 @@ impl Recognizer for NumericRecognizer {
     }
 
     fn recognize(&self, doc: &Doc<'_>, out: &mut Vec<Finding>) {
-        for run in doc.runs {
+        for (i, run) in doc.runs.iter().enumerate() {
+            oddly_separated_phone(doc, i, out);
             if !run.touches_letter() {
                 recognize_run(doc, run, out);
                 glued_pair(doc, run, out);
@@ -107,6 +108,36 @@ fn recognize_run(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     device_id(doc, run, out);
 }
 
+/// `sđt 0912/345/678`, `sđt 0912_345_678`: hai dấu này không phải dấu ngăn chữ số, vì
+/// chúng cũng nằm trong ngày tháng và mã. Có nhãn điện thoại đứng trước thì mới ghép.
+fn oddly_separated_phone(doc: &Doc<'_>, i: usize, out: &mut Vec<Finding>) {
+    let Some([a, b, c]) = doc.runs.get(i..i + 3) else {
+        return;
+    };
+    let gap = &doc.text[a.end..b.start];
+    if a.digits.len() != 4
+        || !matches!(gap, "/" | "_")
+        || &doc.text[b.end..c.start] != gap
+        || b.raw.len() != 3
+        || c.raw.len() != 3
+        || c.touches_letter()
+    {
+        return;
+    }
+    let digits = [a.digits.as_str(), &b.digits, &c.digits].concat();
+    let span = a.start..c.end;
+    if inspect_phone(&digits, false).is_some_and(|p| p.class == PhoneClass::MobileKnown)
+        && doc
+            .ctx
+            .has_before(Entity::Phone, span.clone(), TAIL_LABEL_WINDOW)
+    {
+        out.push(
+            Finding::new(Entity::Phone, span.clone(), 0.80, &doc.text[span], NAME)
+                .note("số di động viết với dấu ngăn lạ, có nhãn điện thoại đứng trước"),
+        );
+    }
+}
+
 /// Khoảng cách xa nhất giữa nhãn và giá trị khi **đuôi** giá trị dính chữ.
 const TAIL_LABEL_WINDOW: usize = 16;
 
@@ -125,10 +156,13 @@ fn label_proves_boundary(doc: &Doc<'_>, run: &DigitRun<'_>) -> bool {
     }
     if is_letter(run.right) {
         let mut n = 0;
-        for c in doc.text[run.end..].chars() {
+        for (at, c) in doc.text[run.end..].char_indices() {
             if c.is_alphabetic() {
                 n += 1;
-            } else if c.is_numeric() || c == '_' {
+            } else if c.is_numeric() {
+                // `sđt0912345678zalo0987654321`: chữ ở giữa là nhãn của số sau.
+                return doc.ctx.glued_at(run.end + at).next().is_some();
+            } else if c == '_' {
                 return false;
             } else {
                 break;
@@ -156,6 +190,35 @@ fn label_vouches_for(doc: &Doc<'_>, run: &DigitRun<'_>, entity: Entity) -> bool 
     if is_letter(run.right) {
         // Đuôi dính chữ thì giá trị còn phải tự kiểm được cấu trúc: `tài khoản
         // 50000000đồng` có nhãn đứng trước mà vẫn là một số tiền.
+        // `stk1903447712vcb`: nhãn dính trước, tên ngân hàng dính sau.
+        if entity == Entity::BankAccount && is_letter(run.left) {
+            const BANKS: &[&str] = &[
+                "vcb",
+                "tcb",
+                "mb",
+                "mbb",
+                "bidv",
+                "acb",
+                "vtb",
+                "ctg",
+                "tpb",
+                "vpb",
+                "stb",
+                "scb",
+                "shb",
+                "vib",
+                "msb",
+                "ocb",
+                "agribank",
+                "vietcombank",
+                "techcombank",
+            ];
+            let tail = doc.text[run.end..]
+                .split(|c: char| !c.is_alphanumeric())
+                .next()
+                .unwrap_or_default();
+            return BANKS.iter().any(|b| tail.eq_ignore_ascii_case(b));
+        }
         let window = TAIL_LABEL_WINDOW;
         let labelled = doc.ctx.has_before(entity, run.start..run.end, window)
             || (entity == Entity::NationalId

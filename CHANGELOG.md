@@ -42,6 +42,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   văn bản cũng được che, kể cả khi lần sau không có nhãn.
 - Tên hành khách trên vé máy bay (`NGUYEN/THI HONG VAN`); tài khoản nhận trong nội dung
   chuyển khoản do ngân hàng ghi.
+- **Địa chỉ gõ không dấu có chữ `duong`** (`12 duong nguyen trai, quan 1`), trước đây bị bỏ
+  sót hoặc nhầm thành tên người. Số dính nhãn cả hai phía (`sđt…zalo…`, `stk…vcb`).
 - **Quê quán và nơi thường trú trên thẻ căn cước** được che từ cấp đầu tiên, kể cả khi giá
   trị nằm ở dòng dưới nhãn. Bảng căn cột bằng dấu cách cũng đọc tên cột.
 - **JSON đã thoát ký tự** (`\n`, `\u1ed3`) được đọc như văn bản thường; trước đây gần như mọi

@@ -594,7 +594,7 @@ const GLUED_MIN_DIGITS: usize = 8;
 /// chỉ cần một chữ số: giá trị của nó bị `/` cắt thành nhóm hai số, và chính
 /// `date_of_birth` đã kiểm phần còn lại có phải một ngày hợp lệ không.
 fn glued_to_number(text: &[u8], end: usize, entity: Entity) -> bool {
-    if !text[end].is_ascii_digit() {
+    if !text.get(end).is_some_and(u8::is_ascii_digit) {
         return false;
     }
     if entity == Entity::DateOfBirth {
@@ -657,7 +657,17 @@ impl Context {
                 word_starts_at(norm.text(), m.end()) || word_ends_at(norm.text(), m.end());
             let entity = KEYWORDS[keyword as usize].entity;
             let field = names_a_field(KEYWORDS[keyword as usize]);
-            if !(word_starts_at(norm.text(), m.start()) || field && text[m.start() - 1] == b'_') {
+            // `sđt0912345678zalo0987654321`: kẹp giữa hai dãy số dài thì vẫn là nhãn.
+            let between_numbers = m.len() >= 3
+                && m.start() >= GLUED_MIN_DIGITS
+                && text[m.start() - GLUED_MIN_DIGITS..m.start()]
+                    .iter()
+                    .all(u8::is_ascii_digit)
+                && glued_to_number(text, m.end(), entity);
+            if !(word_starts_at(norm.text(), m.start())
+                || field && text[m.start() - 1] == b'_'
+                || between_numbers)
+            {
                 continue;
             }
             // `stk_19036886612013`: gạch dưới nối khóa với giá trị. Đòi đủ dãy số

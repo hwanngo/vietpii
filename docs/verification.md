@@ -4650,3 +4650,23 @@ chỗ sai, thêm 7). Chỉ giữ cụm `đoạn qua`.
 
 **Còn mở:** `Trần Hưng Đạo`, `Lê Lợi` khi nói về lịch sử, và tên đường đứng một mình trong
 một danh sách, vẫn ra PERSON: về hình thức chúng giống hệt tên người.
+
+## 63. Gõ vội: không dấu, viết dính, dấu ngăn lạ (2026-12-22)
+
+| | Trước | Sau |
+|---|---|---|
+| Bộ viết tay, PERSON precision | 0,945 | 0,961 |
+| Bộ viết tay, micro P / R | 0,963 / 0,942 | 0,968 / 0,942 |
+| Bộ sinh, ADDRESS recall | 0,997 | 0,998 |
+
+Hai kho văn bản thật: không đổi chỗ nào.
+
+- **`12 duong nguyen trai, quan 1` từng bị bỏ hoàn toàn**, và `12 Duong Nguyen Trai, Ha Noi`
+  ra PERSON. Chữ `duong` ngay sau số nhà nay đủ để đọc tên đường gõ không dấu.
+- `sđt0912345678zalo0987654321`, `stk1903447712vcb`: nhãn hay tên ngân hàng dính hai phía.
+- `0912/345/678`, `0912_345_678`: chỉ khi có nhãn điện thoại đứng trước.
+- `DUONG QUOC VINH`, `DAM VINH TINH` là tên người, không phải địa chỉ.
+- `HỒ SƠ SỐ`, `LƯU Ý`, `… GHI CHU` không phải tên người. **Ba cụm này lấy từ chính danh sách
+  báo thừa của bộ viết tay**, nên phần tăng precision ở trên không phải bằng chứng độc lập.
+
+Tốc độ: văn bản dày 135,7 ms, thưa 42,1 ms cho 2 MiB, tức 49,8 MB/s, vừa dưới mục tiêu 50.

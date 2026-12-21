@@ -950,6 +950,8 @@ const NOT_PEOPLE: &[&str] = &[
     "hoang de",
     "hoa kieu",
     "hoang anh gia lai",
+    "luu y",
+    "ho so so",
 ];
 
 /// Từ ghép mở đầu bằng `Ma`, `Chu`, hai họ cũng là `mã` và `chủ` gõ không dấu.
@@ -1065,6 +1067,7 @@ fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
     // Địa danh, không phải người.
     if ADMIN_UNITS.contains(folded)
         || NOT_PEOPLE.contains(&folded)
+        || folded.ends_with("ghi chu")
         || is_a_job_title_or_faculty(run)
         || opens_with_any(folded, SURELY_COMPOUNDS)
     {

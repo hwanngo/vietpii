@@ -745,6 +745,22 @@ fn names_an_agency(doc: &Doc<'_>, start: usize, end: usize) -> bool {
 }
 
 /// Đoạn đã nới có mở đầu bằng số nhà, tên đường viết hoa, rồi dấu phẩy không.
+/// `DUONG QUOC VINH`, `DAM VINH TINH`: họ tên viết hoa không dấu, tình cờ gồm một từ chỉ
+/// cấp và một tên thành phố.
+fn is_a_name_in_capitals(doc: &Doc<'_>, span: Range<usize>) -> bool {
+    let words = words_in(doc, &span);
+    let skip = words.iter().take_while(|w| !w.all_caps).count();
+    let name = &words[skip..];
+    (3..=4).contains(&name.len())
+        && name
+            .iter()
+            .all(|w| w.all_caps && w.raw.is_ascii() && !w.has_digit)
+        && name
+            .windows(2)
+            .all(|p| &doc.text[p[0].end..p[1].start] == " ")
+        && crate::data::surname_confidence_folded(name[0].folded, name[0].raw) > 0.0
+}
+
 fn opens_with_a_street(doc: &Doc<'_>, start: usize, raw_start: usize) -> Option<usize> {
     let head = doc.text[start..raw_start].trim_end();
     let street = head.strip_suffix(',')?;
@@ -885,6 +901,12 @@ fn lowercase_street(doc: &Doc<'_>, first: usize) -> Option<usize> {
                 || is_a_year(number)
                 || !number.starts_with(|c: char| c.is_ascii_digit())
                 || COUNTED.contains(&first_name.raw)
+                    // `91 trieu thin` là phố Triệu Thìn, `91 trieu dong` là tiền.
+                    && !(first_name.raw == "trieu"
+                        && matches!(
+                            doc.words.get(i + 2).map(|w| w.folded),
+                            Some("thin" | "viet" | "quang")
+                        ))
             {
                 return None;
             }
@@ -897,7 +919,7 @@ fn lowercase_street(doc: &Doc<'_>, first: usize) -> Option<usize> {
                 _ => start,
             });
         }
-        if names == 4 || !crate::data::is_viet_syllable(w.folded) {
+        if names >= 4 && w.folded != "duong" || !crate::data::is_viet_syllable(w.folded) {
             return None;
         }
         next = w.start;
@@ -1069,9 +1091,11 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
     // `99 nguyen hue, tp hue`: tín hiệu đầu tiên nằm ngay trong tên đường.
     .or_else(|| {
         let second = cluster.get(1)?.start;
-        (doc.text[cluster[0].end..second].trim_end() == ",")
+        // `12 duong nguyen trai, quan 1`: hoặc chính là chữ `duong` sau số nhà.
+        let cue = doc.folded(cluster[0].start..cluster[0].end);
+        (cue == "duong" || doc.text[cluster[0].end..second].trim_end() == ",")
             .then(|| lowercase_street(doc, second))?
-            .filter(|at| *at < start)
+            .filter(|at| *at <= start)
     });
     let street =
         street.or_else(|| names_an_alley(doc, cluster).then(|| glued_house_number(doc, start)));
@@ -1088,6 +1112,10 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
         RIGHT_WINDOW,
     );
     if (hits < 2 || weight < 0.10) && ctx_boost == 0.0 && street.is_none() {
+        return None;
+    }
+
+    if ctx_boost == 0.0 && units < hits && is_a_name_in_capitals(doc, start..raw_end) {
         return None;
     }
 
