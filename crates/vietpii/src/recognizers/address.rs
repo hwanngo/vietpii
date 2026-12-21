@@ -545,6 +545,17 @@ fn right_after_its_label(doc: &Doc<'_>, start: usize) -> usize {
         "lien he",
         "nha rieng",
     ];
+    // Sau những nhãn này không bao giờ là tên người nhận.
+    const PLACE_ONLY: &[&str] = &[
+        "que quan",
+        "nguyen quan",
+        "thuong tru",
+        "tam tru",
+        "noi sinh",
+        "place of origin",
+        "place of residence",
+        "place of birth",
+    ];
     const OPENERS: &[&str] = &[
         "can ho", "can so", "phong", "tang", "toa", "chung cu", "khu", "lo", "block", "kcn", "so",
     ];
@@ -555,20 +566,24 @@ fn right_after_its_label(doc: &Doc<'_>, start: usize) -> usize {
     let Some(colon) = doc.text[from..start].rfind(':').map(|i| from + i) else {
         return start;
     };
-    let between = &doc.text[colon + 1..start];
+    let between = doc.text[colon + 1..start].trim_start_matches([' ', '\r']);
+    let between = between.strip_prefix('\n').unwrap_or(between);
     let at = start - between.trim_start().len();
     let label = doc.folded(from..colon).trim_end();
     let first = doc.folded(at..start);
     if at < start
-        && between.contains(',')
+        && (between.contains(',') || PLACE_ONLY.iter().any(|l| label.ends_with(l)))
         && !between.contains(['\n', ';', '|', '('])
         && !between.contains(" - ")
-        && LABELS.iter().any(|l| label.ends_with(l))
-        && OPENERS.iter().any(|o| {
+        && LABELS.iter().chain(PLACE_ONLY).any(|l| label.ends_with(l))
+        && (OPENERS.iter().any(|o| {
             first
                 .strip_prefix(o)
                 .is_some_and(|r| r.starts_with(|c: char| !c.is_alphabetic()))
-        })
+        }) || PLACE_ONLY.iter().any(|l| label.ends_with(l))
+            && words_in(doc, &(at..start))
+                .iter()
+                .all(|w| w.capitalized || w.all_caps || w.has_digit))
     {
         at
     } else {
@@ -1026,13 +1041,6 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
 
     let raw_start = cluster[0].start;
     let raw_end = cluster[hits - 1].end;
-    let (ctx_boost, which) = doc.ctx.boost(
-        Entity::Address,
-        raw_start..raw_end,
-        LEFT_WINDOW,
-        RIGHT_WINDOW,
-    );
-
     // Một tín hiệu đơn lẻ chỉ đủ khi có nhãn "địa chỉ"/"thường trú" đi kèm.
     // Cụm toàn tín hiệu yếu (chỉ "tổ", "bản") cũng không đủ.
     // Trừ khi trước nó là số nhà, tên đường, rồi dấu phẩy: `123 Lê Lợi, Quận 1`.
@@ -1056,6 +1064,14 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
         start = at;
     }
     start = right_after_its_label(doc, start);
+    // Đo từ đầu địa chỉ, không từ tín hiệu đầu tiên: trong `Quê quán: Phước Sơn, Tuy
+    // Phước, Bình Định` chỉ có tên tỉnh là tín hiệu, và nó đứng cách nhãn quá xa.
+    let (ctx_boost, which) = doc.ctx.boost(
+        Entity::Address,
+        start.min(raw_start)..raw_end,
+        LEFT_WINDOW,
+        RIGHT_WINDOW,
+    );
     if (hits < 2 || weight < 0.10) && ctx_boost == 0.0 && street.is_none() {
         return None;
     }

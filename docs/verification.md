@@ -4572,3 +4572,27 @@ chọn, mặc định tắt.
 
 Còn mở: bản dump SQL không ghi tên cột (`INSERT INTO kh VALUES (…)`); muốn biết cột nào là
 ngày sinh thì phải đọc `CREATE TABLE`.
+
+## 60. Biểu mẫu chép từ PDF và bản quét (2026-12-22)
+
+Bộ thứ ba: 24 văn bản nhiều dòng (thẻ căn cước, giấy phép lái xe, bệnh án, phiếu lương,
+hội thoại tổng đài, danh sách lớp), 63 nhãn, chấm trước khi sửa gì theo nó.
+
+| Đo độc lập | Precision | Recall |
+|---|---|---|
+| rc.5 | 0,810 | 0,746 |
+| Trước khi sửa theo bộ này | 0,860 | 0,778 |
+
+Sau khi sửa: 0,967 và 0,921, không còn là phép đo độc lập. Một nhãn được sửa sau khi
+chấm: học hàm `BS.CKII.` không thuộc tên.
+
+- **Quê quán trên thẻ căn cước lộ hoàn toàn.** `Phước Sơn, Tuy Phước, Bình Định`: chỉ
+  tên tỉnh là tín hiệu, mà khoảng cách tới nhãn lại đo từ tín hiệu ấy, nên nhãn bị coi là
+  quá xa. Nay đo từ đầu địa chỉ.
+- Khoảng trống rộng là ranh giới cột: `NGUYỄN THỊ LÀI    Tuổi: 71`.
+- Bảng căn cột bằng dấu cách (chép từ PDF) cũng đọc tên cột.
+- Thẻ BHYT ngắt nhóm kiểu bất kỳ (`GD 4 95 9521008834`), khi có nhãn.
+- Câu hỏi ở dòng trên là nhãn của câu trả lời: `Ngày sinh của mình là?`.
+
+**Cố ý không bắt:** ngày đứng sau tên trong một danh sách không có chữ nào nói đó là ngày
+sinh (`1. Bạch Gia Hưng - 02/03/2015`); ngày sinh không có năm (`22/12`).

@@ -38,6 +38,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - `Tỉnh ủy Cà Mau`, `tôn vinh vẻ đẹp tinh tế`, `năm 1975, huyện …` và danh sách tên
   tỉnh không còn ra ADDRESS sai; khoảng năm và ngày gần tên ngân hàng không còn là số
   tài khoản.
+- **Quê quán và nơi thường trú trên thẻ căn cước** được che từ cấp đầu tiên, kể cả khi giá
+  trị nằm ở dòng dưới nhãn. Bảng căn cột bằng dấu cách cũng đọc tên cột.
 - **JSON đã thoát ký tự** (`\n`, `\u1ed3`) được đọc như văn bản thường; trước đây gần như mọi
   giá trị sau `\n` đều lộ.
 - **`INSERT INTO … VALUES`, bảng HTML, bảng psql và mysql**: tên cột áp cho mọi hàng.

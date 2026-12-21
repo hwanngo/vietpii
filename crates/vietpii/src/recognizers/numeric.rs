@@ -1308,7 +1308,7 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
             // Dấu hai chấm cuối dòng chính là thứ tách nó khỏi `sinh năm 1992`,
             // nơi từ khóa còn có số của riêng nó ngay sau.
             let prev = doc.text[..nl].trim_end();
-            if prev.ends_with(':') || is_only_a_birth_label(doc, prev) {
+            if prev.ends_with([':', '?']) || is_only_a_birth_label(doc, prev) {
                 let from = near.min(prev.len());
                 run.start - newline(from, prev.len()).map_or(near, |i| i + 1)
             } else {

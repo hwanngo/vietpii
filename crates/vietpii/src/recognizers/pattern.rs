@@ -904,11 +904,40 @@ fn health_card_span(text: &str, w: &Word<'_>) -> Option<(String, std::ops::Range
     Some((compact, w.start..end))
 }
 
+/// Hai chữ cái rồi đúng mười ba chữ số, giữa chúng chỉ có dấu cách hoặc gạch đơn.
+fn loosely_grouped_card(text: &str, w: &Word<'_>) -> Option<(String, std::ops::Range<usize>)> {
+    if !w.raw.is_ascii()
+        || !w
+            .raw
+            .as_bytes()
+            .get(..2)?
+            .iter()
+            .all(u8::is_ascii_uppercase)
+    {
+        return None;
+    }
+    let b = text.as_bytes();
+    let mut compact = w.raw[..2].to_string();
+    let mut i = w.start + 2;
+    while compact.len() < 15 {
+        i += usize::from(matches!(b.get(i), Some(b' ' | b'-' | b'.')));
+        compact.push(char::from(*b.get(i).filter(|x| x.is_ascii_digit())?));
+        i += 1;
+    }
+    (!b.get(i).is_some_and(u8::is_ascii_alphanumeric)).then_some((compact, w.start..i))
+}
+
 fn health_card_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
-    if !w.has_digit {
+    if !w.has_digit && !(w.all_caps && w.raw.len() == 2) {
         return;
     }
-    let Some((compact, span)) = health_card_span(doc.text, w) else {
+    let Some((compact, span)) = health_card_span(doc.text, w).or_else(|| {
+        // `GD 4 95 9521008834`, `DN-4-79-…`: mỗi nơi ngắt nhóm một kiểu, nên cần nhãn.
+        let loose = loosely_grouped_card(doc.text, w)?;
+        doc.ctx
+            .has_before(Entity::HealthInsurance, loose.1.clone(), LEFT_WINDOW)
+            .then_some(loose)
+    }) else {
         return;
     };
     let Some(card) = crate::validate::inspect_health_card(&compact) else {

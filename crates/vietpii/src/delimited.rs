@@ -20,7 +20,8 @@ const MAX_LINE: usize = 4096;
 /// Tiêu đề cột dài hơn mức này là một câu, không phải một cái tên cột.
 const MAX_HEADER_CELL: usize = 80;
 
-const SEPARATORS: [u8; 4] = *b"|\t;,";
+/// Dấu cách ở đây nghĩa là **từ hai dấu cách trở lên**: bảng căn cột chép từ PDF.
+const SEPARATORS: [u8; 5] = *b"|\t;, ";
 
 #[derive(Debug)]
 pub(crate) struct Table {
@@ -89,8 +90,9 @@ fn names_fields_only(text: &str, line: &Range<usize>) -> bool {
     let cr_free = text[line.clone()].trim_end_matches('\r');
     cr_free.len() <= MAX_LINE
         && cr_free.bytes().all(|b| {
-            separated |= SEPARATORS.contains(&b);
-            b.is_ascii_alphanumeric() || matches!(b, b'_' | b'"' | b'-') || SEPARATORS.contains(&b)
+            let separator = SEPARATORS[..4].contains(&b);
+            separated |= separator;
+            separator || b.is_ascii_alphanumeric() || matches!(b, b'_' | b'"' | b'-')
         })
         && separated
 }
@@ -298,6 +300,9 @@ fn header_cells(
     sep: u8,
     hits: &[Range<usize>],
 ) -> Option<Vec<Range<usize>>> {
+    if sep == b' ' && text[line.clone()].contains(':') {
+        return None;
+    }
     let cols: Vec<_> = cells(text, line, sep).collect();
     let named = |c: &Range<usize>| {
         let s = &text[c.clone()];
@@ -335,6 +340,11 @@ fn cells<'a>(
             end -= 1;
         }
     }
+    if sep == b' ' {
+        let s = text[first..end].trim_end();
+        end = first + s.len();
+        first = end - s.trim_start().len();
+    }
     let mut at = Some(first);
     std::iter::from_fn(move || {
         let start = at?;
@@ -343,6 +353,12 @@ fn cells<'a>(
         while i < end {
             if b[i] == b'"' {
                 quoted = !quoted;
+            } else if sep == b' ' {
+                let gap = b[i..end].iter().take_while(|x| **x == b' ').count();
+                if gap >= 2 {
+                    at = Some(i + gap);
+                    return Some(start..i);
+                }
             } else if b[i] == sep && !quoted {
                 at = Some(i + 1);
                 return Some(start..i);

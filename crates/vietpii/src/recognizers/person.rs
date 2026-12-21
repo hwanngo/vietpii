@@ -473,6 +473,14 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
         let mut mangled_caps: Option<bool> = None;
         let mut j = i + 1;
         while j < w.len() && only_spaces_between(doc.norm.text(), &w[j - 1], &w[j]) {
+            // `NGUYỄN THỊ LÀI    Tuổi: 71`: khoảng trống rộng là ranh giới cột, trừ khi
+            // chính cái tên được giãn đều như thế.
+            if j - i >= 2
+                && w[j].start - w[j - 1].end >= 2
+                && w[i..j].windows(2).all(|p| p[1].start - p[0].end == 1)
+            {
+                break;
+            }
             if !w[j].name_shaped() {
                 let mangled = *mangled_caps.get_or_insert_with(|| {
                     doc.norm.any_internal_caps() && {
@@ -879,6 +887,8 @@ const NOT_PEOPLE: &[&str] = &[
     "hoa ky",
     "viet nam",
     "vi bang",
+    "ly lich",
+    "luong thang",
     "dao nha",
     "trieu tien",
     "trung quoc",
