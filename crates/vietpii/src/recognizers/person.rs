@@ -78,6 +78,8 @@ fn has_apostrophe(w: &Word<'_>) -> bool {
         && tail.chars().take(2).filter(|c| c.is_alphabetic()).count() == 2
 }
 
+const SPACED_APOSTROPHE: &str = "`H'` cách tên một dấu cách";
+
 /// Dấu hiệu tên người không phụ thuộc từ điển họ Kinh.
 ///
 /// Ba dấu hiệu, đều là **quy ước cấu trúc** chứ không phải danh sách tên, nên
@@ -96,6 +98,10 @@ fn ethnic_marker(run: &[Word<'_>]) -> Option<&'static str> {
     }
     if GENDER_PREFIXES.contains(&first.folded) {
         return Some("chữ đệm chỉ giới tính mở đầu");
+    }
+    // `H' Lan Niê`: gõ thừa dấu cách sau nháy, nên khoảng giữa rộng hơn một dấu cách.
+    if first.folded == "h" && run.get(1).is_some_and(|w| w.nstart - first.nend >= 2) {
+        return Some(SPACED_APOSTROPHE);
     }
     if run.len() >= 3 && run[1..run.len() - 1].iter().any(|w| w.folded == "a") {
         return Some("`A` nằm giữa dãy");
@@ -418,6 +424,13 @@ fn trims_as_leading_filler(w: &[Word<'_>], i: usize, end: usize) -> bool {
     true
 }
 
+/// Nguyên văn giữa token `i` và token kế tiếp.
+fn gap_after<'a>(doc: &Doc<'a>, i: usize) -> &'a str {
+    doc.words
+        .get(i + 1)
+        .map_or("", |next| &doc.text[doc.words[i].end..next.start])
+}
+
 /// Danh xưng đứng **sau** tên trên vé máy bay.
 const TITLES: &[&str] = &["MR", "MS", "MRS", "MSTR", "MISS"];
 
@@ -495,7 +508,10 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
         // không đụng tới token nào. Đo được **−2,3 ms trên 2 MB**. Xem mục 44
         // của `docs/verification.md`.
         let mut j = i + 1;
-        while j < w.len() && only_spaces_between(doc.norm.text(), &w[j - 1], &w[j]) {
+        while j < w.len()
+            && (only_spaces_between(doc.norm.text(), &w[j - 1], &w[j])
+                || j == i + 1 && w[i].raw == "H" && matches!(gap_after(doc, i), "' " | "’ "))
+        {
             // `NGUYỄN THỊ LÀI    Tuổi: 71`: khoảng trống rộng là ranh giới cột, trừ khi
             // chính cái tên được giãn đều như thế.
             if j - i >= 2
@@ -558,7 +574,10 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
             2
         };
         let mut from = start;
-        while from + min_keep < j && trims_as_leading_filler(w, from, j) {
+        while from + min_keep < j
+            && ethnic_marker(&w[from..j]) != Some(SPACED_APOSTROPHE)
+            && trims_as_leading_filler(w, from, j)
+        {
             from += 1;
         }
         // Chữ hoa toàn bộ: dời điểm bắt đầu tới họ.
@@ -1031,7 +1050,7 @@ fn is_a_job_title_or_faculty(run: &[Word<'_>]) -> bool {
 fn preceded_by_a_landmark(doc: &Doc<'_>, start: usize) -> bool {
     const LANDMARKS: &[&str] = &[
         "sông", "núi", "chùa", "đền", "đèo", "cảng", "vịnh", "ngã ba", "ngã tư", "Sông", "Núi",
-        "Chùa", "Đền", "Đèo", "Cảng", "Vịnh",
+        "Chùa", "Đền", "Đèo", "Cảng", "Vịnh", "miếu", "Miếu", "lăng", "Lăng",
     ];
     let Some(before) = doc.text[..start].strip_suffix(' ') else {
         return false;

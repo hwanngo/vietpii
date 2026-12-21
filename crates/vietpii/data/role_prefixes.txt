@@ -18,3 +18,6 @@ nguoi
 chu tich ubnd
 chu tich uy ban nhan dan
 chu tich hdnd
+giao vien
+hieu truong
+hoc sinh

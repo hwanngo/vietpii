@@ -496,6 +496,19 @@ fn rival_fits(e: Entity, run: &DigitRun<'_>) -> bool {
     }
 }
 
+/// `AT-`, `TD-`: hai tới ba chữ hoa và gạch nối ngay trước dãy số. Trả về chỗ mở đầu.
+fn code_prefix(doc: &Doc<'_>, start: usize) -> Option<usize> {
+    let head = doc.text[..start].strip_suffix('-')?;
+    let letters = head
+        .bytes()
+        .rev()
+        .take_while(u8::is_ascii_uppercase)
+        .take(4)
+        .count();
+    let at = head.len() - letters;
+    ((2..=3).contains(&letters) && !doc.text[..at].ends_with(char::is_alphanumeric)).then_some(at)
+}
+
 fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     let had_plus = run.left == Some('+');
     let Some(info) = inspect_phone(&run.digits, had_plus) else {
@@ -526,6 +539,18 @@ fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     };
 
     let (b, note) = boost(doc, Entity::Phone, run);
+    // `mã AT-0912345678`: phần số của một mã hàng.
+    if b == 0.0
+        && let Some(at) = code_prefix(doc, run.start)
+        && doc
+            .folded(at.saturating_sub(10)..at)
+            .trim_end_matches([' ', ':'])
+            .rsplit(|c: char| !c.is_alphanumeric())
+            .next()
+            .is_some_and(|w| matches!(w, "ma" | "sku" | "code"))
+    {
+        return;
+    }
 
     // Một MST doanh nghiệp 10 số và một số di động 10 số **không khác gì nhau**
     // ở phần chữ số: 0342027564 vừa là đầu số Viettel hợp lệ vừa là MST hợp lệ.
@@ -768,6 +793,10 @@ fn old_id_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         // Ứng viên thì phải qua những cổng mà đường có từ khóa không cần: không
         // có nhãn nào thì một số tiền chín chữ số trông y hệt một số CMND.
         if run.looks_like_grouped_amount() || followed_by_currency(doc, run) {
+            return;
+        }
+        // `Hợp đồng TD-2025-77120`: phần số của một mã.
+        if code_prefix(doc, run.start).is_some() {
             return;
         }
         emit(
@@ -1236,6 +1265,20 @@ fn belongs_to_another_event(doc: &Doc<'_>, start: usize, line_left: usize) -> bo
 /// giao hàng đều là ngày tháng. Presidio nhận mọi ngày tháng và vì thế báo thừa
 /// **288 lần** trên 400 mẫu trong bảng so sánh của dự án này, kéo precision
 /// xuống 0,136. Cổng từ khóa ở đây là thứ tách "ngày sinh" khỏi "ngày".
+/// `sinh năm 1938, đã từ trần lúc 4h20 ngày 9/11/2026`: ngày mất.
+fn is_a_date_of_death(doc: &Doc<'_>, start: usize) -> bool {
+    const DEATHS: &[&str] = &[
+        "tu tran", "qua doi", "ta the", "tu vong", "mat ngay", "mat nam", "mat luc",
+    ];
+    let left = doc.folded(start.saturating_sub(40)..start);
+    let left = &left[left.rfind('\n').map_or(0, |i| i + 1)..];
+    DEATHS
+        .iter()
+        .filter_map(|d| left.rfind(d))
+        .max()
+        .is_some_and(|at| !left[at..].contains("sinh") && !left[at..].contains("sn "))
+}
+
 fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     // Đang ở giữa một ngày tháng (`03` và `1985` trong `15/03/1985`): bỏ qua,
     // dãy đầu tiên đã lo cả cụm.
@@ -1422,7 +1465,7 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     } else {
         (b, kw, false)
     };
-    if b == 0.0 {
+    if b == 0.0 || is_a_date_of_death(doc, run.start) {
         return;
     }
     // `Mar 15, 1985`: phần tháng ngày đứng trước cũng là ngày sinh.

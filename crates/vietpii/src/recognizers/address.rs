@@ -524,6 +524,11 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
 /// đâu cũng có), nhưng khi đã biết đây là địa chỉ thì chúng thuộc về span.
 const LEFT_EXTRAS: &[&str] = &["so", "sn", "lo", "thua", "to", "kiot", "so nha", "canh ho"];
 
+/// Như trên; `khối` thì phải viết đúng dấu, vì `trùng khơi` bỏ dấu ra cùng một chữ.
+fn is_left_extra(w: &Word<'_>) -> bool {
+    LEFT_EXTRAS.contains(&w.folded) || matches!(w.raw, "Khối" | "khối" | "KHỐI")
+}
+
 fn is_a_year(number: &str) -> bool {
     number.len() == 4
         && (number.starts_with("19") || number.starts_with("20"))
@@ -891,17 +896,17 @@ fn lowercase_street(doc: &Doc<'_>, first: usize) -> Option<usize> {
         if w.has_digit {
             let first_name = doc.words.get(i + 1)?;
             let mut start = w.start;
-            // `45/2a`: số nhà vỡ thành hai token.
-            if let Some(p) = i.checked_sub(1).map(|j| &doc.words[j])
-                && p.has_digit
-                && &doc.text[p.end..w.start] == "/"
-            {
+            // `45/3/12`, `45/2a`: số nhà vỡ thành nhiều token.
+            for p in doc.words[..i].iter().rev().take(3) {
+                if !p.has_digit || &doc.text[p.end..start] != "/" {
+                    break;
+                }
                 start = p.start;
             }
             let number = &doc.text[start..w.end];
             // Một âm tiết thì thường là số đếm: `49 động, 15 huyện`.
             if names < 2
-                || number.len() > 8
+                || number.len() > 12
                 || is_a_year(number)
                 || !number.starts_with(|c: char| c.is_ascii_digit())
                 || COUNTED.contains(&first_name.raw)
@@ -917,9 +922,7 @@ fn lowercase_street(doc: &Doc<'_>, first: usize) -> Option<usize> {
             // `so 83 chu thach`: từ chỉ số nhà cũng thuộc về địa chỉ.
             let label = doc.words.partition_point(|w| w.end <= start);
             return Some(match label.checked_sub(1).map(|j| &doc.words[j]) {
-                Some(l) if LEFT_EXTRAS.contains(&l.folded) && &doc.text[l.end..start] == " " => {
-                    l.start
-                }
+                Some(l) if is_left_extra(l) && &doc.text[l.end..start] == " " => l.start,
                 _ => start,
             });
         }
@@ -985,19 +988,13 @@ fn extend_left(doc: &Doc<'_>, from: usize) -> usize {
         // ("lô C-07", "block B-12"), mà tokenizer tách khỏi con số vì dấu gạch.
         // Không ai mang tên một ký tự, nên vế này không mở đường cho tên người.
         let lot_letter = w.folded.chars().count() == 1 && (w.capitalized || w.all_caps);
-        if past_house_number
-            && !(w.has_digit || structural || lot_letter || LEFT_EXTRAS.contains(&w.folded))
-        {
+        if past_house_number && !(w.has_digit || structural || lot_letter || is_left_extra(w)) {
             break;
         }
         if leads_in(w) {
             break;
         }
-        let keep = w.has_digit
-            || w.capitalized
-            || w.all_caps
-            || structural
-            || LEFT_EXTRAS.contains(&w.folded);
+        let keep = w.has_digit || w.capitalized || w.all_caps || structural || is_left_extra(w);
         if !keep {
             break;
         }

@@ -546,7 +546,7 @@ mod tests {
     fn every_accented_cue_really_carries_accents() {
         // Viết tắt thì dạng gốc chính là dạng bỏ dấu; `accent_confidence` trả
         // 1,0 cho chúng, nên chúng đứng ngoài quy tắc.
-        const ABBREVIATIONS: [&str; 4] = ["tp", "kp", "cty", "kcn"];
+        const ABBREVIATIONS: [&str; 6] = ["tp", "kp", "cty", "kcn", "thcs", "thpt"];
         for (folded, accented) in ADDRESS_CUE_FORMS.iter() {
             if ABBREVIATIONS.contains(&folded.as_str()) {
                 assert_eq!(

@@ -4670,3 +4670,32 @@ Hai kho văn bản thật: không đổi chỗ nào.
   báo thừa của bộ viết tay**, nên phần tăng precision ở trên không phải bằng chứng độc lập.
 
 Tốc độ: văn bản dày 135,7 ms, thưa 42,1 ms cho 2 MiB, tức 49,8 MB/s, vừa dưới mục tiêu 50.
+
+## 64. Cáo phó, đòi nợ, log, thư trộn tiếng Anh (2026-12-22)
+
+Bộ thứ năm: 28 văn bản, 58 nhãn, chấm trước khi sửa gì theo nó.
+
+| Đo độc lập | Precision | Recall |
+|---|---|---|
+| rc.5 | 0,790 | 0,845 |
+| Trước khi sửa theo bộ này | 0,825 | 0,897 |
+
+Sau khi sửa: 0,965 và 0,948, không còn là phép đo độc lập. Ba nhãn được sửa sau lần chấm
+đầu: bỏ nhãn cho tổng đài `1800`, bỏ `Ông` khỏi tên, thêm nhãn cho IP đăng nhập của khách.
+
+- **Ngày mất không phải ngày sinh**: `sinh năm 1938, đã từ trần lúc 4h20 ngày 9/11/2026`.
+- **`45/3/12 bùi quang là` từng mất số `45`**: số nhà ba tầng nay được lấy trọn.
+- `Khối 5, phường Lê Lợi`: khối là một cấp ở Nghệ An.
+- `mã AT-0912345678`, `Hợp đồng TD-2025-77120`: phần số của một mã.
+- `THCS`, `THPT`, `miếu`, `lăng`, `tiệc cưới` đứng trước thì không phải tên người.
+- `H' Lan Niê`: gõ thừa dấu cách sau nháy.
+
+Văn bản thật (hai kho): bớt 12 chỗ báo thừa, đều là tên trường, không thêm chỗ nào. Hai bộ
+đo không đổi.
+
+**Hai bản đầu đã bị gỡ:** nhận `khoi` không xét dấu làm mất địa chỉ sau tên `Khôi` trên bộ
+sinh và ăn vào `trùng khơi`; dò ngày mất trên mọi dãy số làm văn bản dày chậm 16%, nay chỉ
+dò khi sắp báo một ngày sinh.
+
+**Còn mở:** `0906.7l5.332` (chữ `l` thay số `1`); `MST` của cá nhân đứng trước `sổ BHXH` ra
+nhãn SOCIAL_INSURANCE, tức vẫn được che nhưng sai loại; nơi sinh chỉ ghi một tỉnh.

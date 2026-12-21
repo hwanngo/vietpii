@@ -69,6 +69,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 - **Nhanh hơn khoảng 17%** trên văn xuôi (≈ 60 MB/s một nhân) và 13% trên văn bản dày PII,
   kết quả không đổi.
+- Ngày mất trong cáo phó không còn bị gọi là ngày sinh; tên trường (`THCS`, `THPT`) và phần
+  số của mã hàng, mã hợp đồng không còn bị báo nhầm.
+- Số nhà nhiều tầng viết thường (`45/3/12 bùi quang là, p12`) được che trọn.
 - **Văn bản dài viết liền một dòng** không còn chậm theo bình phương: 1 MB có chữ `MoMo`
   từng mất gần 8 giây, nay dưới 0,1 giây.
 - **Nhãn đứng sát dấu nháy cong, gạch đầu dòng hay emoji không còn mất**:
