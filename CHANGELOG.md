@@ -9,6 +9,24 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ## [Chưa phát hành]
 
+### Thêm (nhánh `auto/optimize-2026-12-21`, chưa phát hành)
+
+- **Đọc dòng tiêu đề của CSV, CSV dấu chấm phẩy và TSV.** Trước đây ngày sinh,
+  số tài khoản, GPLX và mã BHXH trong một tệp CSV gần như mất sạch.
+- **Nhãn dán liền giá trị**: `sđt0912345678`, `cccd079185001234`.
+- **Tên trường viết ghép**: `ngaySinh`, `soTaiKhoan`, `stk_nhan`, `account_number`.
+- **Ngày sinh viết bằng chữ** (`15 tháng 3 năm 1985`, trước chỉ che mỗi năm), năm
+  hai chữ số, có dấu cách, viết liền, và ISO kèm giờ.
+- Số điện thoại viết giãn (`0912 - 345 - 678`), hộ chiếu viết thường có nhãn.
+
+### Sửa (nhánh `auto/optimize-2026-12-21`, chưa phát hành)
+
+- **Nhãn đứng sát dấu nháy cong, gạch đầu dòng hay emoji không còn mất**:
+  `“STK”: …`, `•STK …`. Mọi ký tự ngoài ASCII từng bị coi là chữ cái.
+- Gạch ngang Unicode và dấu cách hẹp ngăn được nhóm chữ số: `0912–345–678`.
+- Tiêu đề của bảng gạch đứng với tới mọi hàng, không dừng ở hàng 24.
+- Ngày cấp đứng sau ngày sinh trên cùng dòng không còn bị nhận là ngày sinh.
+
 ## [0.1.0-rc.5]
 
 Hai chuyện, và chuyện thứ hai mới là chuyện chính: **một thực thể mới** và

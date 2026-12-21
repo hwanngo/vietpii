@@ -4219,3 +4219,45 @@ bắt đầu, và nó là ca hỏng nặng nhất trong ba. Lý lẽ nghe xuôi 
 tháng không lẫn với gì cả — nhưng nó trả lời sai câu hỏi. Đo trên hai bộ có tính
 chất khác nhau là thứ bắt được điều đó; đo trên một bộ thì tôi đã giao một bản vá
 làm precision rơi hai phần ba.
+
+## 47. Hai bộ đo đứng yên trong khi cả một lớp định dạng mất trắng (2026-12-21)
+
+Lượt này không soi danh sách lỗi của bộ đo. Tôi lấy những giá trị chắc chắn nhận
+được, biến đổi **cách viết**, và xem cái nào biến mất. Suốt cả lượt, hai bộ đo
+không đổi một chữ số nào, theo cả hai chiều: chúng không có mẫu nào thuộc các
+dạng dưới đây. Nên các số trong bảng đến từ bộ thử viết riêng cho lượt này, do
+chính người viết bản vá soạn. Chúng chứng minh lỗi có thật và đã hết, **không**
+ước lượng được recall ngoài đời.
+
+| Dạng | Trước | Sau |
+|---|---:|---:|
+| nhãn dán liền số (`sđt0912…`) | 0/26 | 26/26 |
+| bốn cột chỉ sống bằng nhãn, CSV 20 hàng | 0/80 | 80/80 |
+| tên trường viết ghép | 30/78 | 67/78 |
+| bảng gạch đứng 60 hàng | 46/120 | 120/120 |
+| cách viết ngày sinh, gồm cả ca không được nhận | 11/25 | 23/25 |
+
+### Bộ đo không thấy cả lỗi do chính bản vá gây ra
+
+Bản đầu tiên của "tên trường viết ghép" coi `_` là biên từ. Hai bộ đo: không đổi
+một chữ số. Bộ khóa vô hại viết riêng: **22 trên 31 bị báo thừa**, từ
+`tai_khoan_so_du` tới `license_key`. Phần đuôi mới quyết định trường ấy chứa gì,
+nên nay chỉ một danh sách đuôi trung tính được phép; còn 0 trên 31.
+
+### Vì sao không trái với mục 33
+
+Mục 33 từ chối `Thạnh0912345678` vì chỗ chữ gặp số không chứng minh được gì, và
+điều đó vẫn đúng. `sđt0912345678` khác ở chỗ chữ ấy **là một mục trong bảng từ
+khóa**, đứng trọn một từ. Nhãn dán liền chỉ nói về đúng dãy số nó dính vào và chỉ
+cho loại thực thể nó gọi tên: `DT` của thẻ BHYT không cộng điểm điện thoại cho
+dãy số bên cạnh.
+
+### Giá phải trả
+
+`analyze/dense_2mb` 134,4 → 136,1 ms (chậm 1,3 %), `sparse_2mb` 42,1 → 42,4 ms.
+Đỉnh bộ nhớ giữ 41,3×, số lần cấp phát tăng 2,7 %.
+
+### Còn mở
+
+Chữ số fullwidth; tên người viết thường sau `họ tên:`; `ck vào 1903…`; hai ngày
+sinh nối bằng `và`.
