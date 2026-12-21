@@ -24,6 +24,7 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - **Bớt báo thừa trên văn xuôi**: ISBN không còn là số điện thoại, `Hoa Kỳ` không
   còn là tên người, `địa bàn`/`cơ bản`/`nhà xuất bản` không còn mở đầu một địa chỉ,
   dấu thời gian đầu dòng log không còn là số tài khoản.
+- **Nhanh hơn 12–15%** nhờ dựng bảng từ khóa thành DFA; khởi động chậm thêm khoảng 1 ms.
 - **Địa chỉ dừng đúng chỗ câu văn đi tiếp**: `tỉnh Bình Định đã yêu cầu các` không
   còn nằm trong span.
 - **Đổi hành vi:** cả một tỉnh hay thành phố đứng một mình (`tỉnh Cà Mau`) không còn

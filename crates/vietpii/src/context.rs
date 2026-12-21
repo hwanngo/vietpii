@@ -528,6 +528,9 @@ fn tail_keeps_meaning(text: &str, at: usize) -> bool {
 static AC: LazyLock<AhoCorasick> = LazyLock::new(|| {
     AhoCorasick::builder()
         .match_kind(MatchKind::Standard) // cho phép khớp chồng lấn
+        // Mặc định là NFA gọn; bảng này nhỏ nên dựng thẳng DFA. Số đo ở
+        // `docs/performance.md`.
+        .kind(Some(aho_corasick::AhoCorasickKind::DFA))
         .build(PATTERNS.0.iter())
         .expect("bảng từ khóa dựng được")
 });

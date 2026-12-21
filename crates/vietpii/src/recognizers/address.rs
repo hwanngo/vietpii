@@ -144,6 +144,9 @@ static SIGNALS: LazyLock<Signals> = LazyLock::new(|| {
 
     let ac = AhoCorasick::builder()
         .match_kind(MatchKind::LeftmostLongest)
+        // Mặc định là NFA gọn; bảng này nhỏ nên dựng thẳng DFA. Số đo ở
+        // `docs/performance.md`.
+        .kind(Some(aho_corasick::AhoCorasickKind::DFA))
         .build(&patterns)
         .expect("bảng tín hiệu địa chỉ dựng được");
     Signals { ac, defs }

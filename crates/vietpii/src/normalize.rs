@@ -561,13 +561,38 @@ pub fn accent_confidence(original: &str, accepted: &[&str]) -> f32 {
 /// Không cấp phát. Nằm trên đường quét token nên hai điều trên đáng kể: đổi sang
 /// bản này lấy lại được tốc độ đã mất khi bắt đầu xét dấu.
 pub fn accent_confidence_prepared(original: &str, folded: &str, accepted: &[String]) -> f32 {
-    if accepted.iter().any(|a| lower_nfc(original).eq(a.chars())) {
-        return 1.0;
+    if is_plain_latin(original) {
+        grade(
+            || original.chars().flat_map(char::to_lowercase),
+            folded,
+            accepted,
+        )
+    } else {
+        grade(|| lower_nfc(original), folded, accepted)
     }
-    if lower_nfc(original).eq(folded.chars()) {
-        return 0.5;
+}
+
+fn grade<I: Iterator<Item = char>>(
+    lower: impl Fn() -> I,
+    folded: &str,
+    accepted: &[String],
+) -> f32 {
+    if accepted.iter().any(|a| lower().eq(a.chars())) {
+        1.0
+    } else if lower().eq(folded.chars()) {
+        0.5
+    } else {
+        0.0
     }
-    0.0
+}
+
+/// Đoạn này chuyển sang chữ thường xong thì **vốn đã** ở dạng NFC.
+///
+/// Đúng cho mọi chữ Latin dựng sẵn, tức gần như mọi văn bản tiếng Việt. `İ`
+/// (U+0130) là ngoại lệ duy nhất: chữ thường của nó tách ra một dấu kết hợp.
+fn is_plain_latin(s: &str) -> bool {
+    s.chars()
+        .all(|c| (c < '\u{300}' && c != '\u{130}') || ('\u{1e00}'..='\u{1eff}').contains(&c))
 }
 
 /// Chữ thường + NFC dưới dạng iterator, không cấp phát.
@@ -650,6 +675,24 @@ mod tests {
         assert_eq!(accent_confidence("DUONG", &["đường"]), 0.5);
         // Từ khóa vốn không có dấu.
         assert_eq!(accent_confidence("TP", &["tp"]), 1.0);
+    }
+
+    /// Đường tắt chỉ đúng khi nó luôn cho cùng kết quả với phép chuẩn hóa đầy đủ.
+    #[test]
+    fn plain_latin_shortcut_agrees_with_full_nfc() {
+        for c in (0..=0x24ff_u32).filter_map(char::from_u32) {
+            let s = c.to_string();
+            if is_plain_latin(&s) {
+                let short: String = s.chars().flat_map(char::to_lowercase).collect();
+                assert_eq!(
+                    short,
+                    lower_nfc(&s).collect::<String>(),
+                    "U+{:04X}",
+                    c as u32
+                );
+            }
+        }
+        assert!(!is_plain_latin("Ho\u{0300}a"));
     }
 
     #[test]

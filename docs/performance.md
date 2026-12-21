@@ -407,3 +407,18 @@ token. Nay mà phép tra chính — mỗi token một lần — đã biến mấ
 bảng ấy chỉ còn được dùng thưa thớt, nên một dạng nén (chỉ ghi chỗ ánh xạ **lệch**
 khỏi đồng nhất) có thể rẻ hơn. Chưa đo, và nó đổi `to_original` từ O(1) sang
 O(log n).
+
+## Từ khóa chạy trên DFA, và so dấu không chuẩn hóa lại (2026-12-21)
+
+Hai bảng Aho-Corasick (từ khóa ngữ cảnh, tín hiệu địa chỉ) mặc định dựng thành NFA
+gọn. Lấy mẫu thời gian chạy trên văn xuôi cho thấy riêng hai bảng ấy chiếm khoảng
+22%, và phép NFC lặp lại mỗi lần so dấu chiếm khoảng 9%. Bảng nhỏ, nên dựng thẳng
+DFA; chữ Latin dựng sẵn thì vốn đã ở dạng NFC, nên bỏ qua phép chuẩn hóa.
+
+| `cargo bench`, 2 MiB | Trước | Sau |
+|---|---|---|
+| Dày PII | 139,5 ms | 122,5 ms (−12,2%) |
+| Thưa PII | 43,9 ms | 37,1 ms (−15,4%), ≈ 56,5 MB/s |
+
+Giá phải trả, đo bằng CLI trên một câu ngắn: khởi động 4,7 → 5,6 ms, bộ nhớ 5,8 →
+6,4 MB. Kết quả trên 1.800 văn bản thật không khác một chỗ nào.
