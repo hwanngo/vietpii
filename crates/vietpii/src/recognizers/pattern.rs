@@ -59,7 +59,7 @@ static URL: LazyLock<Regex> =
 /// loạt — đúng kiểu lỗi mà bộ đo không thấy, vì bộ sinh chỉ sinh biển mới.
 static PLATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"(?i)\b(\d{{2}})([{s}]{{1,2}}|[{s}]\d)[\s\-\.‐‑–]?(\d{{3}}[\s\.\-]?\d{{2}}|\d{{3,4}})\b",
+        r"(?i)\b(\d{{2}})([{s}]{{1,2}}|[{s}]\d)[\s\-\.‐‑–]?(\d{{3}}[\s\.\-]?\d{{2}}|\d{{3,4}})(?:\b|_)",
         s = PLATE_SERIES
     ))
     .unwrap()
@@ -788,13 +788,19 @@ fn plates(doc: &Doc<'_>, out: &mut Vec<Finding>) {
             if m.start() != 0 {
                 continue;
             }
+            // `anh_59A-123.45_truoc.jpg`: dấu gạch dưới ngăn biển số với tên tệp, không thuộc nó.
+            let end = m.end() - usize::from(m.as_str().ends_with('_'));
+            // `12AB-1234_5`: còn chữ số sau dấu gạch dưới thì đó là một mã dài hơn.
+            if cand[m.end()..].starts_with(|c: char| c.is_ascii_digit()) {
+                continue;
+            }
             // `18th 2005`: hậu tố thứ tự của tiếng Anh, không phải seri.
             if matches!(c.get(2).unwrap().as_str(), "th" | "st" | "nd" | "rd") {
                 continue;
             }
             out.push(plate_finding(
                 doc,
-                run.start..run.start + m.end(),
+                run.start..run.start + end,
                 c.get(1).unwrap().as_str(),
                 c.get(2).unwrap().as_str(),
                 c.get(3).unwrap().as_str(),

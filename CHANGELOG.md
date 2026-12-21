@@ -120,6 +120,7 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   `sinh năm 1985 25 tuổi`, `2 59A-123.45`.
 - Nhận `sinh ngày 15 03 1985` và `hộ chiếu C 1234567` khi có nhãn đứng sát.
 - **Bớt che nhầm bảng số liệu**: một hàng số tình cờ qua được Luhn không còn là số thẻ hay IMEI.
+- Biển số trong tên tệp (`anh_59A-123.45_truoc.jpg`) được che trọn.
 
 ## [0.1.0-rc.5]
 

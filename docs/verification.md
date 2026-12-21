@@ -5038,3 +5038,17 @@ ISBN trên Wikipedia (`0-7432-4899-6`) thôi bị che. Số ca lọt ở mục 7
 
 **Còn lại 102:** gần nửa là hai giải xổ số đứng cạnh nhau (`07807 89916`), giống hệt số di động
 viết 5-5; còn lại là mã đơn, mã bản dựng tình cờ đúng dạng số di động hoặc số định danh.
+
+## 78. Che rồi khôi phục; biển số trong tên tệp (2026-12-22)
+
+**Che rồi khôi phục** 51.662 câu dò của các mục 73–77, ghép thành 26 tài liệu: văn bản về y nguyên,
+trừ 4 tài liệu, đúng như rc.5. Ở cả 4, cùng một số được viết hai kiểu trong một tài liệu
+(`0912345678` và `+84 912 345 678`), nên chung một bí danh, và khôi phục trả về kiểu viết gặp
+trước. Đó là cách bí danh nhất quán vận hành, không phải lỗi mới.
+
+**Biển số dính gạch dưới**: `BKS 59A-12345_` lọt, `anh_59A-123.45_truoc.jpg` chỉ che được
+`59A-123`. Nay nhận đủ. Có chữ số ngay sau dấu gạch dưới (`12AB-1234_5`) thì không nhận, vì có thể
+đó là một mã dài hơn. Phép dò của mục 76: lọt từ 386 xuống 312.
+
+Hai bộ đo, bảy bộ văn bản, văn bản thật và phép đo báo thừa của mục 77 không đổi. Các gói Python,
+wasm, Ruby, .NET, Go, Java đạt ở bản của mục 77.

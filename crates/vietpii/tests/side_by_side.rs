@@ -280,3 +280,16 @@ fn a_row_of_figures_is_not_an_identifier() {
         &[(Entity::BankCard, "411 11111 1111 1111")],
     );
 }
+
+/// Biển số trong tên tệp: dấu gạch dưới ngăn nó với phần còn lại.
+#[test]
+fn a_plate_ends_at_an_underscore() {
+    for (text, want) in [
+        ("BKS 59A-12345_", "59A-12345"),
+        ("anh_59A-123.45_truoc.jpg", "59A-123.45"),
+        ("xe_30K12345_sau.png", "30K12345"),
+    ] {
+        has(text, &[(Entity::LicensePlate, want)]);
+    }
+    assert!(found("mã 12AB-1234_5").is_empty());
+}
