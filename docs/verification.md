@@ -4880,3 +4880,34 @@ Thêm 25 mẫu câu vào phép dò của mục 70.
 Cột cuối **không phải tiến bộ của bộ nhận dạng**: bộ sinh lấy tên từ chính tệp ấy, nên bỏ
 `xanh` chỉ khiến nó thôi sinh ra `Hà xanh`. Bộ viết tay không đổi. Văn bản thật: tám khác
 biệt, bảy tên nay đủ họ, một địa danh (`Chu Đậu Nam Sách`) trước sau đều sai. Tốc độ không đổi.
+
+## 72. Bộ thứ bảy: bồi thường, sổ hộ khẩu, SQL, YAML, thư ngắn (2026-12-22)
+
+33 văn bản, 61 nhãn, viết và gán nhãn trước khi chạy.
+
+| Đo độc lập | Precision | Recall |
+|---|---|---|
+| rc.5 | 0,848 | 0,918 |
+| Trước khi sửa theo bộ này | 0,848 | 0,918 |
+
+**Trên bộ này, công sức của cả nhánh không tạo ra khác biệt.** Các bộ trước cho thấy tiến bộ
+rõ, bộ này thì không; ai đọc các bảng trên nên tính cả nó. Phần lớn văn bản ở đây có nhãn rõ
+ràng, là loại rc.5 vốn đã làm được.
+
+Đã sửa, và số sau khi sửa không còn là phép đo độc lập:
+
+- `Trưởng thôn Siu Bhơk` từng ra ADDRESS; `Hợp tác xã Tân Phú` không còn bắt đầu bằng `xã`.
+- Chữ ký cuối thư: `Em cảm ơn, Ngọc Mai`, `Trân trọng, …`.
+- `tháp V3, 25 Nguyễn Hữu Thọ, quận 7`: từng chỉ che tên đường, thành PERSON.
+- `chạy tuyến Hà Nội - Lào Cai`, `cao tốc …`: không phải nơi ở.
+- Hộ chiếu một chữ cái và tám chữ số, chỉ khi có nhãn đứng sát. Định dạng này chưa đối chiếu
+  được với văn bản gốc, nên không nhận khi thiếu nhãn.
+
+**Đã gỡ:** `hội viên` không kèm dấu hai chấm làm nhãn chỉ người, vì ra `Hội Hoàng` gia ba lần
+trên Wikipedia.
+
+**Còn mở:** `Hội viên phòng gym: Bảo Trân`; nhân vật lịch sử và tên siêu thị (`Tôn Thất
+Thuyết`, `Co.opmart Nguyễn Đình Chiểu`); lịch cúp điện theo tên đường; tên câu lạc bộ bóng đá
+có tên tỉnh; chung cư và số nhà cách nhau một đoạn ra hai địa chỉ rời.
+
+Tốc độ: dày và thưa đều chậm thêm khoảng 2%.

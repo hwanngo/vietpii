@@ -394,7 +394,17 @@ fn is_half_of_a_common_word(doc: &Doc<'_>, start: usize, end: usize) -> bool {
         (
             "bản",
             &[
-                "cơ", "căn", "văn", "xuất", "phiên", "ấn", "kịch", "nhật", "tư", "biên",
+                "cơ",
+                "căn",
+                "văn",
+                "xuất",
+                "phiên",
+                "ấn",
+                "kịch",
+                "nhật",
+                "tư",
+                "biên",
+                "trưởng",
             ],
         ),
         (
@@ -402,6 +412,12 @@ fn is_half_of_a_common_word(doc: &Doc<'_>, start: usize, end: usize) -> bool {
             &["cơ", "trực", "khách", "chủ", "liên", "tham", "hải"],
         ),
         ("vinh", &["tôn", "quang", "hiển"]),
+        // `Trưởng thôn Siu Bhơk` là một người, `Hợp tác xã Tân Phú` là một tổ chức.
+        ("xã", &["tác", "trưởng"]),
+        ("thôn", &["trưởng"]),
+        ("xóm", &["trưởng"]),
+        ("ấp", &["trưởng"]),
+        ("buôn", &["trưởng"]),
     ];
     // Đọc thẳng chữ kế bên thay vì tìm token: hàm này chạy cho mọi từ khóa trong
     // văn xuôi, mà `đường` với `xã` thì ở đâu cũng có.
@@ -819,6 +835,8 @@ fn is_a_name_in_capitals(doc: &Doc<'_>, span: Range<usize>) -> bool {
 fn opens_with_a_street(doc: &Doc<'_>, start: usize, raw_start: usize) -> Option<usize> {
     let head = doc.text[start..raw_start].trim_end();
     let street = head.strip_suffix(',')?;
+    // `tháp V3, 25 Nguyễn Hữu Thọ, quận 7`: số căn, số tháp đứng trước số nhà.
+    let street = street.rsplit(", ").next().unwrap_or(street);
     // `số 301 Trương Vương, Bắc Kạn`.
     let street = ["số ", "Số ", "SỐ ", "so ", "So "]
         .iter()
@@ -1201,6 +1219,23 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
         && cluster[1].start - cluster[0].end <= 1
         && !words_in(doc, &(start..end)).iter().any(|w| w.has_digit)
         && !doc.text[start..end].contains(',')
+    {
+        return None;
+    }
+
+    // `chạy tuyến Hà Nội - Lào Cai`, `cao tốc Hà Nội - Hải Phòng`.
+    if ctx_boost == 0.0
+        && units == 2
+        && hits == 2
+        && doc.text[start..end].contains(" - ")
+        && !words_in(doc, &(start..end)).iter().any(|w| w.has_digit)
+        && {
+            let before = doc.folded(start.saturating_sub(16)..start);
+            let before = before.trim_end();
+            ["tuyen", "chang", "chuyen", "cao toc", "bay", "duong sat"]
+                .iter()
+                .any(|w| before.ends_with(w))
+        }
     {
         return None;
     }

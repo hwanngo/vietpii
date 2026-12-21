@@ -322,6 +322,11 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
                 "hoc sinh",
                 "sinh vien",
                 "chu ho",
+                "hoi vien:",
+                // Chữ ký cuối thư: `Em cảm ơn, Ngọc Mai`.
+                "cam on,",
+                "tran trong,",
+                "than ai,",
                 "nguoi dai dien",
                 "kinh gui",
                 "than gui",

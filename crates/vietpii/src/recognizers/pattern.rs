@@ -85,9 +85,9 @@ static PLATE_MOTORBIKE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// Hộ chiếu: 1-2 chữ cái rồi 7 chữ số.
+/// Hộ chiếu: 1-2 chữ cái rồi 7 chữ số, hoặc một chữ cái rồi 8 chữ số.
 static PASSPORT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\b([A-Za-z]{1,2})(\d{7})\b").unwrap());
+    LazyLock::new(|| Regex::new(r"\b([A-Za-z]{1,2}\d{7}|[A-Za-z]\d{8})\b").unwrap());
 
 /// Đo thời gian từng mẫu riêng lẻ. Chỉ dùng cho [`crate::profile`].
 #[cfg(test)]
@@ -822,9 +822,10 @@ fn passport_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
         end: w.end,
         text: w.raw,
     };
-    let letters = c.get(1).unwrap().as_str();
-    // Chữ thường (`c1234567`) trông như mọi mã khác, nên nhãn phải đứng sát nó.
-    if letters.bytes().any(|b| b.is_ascii_lowercase())
+    let letters = w.raw.trim_end_matches(|c: char| c.is_ascii_digit());
+    // Chữ thường (`c1234567`) hay tám chữ số (`P01234567`) thì trông như mọi mã khác, nên
+    // nhãn phải đứng sát nó.
+    if (letters.bytes().any(|b| b.is_ascii_lowercase()) || w.raw.len() - letters.len() == 8)
         && !doc.ctx.has_before(Entity::Passport, m.start()..m.end(), 24)
         && !super::numeric::header_names(doc, Entity::Passport, m.start()..m.end())
     {

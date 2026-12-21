@@ -27,6 +27,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - **Nhanh hơn 12–15%** nhờ dựng bảng từ khóa thành DFA; khởi động chậm thêm khoảng 1 ms.
 - `Phó Bí thư`, `Đại học Y Dược`, `sông Hoàng Hà`, `Nguyên Đán` không còn là tên người.
   Các bảng loại trừ so có dấu, nên `Đỗ Thái`, `Lương Thắng`, `Nguyễn Văn Giúp` vẫn là người.
+- Tên ký cuối thư (`Em cảm ơn, Ngọc Mai`), tên sau `Trưởng thôn`, và hộ chiếu tám chữ số có
+  nhãn nay được che; `tuyến Hà Nội - Lào Cai` không còn là địa chỉ.
 - **Vá rò: họ `Chu`, `Ma`, `Châu` không còn bị cắt khỏi tên** (`Chu Hà Khôi`), và số điện
   thoại sau người tên `Công Tý` không còn bị đọc thành mã số thuế.
 - **Vá rò: địa chỉ đứng ngay sau tên** kết thúc bằng `Lộ`, `Tổ`, `Đường`, `Ý` (`Trần Thị Lộ,
