@@ -526,6 +526,30 @@ fn after_a_date(doc: &Doc<'_>, start: usize, raw_start: usize) -> usize {
     }
 }
 
+/// Tên cơ quan mở đầu đoạn đã nới, hoặc đứng sát trước nó.
+fn names_an_agency(doc: &Doc<'_>, start: usize, end: usize) -> bool {
+    const AGENCIES: &[&str] = &[
+        "ubnd",
+        "uy ban nhan dan",
+        "hdnd",
+        "hoi dong nhan dan",
+        "cong an",
+        "toa an nhan dan",
+        "vien kiem sat nhan dan",
+        "bao hiem xa hoi",
+        "doan dai bieu quoc hoi",
+        "benh vien",
+    ];
+    let before = doc.folded(start.saturating_sub(48)..start).trim_end();
+    let inside = doc.folded(start..end);
+    AGENCIES.iter().any(|a| {
+        before
+            .strip_suffix(a)
+            .is_some_and(|r| !r.ends_with(char::is_alphanumeric))
+            || inside.strip_prefix(a).is_some_and(|r| r.starts_with(' '))
+    })
+}
+
 /// Đoạn đã nới có mở đầu bằng số nhà, tên đường viết hoa, rồi dấu phẩy không.
 fn opens_with_a_street(doc: &Doc<'_>, start: usize, raw_start: usize) -> Option<usize> {
     let head = doc.text[start..raw_start].trim_end();
@@ -895,6 +919,15 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
         && units >= 3
         && units == hits
         && !words_in(doc, &(start..end)).iter().any(|w| w.has_digit)
+    {
+        return None;
+    }
+
+    // `UBND tỉnh Đồng Nai`, `Công an xã Tân Hòa`: tên cơ quan, không phải chỗ ở. Có
+    // chữ số thì giữ, vì đó có thể là số nhà của trụ sở mà cũng là của người.
+    if ctx_boost == 0.0
+        && !words_in(doc, &(start..end)).iter().any(|w| w.has_digit)
+        && names_an_agency(doc, start, end)
     {
         return None;
     }

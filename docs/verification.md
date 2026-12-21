@@ -4468,3 +4468,26 @@ quả**, không phải precision: văn bản này không có nhãn vàng, tôi c
 
 **Còn mở:** cơ quan mang tên địa phương (`UBND tỉnh Đồng Nai`, `Công an xã Tân Hòa`) và
 câu kể chia tách đơn vị hành chính (`chia xã Xuân Bình thành 2 xã`) vẫn ra ADDRESS.
+
+## 56. Dấu nháy ngoại ngữ và tên cơ quan (2026-12-22)
+
+Đọc 1.753 tên khác nhau trên phần văn bản mới của mục 55. Nhóm sai lớn nhất: dấu nháy
+trong một chữ viết hoa được coi là dấu hiệu tên dân tộc thiểu số (`H'Hen`), nên
+`People’s Choice Awards`, `L’Oréal`, `Jack London's Writings` đều ra PERSON: 199 mục.
+
+- Trước dấu nháy phải là một hay hai phụ âm (`H'`, `K'`, `Bh'`), trừ mạo từ Pháp `L'`,
+  `D'`; sau nó ít nhất hai chữ cái.
+- `La Défense`, `Thai Airways`, `Hồ Belton`: chữ đầu tình cờ là một họ, phần sau không
+  phải âm tiết tiếng Việt.
+- `UBND tỉnh Đồng Nai`, `Công an xã Tân Hòa`: tên cơ quan. Có chữ số thì vẫn giữ.
+
+| Số kết quả, phần mới | Trước | Sau |
+|---|---|---|
+| Tin tức, PERSON / ADDRESS | 755 / 132 | 715 / 111 |
+| Wikipedia, PERSON / ADDRESS | 2.819 / 321 | 2.516 / 316 |
+
+Hai bộ đo không đổi: mọi tên dân tộc thiểu số trong bộ viết tay còn nguyên.
+
+**Giá phải trả:** vài tên người nước ngoài trước đây được che **do tình cờ** (`Josh
+O’Connor`, `Kim Kardashian`) nay không còn. Tên không phải tiếng Việt nằm ngoài phạm vi
+của bộ luật này; cần chúng thì gắn NER qua `NerEngine`.

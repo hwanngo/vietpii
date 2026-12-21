@@ -60,3 +60,41 @@ fn dates_near_a_bank_name_are_not_accounts() {
         assert!(found(Entity::BankAccount, text).is_empty(), "{text}");
     }
 }
+
+#[test]
+fn an_agency_named_after_a_place_is_not_an_address() {
+    for text in [
+        "UBND tỉnh Đồng Nai đã tổ chức",
+        "Ủy ban nhân dân thành phố Hồ Chí Minh ban hành",
+        "trụ sở Công an xã Tân Hòa, thị xã Phú Mỹ",
+    ] {
+        assert!(found(Entity::Address, text).is_empty(), "{text}");
+    }
+    assert_eq!(
+        found(
+            Entity::Address,
+            "UBND phường gửi 12 Lê Lợi, phường 7, quận 3"
+        )
+        .len(),
+        1
+    );
+}
+
+#[test]
+fn foreign_apostrophes_and_articles_are_not_names() {
+    for text in [
+        "hãng L\u{2019}Oréal Professionnel",
+        "giải People\u{2019}s Choice Awards",
+        "Jack London's Writings",
+        "khu La Défense và Le Tour",
+        "hãng Thai Airways International",
+    ] {
+        assert!(found(Entity::Person, text).is_empty(), "{text}");
+    }
+    for name in ["H'Hen Niê", "K\u{2019}Brồi", "Y Bhăm Ênuôl", "La Văn Tèo"] {
+        assert_eq!(
+            found(Entity::Person, &format!("Người nhận: {name}, hẹn mai")),
+            [name]
+        );
+    }
+}

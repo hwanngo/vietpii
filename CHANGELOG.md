@@ -38,6 +38,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - `Tỉnh ủy Cà Mau`, `tôn vinh vẻ đẹp tinh tế`, `năm 1975, huyện …` và danh sách tên
   tỉnh không còn ra ADDRESS sai; khoảng năm và ngày gần tên ngân hàng không còn là số
   tài khoản.
+- `L’Oréal`, `People’s Choice`, `La Défense`, `Thai Airways` không còn là tên người;
+  `UBND tỉnh Đồng Nai` không còn là địa chỉ. **Đổi hành vi:** tên người nước ngoài như
+  `O'Connor` vì thế cũng không còn được che.
 - **Địa chỉ dừng đúng chỗ câu văn đi tiếp**: `tỉnh Bình Định đã yêu cầu các` không
   còn nằm trong span.
 - **Đổi hành vi:** cả một tỉnh hay thành phố đứng một mình (`tỉnh Cà Mau`) không còn

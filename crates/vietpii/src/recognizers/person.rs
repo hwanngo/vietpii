@@ -60,8 +60,22 @@ const NAME_MIDDLE_MARKERS: &[&str] = &["thi", "van"];
 const GENDER_PREFIXES: &[&str] = &["y", "ka"];
 
 /// Thành tố có nháy đơn bên trong, như `H'Hen`, `K'Brồi`, `Bh'riu`.
+///
+/// Trước dấu nháy là một hay hai phụ âm. Nhờ vậy sở hữu cách và rút gọn của tiếng Anh
+/// (`Women's`, `We're`), mạo từ tiếng Pháp (`L'Oréal`) và họ Ireland (`O'Connor`) ở
+/// ngoài: trên tin tức và Wikipedia, chúng từng là đa số của nhóm này.
 fn has_apostrophe(w: &Word<'_>) -> bool {
-    w.raw.contains('\'') || w.raw.contains('\u{2019}')
+    let Some((head, tail)) = w.raw.split_once(['\'', '\u{2019}']) else {
+        return false;
+    };
+    let head = head.as_bytes();
+    let consonant = |b: &u8| {
+        !matches!(b.to_ascii_lowercase(), b'a' | b'e' | b'i' | b'o' | b'u')
+            && b.is_ascii_alphabetic()
+    };
+    (head == "Đ".as_bytes() || (1..=2).contains(&head.len()) && head.iter().all(consonant))
+        && !matches!(head, [b'L' | b'D' | b'C' | b'S' | b'J' | b'l' | b'd'])
+        && tail.chars().take(2).filter(|c| c.is_alphabetic()).count() == 2
 }
 
 /// Dấu hiệu tên người không phụ thuộc từ điển họ Kinh.
@@ -785,6 +799,9 @@ impl<'a> Evidence<'a> {
                 format!("tên đệm `{marker}` nằm giữa dãy"),
             ));
         }
+        if self.surname_lead && self.dict_frac < 1.0 && self.reads_as_foreign(run) {
+            return None;
+        }
         if self.surname_lead && self.dict_frac >= 0.5 {
             return Some((
                 base::SURNAME_AND_HALF_IN_DICT,
@@ -807,6 +824,15 @@ impl<'a> Evidence<'a> {
             ));
         }
         None
+    }
+
+    /// `La Défense`, `Le Tour`, `Thai Airways`, `Kim Clijsters`, `Hồ Belton`: chữ đầu
+    /// tình cờ là một họ, các chữ sau không phải âm tiết tiếng Việt.
+    fn reads_as_foreign(&self, run: &[Word<'_>]) -> bool {
+        !self.rest_are_viet_syllables
+            && (run[0].raw.is_ascii()
+                && matches!(run[0].folded, "la" | "le" | "to" | "thai" | "kim")
+                || run[0].folded == "ho")
     }
 
     /// Tổng các khoản cộng, kèm lý do cho những khoản đáng giải trình.
