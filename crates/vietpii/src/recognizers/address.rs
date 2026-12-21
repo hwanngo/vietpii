@@ -297,6 +297,13 @@ fn preceded_by_level_cue(doc: &Doc<'_>, at: usize) -> bool {
 /// Chỉ so dạng **có dấu, viết thường**. Địa chỉ gõ không dấu đi qua nguyên vẹn,
 /// và không có hư từ nào ở đây là một phần của tên đường hay tên xã.
 fn reads_as_prose(gap: &str) -> bool {
+    // `dong nai. Người liên hệ: DUONG …`: hết câu, rồi một nhãn mới.
+    if gap
+        .split_once(". ")
+        .is_some_and(|(_, rest)| rest.contains(':'))
+    {
+        return true;
+    }
     const FUNCTION_WORDS: &[&str] = &[
         "đã", "là", "để", "với", "những", "được", "về", "trong", "tại", "như", "này", "sẽ", "có",
         "nằm", "cách", "từ", "đến", "một", "bao", "của", "trên", "gồm", "ở", "đang", "phải",
@@ -437,8 +444,12 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
         if w.has_digit && w.folded.chars().count() > 5 {
             break;
         }
+        if trails_off(w) {
+            break;
+        }
         let keep = w.capitalized
             || w.all_caps
+            || w.folded == "hcm"
             || w.has_digit
             || is_structural(w)
             || crate::data::admin_unit_confidence(w.raw) > 0.0;
@@ -454,6 +465,167 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
 /// Từ chỉ số nhà / lô / thửa: không đủ mạnh để làm tín hiệu riêng (chữ "số" ở
 /// đâu cũng có), nhưng khi đã biết đây là địa chỉ thì chúng thuộc về span.
 const LEFT_EXTRAS: &[&str] = &["so", "sn", "lo", "thua", "to", "kiot", "so nha", "canh ho"];
+
+fn is_a_year(number: &str) -> bool {
+    number.len() == 4
+        && (number.starts_with("19") || number.starts_with("20"))
+        && number.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Đoạn đã nới có mở đầu bằng số nhà, tên đường viết hoa, rồi dấu phẩy không.
+fn opens_with_a_street(doc: &Doc<'_>, start: usize, raw_start: usize) -> Option<usize> {
+    let head = doc.text[start..raw_start].trim_end();
+    let street = head.strip_suffix(',')?;
+    let (number, name) = street.split_once(' ')?;
+    (number.len() <= 8
+        && !is_a_year(number)
+        && number.starts_with(|c: char| c.is_ascii_digit())
+        && !name.contains([',', '.', ':'])
+        && (1..=4).contains(&name.split(' ').count())
+        && name.chars().all(|c| c.is_alphabetic() || c == ' '))
+    .then_some(start)
+}
+
+/// Chữ đứng ngay **trước** địa chỉ trong câu nhắn: `SHIP VỀ ẤP 3`, `Tại Bạc Liêu`.
+///
+/// Chỉ cần cho chữ hoa; gặp chữ thường thì bước nới đã tự dừng. Viết hoa chữ đầu
+/// thì chỉ xét các giới từ, vì `Giao`, `Em` còn là một phần của tên riêng.
+fn leads_in(w: &Word<'_>) -> bool {
+    if w.raw.is_ascii() {
+        return w.all_caps && matches!(w.folded, "ship" | "ve" | "tai" | "em" | "gui");
+    }
+    (w.all_caps || w.capitalized)
+        && w.raw.len() <= 6
+        && matches!(
+            crate::normalize::nfc_lower(w.raw).as_str(),
+            "ở" | "về" | "tới" | "đến" | "tại" | "gửi"
+        )
+}
+
+/// Chữ đứng ngay **sau** địa chỉ trong câu nhắn viết hoa: `QUẬN 1 NHÉ`.
+///
+/// Không có `nha`: `NHA TRANG`.
+fn trails_off(w: &Word<'_>) -> bool {
+    (w.all_caps || w.folded.len() == 1 && w.capitalized)
+        && if w.raw.is_ascii() {
+            matches!(w.folded, "nhe" | "giup" | "em")
+        } else {
+            w.raw.len() <= 6
+                && matches!(
+                    crate::normalize::nfc_lower(w.raw).as_str(),
+                    "nhé" | "ạ" | "giúp" | "với"
+                )
+        }
+}
+
+/// `12 lê lợi, quận 1`: số nhà rồi tên đường **viết thường**, ngay trước dấu phẩy.
+///
+/// Bước nới thường dừng ở chữ thường, nên từng che `quận 1` mà để lộ số nhà và tên
+/// đường, tức đúng phần định danh nhất. Trả về chỗ bắt đầu của số nhà.
+fn lowercase_street(doc: &Doc<'_>, first: usize) -> Option<usize> {
+    /// Đứng ngay sau con số thì con số là số lượng, không phải số nhà. So **có
+    /// dấu**: `12 tô phở` là món ăn, `12 tô hiến thành` thì không phân biệt được,
+    /// nên những từ trùng tên đường không có ở đây.
+    const COUNTED: &[&str] = &[
+        "cái",
+        "kg",
+        "phần",
+        "ngày",
+        "giờ",
+        "người",
+        "tháng",
+        "năm",
+        "triệu",
+        "hộp",
+        "thùng",
+        "đơn",
+        "con",
+        "chiếc",
+        "ly",
+        "suất",
+        "tuổi",
+        "phút",
+        "km",
+        "túi",
+        "nghìn",
+        "tỷ",
+        "tỉ",
+        "lần",
+        "tổng",
+        "khoa",
+        "huyện",
+        "xã",
+        "tỉnh",
+        "phường",
+        "học",
+        "xe",
+        "bộ",
+        "quyển",
+        "cuốn",
+        // Gõ không dấu: chỉ những chữ không mở đầu tên đường nào.
+        "cai",
+        "ngay",
+        "gio",
+        "nguoi",
+        "thang",
+        "trieu",
+        "hop",
+        "thung",
+        "chiec",
+        "suat",
+        "tuoi",
+        "phut",
+        "nghin",
+        "huyen",
+        "xa",
+        "tinh",
+        "phuong",
+    ];
+    let before = doc.text[..first].trim_end_matches(' ');
+    let before = before.strip_suffix(',')?;
+    let end_at = doc.words.partition_point(|w| w.end <= before.len());
+    let mut next = before.len();
+    for (names, i) in (0..end_at).rev().enumerate() {
+        let w = &doc.words[i];
+        let gap = &doc.text[w.end..next];
+        if !(gap.is_empty() && names == 0 || gap == " " || w.has_digit && gap == "/") {
+            return None;
+        }
+        if w.has_digit {
+            let first_name = doc.words.get(i + 1)?;
+            let mut start = w.start;
+            // `45/2a`: số nhà vỡ thành hai token.
+            if let Some(p) = i.checked_sub(1).map(|j| &doc.words[j])
+                && p.has_digit
+                && &doc.text[p.end..w.start] == "/"
+            {
+                start = p.start;
+            }
+            let number = &doc.text[start..w.end];
+            if names == 0
+                || number.len() > 8
+                || is_a_year(number)
+                || !number.starts_with(|c: char| c.is_ascii_digit())
+                || COUNTED.contains(&first_name.raw)
+            {
+                return None;
+            }
+            // `so 83 chu thach`: từ chỉ số nhà cũng thuộc về địa chỉ.
+            let label = doc.words.partition_point(|w| w.end <= start);
+            return Some(match label.checked_sub(1).map(|j| &doc.words[j]) {
+                Some(l) if LEFT_EXTRAS.contains(&l.folded) && &doc.text[l.end..start] == " " => {
+                    l.start
+                }
+                _ => start,
+            });
+        }
+        if names == 4 || !crate::data::is_viet_syllable(w.folded) {
+            return None;
+        }
+        next = w.start;
+    }
+    None
+}
 
 /// Nới span sang trái, phủ số nhà và tên riêng đứng trước.
 fn extend_left(doc: &Doc<'_>, from: usize) -> usize {
@@ -512,6 +684,9 @@ fn extend_left(doc: &Doc<'_>, from: usize) -> usize {
         if past_house_number
             && !(w.has_digit || structural || lot_letter || LEFT_EXTRAS.contains(&w.folded))
         {
+            break;
+        }
+        if leads_in(w) {
             break;
         }
         let keep = w.has_digit
@@ -612,11 +787,27 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
 
     // Một tín hiệu đơn lẻ chỉ đủ khi có nhãn "địa chỉ"/"thường trú" đi kèm.
     // Cụm toàn tín hiệu yếu (chỉ "tổ", "bản") cũng không đủ.
-    if (hits < 2 || weight < 0.10) && ctx_boost == 0.0 {
+    // Trừ khi trước nó là số nhà, tên đường, rồi dấu phẩy: `123 Lê Lợi, Quận 1`.
+    let mut start = extend_left(doc, raw_start);
+    let street = if start == raw_start {
+        lowercase_street(doc, raw_start)
+    } else {
+        lowercase_street(doc, start).or_else(|| opens_with_a_street(doc, start, raw_start))
+    }
+    // `99 nguyen hue, tp hue`: tín hiệu đầu tiên nằm ngay trong tên đường.
+    .or_else(|| {
+        let second = cluster.get(1)?.start;
+        (doc.text[cluster[0].end..second].trim_end() == ",")
+            .then(|| lowercase_street(doc, second))?
+            .filter(|at| *at < start)
+    });
+    if let Some(at) = street {
+        start = at;
+    }
+    if (hits < 2 || weight < 0.10) && ctx_boost == 0.0 && street.is_none() {
         return None;
     }
 
-    let start = extend_left(doc, raw_start);
     let end = extend_right(doc, raw_end);
     if end <= start {
         return None;
@@ -663,7 +854,7 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
     let mut f = Finding::new(
         Entity::Address,
         start..end,
-        0.30 + weight + ctx_boost,
+        0.30 + weight + ctx_boost + if street.is_some() { 0.10 } else { 0.0 },
         raw,
         NAME,
     )

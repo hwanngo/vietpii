@@ -4364,3 +4364,29 @@ không dấu là từ thường. `cầu` và `đình` cố ý vắng mặt: `yê
 
 **Cái giá:** `đền Phạm Cự Lượng` không còn ra PERSON. Đó là tên một ngôi đền, nhưng
 cũng là tên người.
+
+## 52. Số nhà gõ thường bị để lộ (2026-12-21)
+
+`giao tới 12 lê lợi, quận 1` từng ra ADDRESS `quận 1`: bước nới biên dừng ở chữ
+thường, nên phần định danh nhất (số nhà và tên đường) nằm lại trong văn bản đã che.
+Bộ sinh có dạng này từ đầu và vẫn trừ điểm ở cột khớp đúng biên, nhưng cột khớp có
+chồng lấn ghi 0,997, nên tôi đã đọc nó như chuyện lệch biên chứ không phải chuyện rò.
+
+| Bộ sinh, 20.000 mẫu, khớp đúng biên | Trước | Sau |
+|---|---|---|
+| ADDRESS P / R / F1 | 0,932 / 0,927 / 0,929 | 0,997 / 0,993 / 0,995 |
+| micro F1 | 0,976 | 0,986 |
+
+Bộ viết tay không đổi. Bộ sinh dùng khuôn địa chỉ do dự án tự viết, nên mức tăng này
+nói rằng **một dạng cụ thể** đã được chữa, không nói rằng địa chỉ thật đạt 0,995.
+
+Kiểm thêm bằng 12 địa chỉ bịa × 5 cách gõ × 5 câu nhắn: đúng trọn 181 → 300 trên 300,
+0 báo thừa trên 25 câu bẫy. Bộ này dùng để chỉnh luật nên không phải số đo độc lập.
+
+- Số nhà, tối đa bốn âm tiết viết thường, rồi dấu phẩy ngay trước một địa chỉ đã nhận.
+- Từ đếm (`12 cái áo, quận 1`) so có dấu: `20 phan chu trinh` không phải "20 phần".
+- Câu nhắn viết hoa: `SHIP VỀ`, `GIÚP EM` ở ngoài span. `HÀ NỘI GIÚP EM` từng ra
+  PERSON và **đẩy cả địa chỉ** ra khỏi kết quả vì hai span chồng nhau.
+
+**Còn mở:** số nhà và tên đường viết thường mà không có dấu phẩy (`12 lê lợi q1`), và
+tên đường đứng một mình không có quận hay phường.

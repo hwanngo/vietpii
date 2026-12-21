@@ -899,6 +899,11 @@ fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
     if preceded_by_address_cue(doc, run).is_some() || preceded_by_a_landmark(doc, run[0].start) {
         return None;
     }
+    // `HÀ NỘI GIÚP EM`: câu nhắn viết hoa. Để nó thành tên người thì nó còn đẩy cả
+    // địa chỉ đứng trước ra khỏi kết quả, vì hai span chồng nhau.
+    if run.iter().any(|w| matches!(w.folded, "giup" | "nhe")) {
+        return None;
+    }
     // Ít nhất một token dài hơn 1 ký tự: "A B" không phải tên.
     if !run.iter().any(|w| w.folded.chars().count() > 1) {
         return None;
