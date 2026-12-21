@@ -1,0 +1,87 @@
+//! CSV và TSV: nhãn của mọi giá trị nằm ở dòng tiêu đề.
+//!
+//! Mọi giá trị ở đây đều bịa. Chúng chỉ đúng **dạng**.
+
+use vietpii::{Engine, Entity};
+
+fn found(text: &str) -> Vec<(Entity, String)> {
+    Engine::default()
+        .analyze(text)
+        .into_iter()
+        .map(|f| (f.entity, text[f.start..f.end].to_string()))
+        .collect()
+}
+
+/// Hàng thứ ba mươi phải đọc được y như hàng đầu.
+#[test]
+fn the_header_labels_every_row_of_its_column() {
+    for sep in [",", ";", "\t"] {
+        let header = [
+            "ma_don",
+            "ngay_sinh",
+            "so_tai_khoan",
+            "so_bhxh",
+            "gplx",
+            "ngay_tao",
+        ];
+        let row = [
+            "100000000001",
+            "15/03/1985",
+            "19036886612013",
+            "0309887766",
+            "790123456789",
+            "02/09/2026",
+        ];
+        let mut text = header.join(sep);
+        for _ in 0..30 {
+            text.push('\n');
+            text.push_str(&row.join(sep));
+        }
+        let want = [
+            (Entity::DateOfBirth, "15/03/1985".to_string()),
+            (Entity::BankAccount, "19036886612013".to_string()),
+            (Entity::SocialInsurance, "0309887766".to_string()),
+            (Entity::DriverLicense, "790123456789".to_string()),
+        ];
+        let got = found(&text);
+        assert_eq!(got.len(), 30 * want.len(), "{sep:?}");
+        for r in got.chunks(want.len()) {
+            assert_eq!(r, want, "{sep:?}");
+        }
+    }
+}
+
+#[test]
+fn quoted_cells_and_crlf_do_not_shift_the_columns() {
+    let text = "Họ tên,Địa chỉ,Ngày sinh\r\n\
+                \"Hồ Văn Thuyền\",\"số 9 Vĩnh Thạnh, Dĩ An, Bình Dương\",\"15/03/1985\"\r\n";
+    assert!(found(text).contains(&(Entity::DateOfBirth, "15/03/1985".into())));
+}
+
+/// Một câu có dấu phẩy không phải dòng tiêu đề, và một ô ghi chú viết cả câu
+/// không phải giá trị của cột.
+#[test]
+fn prose_with_commas_is_not_a_table() {
+    for text in [
+        "Mang theo bằng lái, sổ tiết kiệm\nHạn chót 12/11/1998, cổng 790123456789",
+        "Số tài khoản, ngày sinh, ghi chú\nchưa có, chưa có, mã phiếu 19036886612013 đã huỷ",
+        "Ngày sinh, số tài khoản\n\nLô 15/03/1985, kệ 19036886612013",
+    ] {
+        let got = found(text);
+        assert!(
+            !got.iter().any(|(e, _)| *e == Entity::DateOfBirth),
+            "{text}: {got:?}"
+        );
+    }
+}
+
+/// Bảng hết ở dòng đầu tiên lệch số ô.
+#[test]
+fn a_table_ends_where_the_columns_stop_matching() {
+    let text = "ma,ngay_sinh,gplx\nA,15/03/1985,790123456789\nhết bảng\nB,02/09/1990,790123456789";
+    let dob: Vec<_> = found(text)
+        .into_iter()
+        .filter(|(e, _)| *e == Entity::DateOfBirth)
+        .collect();
+    assert_eq!(dob, [(Entity::DateOfBirth, "15/03/1985".into())]);
+}

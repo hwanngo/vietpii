@@ -65,6 +65,7 @@
 
 mod context;
 mod cooccurrence;
+mod delimited;
 mod engine;
 mod finding;
 mod recognizers;

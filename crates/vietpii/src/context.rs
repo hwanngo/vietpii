@@ -467,6 +467,8 @@ pub(crate) struct Context {
     /// vào chung thì `DT` của thẻ BHYT `DT4660123456789` thành nhãn "điện thoại"
     /// và cộng điểm cho mọi dãy số trong cửa sổ quanh nó.
     glued: Vec<Hit>,
+    /// Các bảng CSV/TSV có dòng tiêu đề. Xem [`crate::delimited`].
+    tables: Vec<crate::delimited::Table>,
 }
 
 /// Số chữ số ít nhất sau một từ khóa để coi hai thứ là dán liền.
@@ -529,7 +531,7 @@ pub(crate) fn word_ends_at(text: &str, at: usize) -> bool {
 
 impl Context {
     /// Quét toàn bộ từ khóa trên chuỗi đã chuẩn hóa.
-    pub fn scan(norm: &Normalized) -> Self {
+    pub fn scan(original: &str, norm: &Normalized) -> Self {
         let text = norm.text().as_bytes();
         let mut hits: Vec<Hit> = Vec::new();
         let mut glued: Vec<Hit> = Vec::new();
@@ -567,7 +569,12 @@ impl Context {
         }
         hits.sort_unstable_by_key(|h| (h.start, h.end));
         glued.sort_unstable_by_key(|h| h.end);
-        Self { hits, glued }
+        let tables = crate::delimited::find(original, hits.iter().map(|h| h.start..h.end));
+        Self {
+            hits,
+            glued,
+            tables,
+        }
     }
 
     /// Các từ khóa dán liền ngay trước byte `at` của văn bản gốc.
@@ -677,6 +684,15 @@ impl Context {
         /// Không truy ngược quá xa: một bảng dài không nên gán tiêu đề cho dòng
         /// cách nó hàng trăm hàng, nơi rất có thể đã sang bảng khác.
         const MAX_ROWS_BACK: usize = 24;
+
+        if !self.tables.is_empty()
+            && let Some((cell, header)) = crate::delimited::lookup(&self.tables, text, &span)
+        {
+            return Some(TableContext {
+                cell,
+                header: Some(self.best_hit_in(header, entity, 0.8)),
+            });
+        }
 
         // Điều kiện rẻ, chặn trước mọi phép quét. Trong một hàng gạch đứng, dấu
         // `|` mở ô nằm sát ngay trước nội dung ô — `| 0309887766 |` cách đúng
@@ -863,11 +879,14 @@ mod tests {
     use super::*;
     use crate::normalize::Normalized;
 
+    fn scan(text: &str) -> Context {
+        Context::scan(text, &Normalized::new(text))
+    }
+
     #[test]
     fn finds_keyword_without_diacritics() {
         let original = "Căn cước công dân số 001199012345";
-        let n = Normalized::new(original);
-        let ctx = Context::scan(&n);
+        let ctx = scan(original);
         let span = original.find("001199012345").unwrap();
         let (boost, which) = ctx.boost(Entity::NationalId, span..span + 12, 40, 10);
         assert!(boost > 0.0, "phải thấy từ khóa 'can cuoc cong dan'");
@@ -877,11 +896,9 @@ mod tests {
     #[test]
     fn respects_word_boundaries() {
         // "dt" không được khớp trong "ddt" hay "dtx"
-        let n = Normalized::new("mada dtx 0912345678");
-        let ctx = Context::scan(&n);
+        let ctx = scan("mada dtx 0912345678");
         assert_eq!(ctx.hits_for(Entity::Phone).count(), 0);
-        let n2 = Normalized::new("DT 0912345678");
-        let ctx2 = Context::scan(&n2);
+        let ctx2 = scan("DT 0912345678");
         assert_eq!(ctx2.hits_for(Entity::Phone).count(), 1);
     }
 
@@ -889,8 +906,7 @@ mod tests {
     fn keyword_outside_window_does_not_boost() {
         let filler = "x".repeat(300);
         let original = format!("CCCD {filler} 001199012345");
-        let n = Normalized::new(&original);
-        let ctx = Context::scan(&n);
+        let ctx = scan(&original);
         let span = original.find("001199012345").unwrap();
         let (boost, _) = ctx.boost(Entity::NationalId, span..span + 12, 40, 10);
         assert_eq!(boost, 0.0);
@@ -899,8 +915,7 @@ mod tests {
     #[test]
     fn nearer_keyword_wins() {
         let original = "Hồ sơ (CCCD 070302554870, MST 056213244521) đã nhận";
-        let n = Normalized::new(original);
-        let ctx = Context::scan(&n);
+        let ctx = scan(original);
 
         let id_at = original.find("070302554870").unwrap();
         let tax_at = original.find("056213244521").unwrap();
@@ -925,8 +940,7 @@ mod tests {
     #[test]
     fn adjacent_keyword_gets_full_weight() {
         let original = "CCCD 001199012345";
-        let n = Normalized::new(original);
-        let ctx = Context::scan(&n);
+        let ctx = scan(original);
         let at = original.find("001199012345").unwrap();
         let (b, _) = ctx.boost(Entity::NationalId, at..at + 12, 56, 24);
         assert!(b > 0.39, "từ khóa dán liền phải gần đủ 0.40, nhận {b}");
@@ -934,8 +948,7 @@ mod tests {
 
     #[test]
     fn colon_keywords_match() {
-        let n = Normalized::new("Tên: Nguyễn Văn A");
-        let ctx = Context::scan(&n);
+        let ctx = scan("Tên: Nguyễn Văn A");
         assert!(ctx.hits_for(Entity::Person).count() >= 1);
     }
 }
