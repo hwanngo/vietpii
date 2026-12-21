@@ -524,9 +524,53 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
 /// đâu cũng có), nhưng khi đã biết đây là địa chỉ thì chúng thuộc về span.
 const LEFT_EXTRAS: &[&str] = &["so", "sn", "lo", "thua", "to", "kiot", "so nha", "canh ho"];
 
-/// Như trên; `khối` thì phải viết đúng dấu, vì `trùng khơi` bỏ dấu ra cùng một chữ.
+/// Như trên, **có xét dấu**: `trùng khơi` không phải `khối`, `Trần Thị Tố` không phải `tổ`.
 fn is_left_extra(w: &Word<'_>) -> bool {
-    LEFT_EXTRAS.contains(&w.folded) || matches!(w.raw, "Khối" | "khối" | "KHỐI")
+    LEFT_EXTRAS.contains(&w.folded) && w.raw.is_ascii()
+        || !w.raw.is_ascii()
+            && w.raw.len() <= 6
+            && matches!(
+                crate::normalize::nfc_lower(w.raw).as_str(),
+                "số" | "lô" | "lộ" | "thửa" | "tổ" | "khối"
+            )
+}
+
+/// `Trần Thị Lộ, 12 Lê Lợi, phường 5`: tín hiệu đầu tiên nằm trong một họ tên đứng ngay
+/// trước số nhà.
+///
+/// Để nó trong cụm thì địa chỉ nuốt cả tên, hoặc chồng lên tên rồi bị loại, và cả số nhà
+/// lẫn tên đường lộ ra. Tên tỉnh, thành đứng một mình thì vẫn thuộc về địa chỉ.
+fn opens_inside_a_name(doc: &Doc<'_>, cue: &Sig) -> bool {
+    let w = doc.words;
+    let part = |x: &Word<'_>| (x.capitalized || x.all_caps) && !x.has_digit;
+    let joined = |i: usize| &doc.text[w[i].end..w[i + 1].start] == " ";
+    let mut from = w.partition_point(|x| x.end <= cue.start);
+    let mut last = from;
+    if !w.get(from).is_some_and(part) {
+        return false;
+    }
+    while from > 0 && last - from < 4 && part(&w[from - 1]) && joined(from - 1) {
+        from -= 1;
+    }
+    while last + 1 < w.len() && last - from < 4 && part(&w[last + 1]) && joined(last) {
+        last += 1;
+    }
+    let Some(house) = w.get(last + 1) else {
+        return false;
+    };
+    if !(1..=3).contains(&(last - from))
+        || !house.raw.starts_with(|c: char| c.is_ascii_digit())
+        || &doc.text[w[last].end..house.start] != ", "
+        || crate::data::surname_confidence_folded(w[from].folded, w[from].raw) == 0.0
+        || crate::data::admin_unit_confidence(&doc.text[w[from].start..w[last].end]) > 0.0
+    {
+        return false;
+    }
+    // `DUONG LANG, 12 NGO 5` viết không dấu: sau con số lại là một cấp.
+    !is_structural(&w[from])
+        || w[from].raw.is_ascii()
+            && w.get(last + 2)
+                .is_some_and(|x| !x.has_digit && !is_structural(x))
 }
 
 fn is_a_year(number: &str) -> bool {
@@ -568,6 +612,8 @@ fn right_after_its_label(doc: &Doc<'_>, start: usize) -> usize {
     const PLACE_ONLY: &[&str] = &[
         "que quan",
         "nguyen quan",
+        "tru quan",
+        "sinh quan",
         "thuong tru",
         "tam tru",
         "noi sinh",
@@ -987,8 +1033,19 @@ fn extend_left(doc: &Doc<'_>, from: usize) -> usize {
         // Một chữ cái đứng riêng cũng đi qua: nó là ký hiệu lô hoặc block
         // ("lô C-07", "block B-12"), mà tokenizer tách khỏi con số vì dấu gạch.
         // Không ai mang tên một ký tự, nên vế này không mở đường cho tên người.
-        let lot_letter = w.folded.chars().count() == 1 && (w.capitalized || w.all_caps);
+        // `Lã Minh Ý, 12 Lê Lợi`: `Ý` thì là tên.
+        let lot_letter = w.folded.chars().count() == 1
+            && (w.capitalized || w.all_caps)
+            && (w.raw.is_ascii() || w.raw == "Đ");
         if past_house_number && !(w.has_digit || structural || lot_letter || is_left_extra(w)) {
+            break;
+        }
+        // `Trần Thị Lộ, 12 Lê Lợi`: một nhãn cấp rồi dấu phẩy thì không gọi tên cấp nào.
+        if past_house_number
+            && (structural || is_left_extra(w))
+            && !w.has_digit
+            && gap.contains(',')
+        {
             break;
         }
         if leads_in(w) {
@@ -1062,7 +1119,9 @@ fn trim_trailing_bare_cue(doc: &Doc<'_>, span: Range<usize>, cluster: &[Sig]) ->
     else {
         return span.end;
     };
-    let labels_something = !words_in(doc, &(last.end..span.end)).is_empty();
+    // `P5 Q5`: tín hiệu tự mang con số của nó.
+    let labels_something = doc.text[last.start..last.end].ends_with(|c: char| c.is_ascii_digit())
+        || !words_in(doc, &(last.end..span.end)).is_empty();
     if labels_something {
         return span.end;
     }
@@ -1073,6 +1132,10 @@ fn trim_trailing_bare_cue(doc: &Doc<'_>, span: Range<usize>, cluster: &[Sig]) ->
 }
 
 fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
+    let cluster = match cluster {
+        [first, rest @ ..] if !rest.is_empty() && opens_inside_a_name(doc, first) => rest,
+        _ => cluster,
+    };
     let hits = cluster.len();
     let units = cluster.iter().filter(|s| s.is_unit).count();
     let weight: f32 = cluster.iter().map(|s| s.weight).sum::<f32>().min(0.30);

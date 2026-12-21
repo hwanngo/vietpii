@@ -1294,9 +1294,25 @@ fn at_christmas(doc: &Doc<'_>, start: usize) -> bool {
     {
         return false;
     }
-    let from = super::scan::floor_boundary(doc.text, start.saturating_sub(32));
+    let from = super::scan::floor_boundary(doc.text, start.saturating_sub(40));
     let left = crate::normalize::nfc_lower(&doc.text[from..start]);
-    left.contains("giáng sinh")
+    // `chị Mai Thục Giáng sinh năm 1985`: `Giáng` cũng là một tên gọi.
+    let giang = doc.words[..doc.words.partition_point(|w| w.end <= start)]
+        .iter()
+        .rposition(|w| w.folded == "giang");
+    let part = |i: usize| {
+        let w = &doc.words[i];
+        (w.capitalized || w.all_caps) && &doc.text[w.end..doc.words[i + 1].start] == " "
+    };
+    // Trước nó là một họ, hoặc hai chữ hoa liền nhau.
+    let named = giang.and_then(|i| i.checked_sub(1)).is_some_and(|i| {
+        let w = &doc.words[i];
+        part(i)
+            && !matches!(w.folded, "mua" | "dip" | "dem" | "le" | "ngay" | "tuan")
+            && (crate::data::surname_confidence_folded(w.folded, w.raw) > 0.0
+                || i > 0 && part(i - 1))
+    });
+    left.contains("giáng sinh") && !named
         || ["mua giang sinh", "dip giang sinh", "dem giang sinh"]
             .iter()
             .any(|k| left.contains(k))
@@ -1304,20 +1320,34 @@ fn at_christmas(doc: &Doc<'_>, start: usize) -> bool {
 
 /// `sinh năm 1938, đã từ trần lúc 4h20 ngày 9/11/2026`: ngày mất.
 fn is_a_date_of_death(doc: &Doc<'_>, start: usize) -> bool {
-    const DEATHS: &[&str] = &[
-        "tu tran", "qua doi", "ta the", "tu vong", "mat ngay", "mat nam", "mat luc",
+    const DEATHS: &[(&str, &str)] = &[
+        ("tu tran", "từ trần"),
+        ("qua doi", "qua đời"),
+        ("ta the", "tạ thế"),
+        ("tu vong", "tử vong"),
+        ("mat ngay", "mất ngày"),
+        ("mat nam", "mất năm"),
+        ("mat luc", "mất lúc"),
     ];
     let left = doc.folded(start.saturating_sub(40)..start);
     let left = &left[left.rfind('\n').map_or(0, |i| i + 1)..];
-    DEATHS
+    let Some((at, accented)) = DEATHS
         .iter()
-        .filter_map(|d| left.rfind(d))
+        .filter_map(|(d, accented)| Some((left.rfind(d)?, accented)))
         .max()
-        .is_some_and(|at| {
-            !["sinh", "sn ", "ns ", "dob", "birth"]
-                .iter()
-                .any(|k| left[at..].contains(k))
-        })
+    else {
+        return false;
+    };
+    if ["sinh", "sn ", "ns ", "dob", "birth"]
+        .iter()
+        .any(|k| left[at..].contains(k))
+    {
+        return false;
+    }
+    // `Lại Tú Trân`: bỏ dấu mới thành `từ trần`.
+    let from = super::scan::floor_boundary(doc.text, start.saturating_sub(64));
+    let raw = &doc.text[from..start];
+    raw.is_ascii() || crate::normalize::nfc_lower(raw).contains(accented)
 }
 
 fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {

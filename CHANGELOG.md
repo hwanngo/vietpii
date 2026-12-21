@@ -27,6 +27,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - **Nhanh hơn 12–15%** nhờ dựng bảng từ khóa thành DFA; khởi động chậm thêm khoảng 1 ms.
 - `Phó Bí thư`, `Đại học Y Dược`, `sông Hoàng Hà`, `Nguyên Đán` không còn là tên người.
   Các bảng loại trừ so có dấu, nên `Đỗ Thái`, `Lương Thắng`, `Nguyễn Văn Giúp` vẫn là người.
+- **Vá rò: địa chỉ đứng ngay sau tên** kết thúc bằng `Lộ`, `Tổ`, `Đường`, `Ý` (`Trần Thị Lộ,
+  12 Lê Lợi, phường 5`) không còn mất cả số nhà lẫn tên đường.
 - **Vá rò: ký tự ẩn, chữ số fullwidth và chữ `O` thay số `0`** không còn che được giá
   trị khỏi bộ nhận dạng, ở mọi loại.
 - Nhận thêm nhãn `mst_ca_nhan`, `maBHXH`, `HC`, `NS 15/03/1985`, và ngày sinh viết

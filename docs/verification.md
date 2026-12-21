@@ -4823,3 +4823,39 @@ Kết quả trên văn bản thật giống hệt bản trước; bộ sinh nhí
 
 **Giữ nguyên có chủ ý:** `cô giáo THCS Trần Thị Bình` không còn ra PERSON. Sau `THCS`,
 `THPT` hầu hết là tên trường. `Vi Bằng`, `Hoàng Đế`, `Hoa Kỳ` viết đúng dấu vẫn bị bỏ.
+
+## 70. Ghép mọi họ với mọi tên, và nhìn dữ liệu đứng cạnh tên (2026-12-22)
+
+Mục 69 tìm lỗi bằng cách đọc từng bảng. Vòng này dò máy móc: ghép họ, đệm, tên trong từ điển
+rồi so với rc.5.
+
+**Chính cái tên** (41.670 cặp họ và tên, 40.000 tên ba chữ, bốn cách viết). Bản này bỏ tối đa
+24 cái mỗi loại, đều là cụm có nghĩa khác (`Hàn Quốc`, `Phó Trưởng`) hoặc họ hiếm
+(`PHO THU HUONG`), và bắt thêm 500 tới 2.700 tên.
+
+**Dữ liệu đứng cạnh tên** (4.167 tên × 16 mẫu câu). Số lần mất giá trị:
+
+| Mẫu | rc.5 | Mục 69 | Nay |
+|---|---|---|---|
+| tên, rồi địa chỉ (có dấu) | 140 | 59 | 2 |
+| tên, rồi địa chỉ (không dấu) | 479 | 479 | 23 |
+| tên, rồi `sinh năm 1985` | 0 | 9 | 0 |
+| tên đường viết thường | 4.162 | 27 | 9 |
+| ngày sinh trong bảng | 4.158 | 1 | 0 |
+
+- `Trần Thị Lộ, 12 Lê Lợi, phường 5, quận 3`: chữ cuối của tên trùng một nhãn cấp nên cả địa
+  chỉ bị bỏ. Cùng loại: `Tổ`, `Đường`, `Ban`, `Tố`, `Ý`. Nay tên và địa chỉ tách nhau.
+- `NGUYEN BAO HUE, 12 LE LOI, …`: tên từng nằm chung trong ADDRESS, nay là PERSON riêng.
+- `56 Nguyễn Trãi P5 Q5`: từng để lại `Q5`.
+- `Trú quán:`, `Sinh quán:` nay là nhãn địa chỉ.
+- `trụ sở huyện …`: chữ `sở` không còn bị đọc thành `số`.
+
+Hai bộ đo không đổi. Văn bản thật có sáu dòng khác, đều là bớt thừa. Tốc độ: dày +1,4%, thưa
+không đổi. Test: `tests/names_like_words.rs`.
+
+**Đã thử và sửa lại trong vòng này:** bắt chữ `lộ` ra khỏi nhóm từ chỉ số nhà thì `103 Đại lộ
+Lê Nin` mất số nhà trên văn bản thật, nên `lộ` được giữ.
+
+**Còn mở:** tên `Công Tý`, `Hoa Đơn` đọc thành từ khóa `công ty`, `hóa đơn` nên số điện thoại
+đứng sau bị coi là mã số thuế công ty và không được che (4 trên 4.167, tính cả hai số đứng ở
+dòng kế bên); ngày đứng sau từng tên trong danh sách không nhãn, như đã ghi ở trên.

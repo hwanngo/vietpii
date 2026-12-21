@@ -65,19 +65,27 @@ fn compensating_someone_is_not_a_temple() {
 
 #[test]
 fn a_birthday_after_a_name_that_looks_like_an_event() {
-    let table = "STT\tHọ tên\tNgày sinh\n1\tNguyễn Văn Hiếu\t15/03/1985\n2\tNguyễn Ngọc Hân\t12/02/1990\n3\tLê Văn Lập\t01/02/1991\n4\tTrần Thị Thắm\t01/02/1992\n";
+    let table = "STT\tHọ tên\tNgày sinh\n1\tNguyễn Văn Hiếu\t15/03/1985\n2\tNguyễn Ngọc Hân\t12/02/1990\n3\tLê Văn Lập\t01/02/1991\n4\tTrần Thị Thắm\t01/02/1992\n5\tLại Tú Trân\t01/02/1993\n";
     assert_eq!(
         found(table, Entity::DateOfBirth),
-        ["15/03/1985", "12/02/1990", "01/02/1991", "01/02/1992"]
+        [
+            "15/03/1985",
+            "12/02/1990",
+            "01/02/1991",
+            "01/02/1992",
+            "01/02/1993"
+        ]
     );
     for text in [
         "bà Trần Thị Giang sinh năm 1980",
+        "chị Mai Thục Giáng sinh năm 1980",
         "chồng đã qua đời, DOB 1980",
     ] {
         assert_eq!(found(text, Entity::DateOfBirth), ["1980"], "{text}");
     }
     for text in [
         "Mùa Giáng sinh năm 1980",
+        "Trong Giáng sinh 1980",
         "mua Giang sinh nam 1980",
         "Ngày sinh: 15/03/1985, Ngày Cấp 01/02/2001",
     ] {
@@ -88,4 +96,43 @@ fn a_birthday_after_a_name_that_looks_like_an_event() {
             "{text}"
         );
     }
+}
+
+/// Chữ cuối của tên trùng một nhãn cấp, và địa chỉ đứng ngay sau tên.
+#[test]
+fn an_address_survives_the_name_before_it() {
+    let house = "12 Lê Lợi, phường 5, quận 3";
+    for name in [
+        "Trần Thị Lộ",
+        "Nguyễn Văn Tổ",
+        "Hứa Hoài Đường",
+        "Cao Ban",
+        "Trần Phú Thọ",
+    ] {
+        let text = format!("{name}, {house}");
+        assert_eq!(found(&text, Entity::Person), [name], "{text}");
+        assert_eq!(found(&text, Entity::Address), [house], "{text}");
+    }
+    let bare = "NGUYEN BAO HUE, 12 LE LOI, PHUONG 5, QUAN 3";
+    assert_eq!(found(bare, Entity::Person), ["NGUYEN BAO HUE"]);
+    assert_eq!(
+        found(bare, Entity::Address),
+        ["12 LE LOI, PHUONG 5, QUAN 3"]
+    );
+    let avenue = "103 Đại lộ Lê Nin, thành phố Vinh, tỉnh Nghệ An";
+    assert_eq!(found(avenue, Entity::Address), [avenue]);
+    // Tên tỉnh đứng trước thì vẫn thuộc về địa chỉ.
+    let city = "Hà Nội, 12 Lê Lợi, phường 5, quận 3";
+    assert_eq!(found(city, Entity::Address), [city]);
+}
+
+#[test]
+fn levels_and_birthplaces_at_the_end() {
+    for text in ["56 Nguyễn Trãi P5 Q5", "56 Nguyễn Trãi, P.5, Q10"] {
+        assert_eq!(found(text, Entity::Address), [text]);
+    }
+    assert_eq!(
+        found("Trú quán: Hà Nội, Nam Định", Entity::Address),
+        ["Hà Nội, Nam Định"]
+    );
 }
