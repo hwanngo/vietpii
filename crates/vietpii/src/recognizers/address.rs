@@ -333,6 +333,8 @@ fn cluster<'a>(doc: &Doc<'_>, sigs: &'a [Sig]) -> Vec<&'a [Sig]> {
         let split = i == sigs.len()
             || sigs[i].start.saturating_sub(sigs[i - 1].end) > CLUSTER_GAP
             || text[sigs[i - 1].end..sigs[i].start].contains(['\n', '\t', '`'])
+            // `quốc lộ 1A đoạn qua Bắc Giang` là một đoạn đường, không phải nơi ở.
+            || text[sigs[i - 1].end..sigs[i].start].contains("đoạn qua")
             || reads_as_prose(&text[sigs[i - 1].end..sigs[i].start]);
         if split {
             out.push(&sigs[start..i]);
@@ -478,6 +480,20 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
             break;
         }
         if trails_off(w) {
+            break;
+        }
+        // `…, Hà Nội - Thu hộ: 459.000đ`: sau gạch ngang là một nhãn hay một câu mới,
+        // vì chữ thứ hai viết thường.
+        if gap == " - "
+            && w.capitalized
+            && !w.has_digit
+            && !is_structural(w)
+            && crate::data::admin_unit_confidence(w.raw) == 0.0
+            && doc.text[w.end..]
+                .strip_prefix(' ')
+                .and_then(|r| r.chars().next())
+                .is_some_and(char::is_lowercase)
+        {
             break;
         }
         // `…, Hải Phòng: Cơ sở trung tâm`: sau dấu hai chấm là chuyện khác, trừ khi

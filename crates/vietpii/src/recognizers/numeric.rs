@@ -850,9 +850,18 @@ fn bank_account(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         return;
     }
     // Không có chuẩn chung giữa các ngân hàng: hoàn toàn dựa vào ngữ cảnh.
-    let (b, note) = boost(doc, Entity::BankAccount, run);
+    let (mut b, mut note) = boost(doc, Entity::BankAccount, run);
     if b == 0.0 {
-        return;
+        // `CT tu 1023456712 LE HONG PHUC toi 19036612340011`: nội dung chuyển khoản mà
+        // ngân hàng tự ghi, nêu tài khoản hai đầu.
+        let left = left_context(doc, run, 90);
+        if !(left.ends_with(" toi ") && left.contains("ct tu ") && !left.contains('\n')) {
+            return;
+        }
+        (b, note) = (
+            0.25,
+            Some("tài khoản nhận trong nội dung chuyển khoản".into()),
+        );
     }
     let mut f = Finding::new(
         Entity::BankAccount,

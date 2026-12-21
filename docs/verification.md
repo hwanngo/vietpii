@@ -4620,3 +4620,33 @@ Sau khi sửa: hơn 25 triệu đầu vào, không lỗi sập, không span sai.
 Trên cả 306 phép thử (153 mẫu, xuống dòng và liền dòng), văn bản dài bốn lần tốn dưới bốn
 lần thời gian. Kết quả nhận dạng không đổi trên hai bộ đo và hai kho văn bản thật.
 `tests/truncated.rs` canh cả bốn lỗi.
+
+## 62. Hợp đồng, tin nhắn ngân hàng, vé máy bay (2026-12-22)
+
+Bộ thứ tư: 31 văn bản, 53 nhãn, trong đó có các văn bản bẫy không chứa PII. Chấm trước
+khi sửa gì theo nó.
+
+| Đo độc lập | Precision | Recall |
+|---|---|---|
+| rc.5 | 0,726 | 0,849 |
+| Trước khi sửa theo bộ này | 0,831 | 0,925 |
+
+Sau khi sửa: 0,946 và 1,000, không còn là phép đo độc lập. Nhãn được sửa sau lần chấm
+đầu ở năm chỗ, đều là lỗi gán: ba chỗ viết sai tên thực thể, hai chỗ kéo danh xưng
+(`Mr.`, `MS`) vào tên.
+
+- **Số lặp lại.** Một số đã nhận ra thì mọi lần xuất hiện khác của nó trong văn bản cũng
+  được che, dù không có nhãn. Chỉ xét dãy từ 9 chữ số và trùng hoàn toàn. Trước đây
+  `TK 1023456712 … CT tu 1023456712` che lần đầu và để lộ lần sau.
+- Tài khoản nhận trong nội dung chuyển khoản: `CT tu <số> <tên> toi <số>`.
+- Vé máy bay: `NGUYEN/THI HONG VAN MS`.
+- Địa chỉ dừng ở trường kế tiếp: `…, Hà Nội - Thu hộ: 459.000đ`.
+- Cầu, công ty có tên dài và câu lạc bộ bóng đá không còn thành tên người.
+
+Văn bản thật (hai kho): bớt 18 chỗ báo thừa, không thêm chỗ nào. Hai bộ đo không đổi.
+
+**Đã thử và gỡ:** tách cụm địa chỉ ở chữ `đoạn` (thêm 2 chỗ sai) và ở chữ `qua` (bỏ 6
+chỗ sai, thêm 7). Chỉ giữ cụm `đoạn qua`.
+
+**Còn mở:** `Trần Hưng Đạo`, `Lê Lợi` khi nói về lịch sử, và tên đường đứng một mình trong
+một danh sách, vẫn ra PERSON: về hình thức chúng giống hệt tên người.

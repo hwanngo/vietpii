@@ -418,6 +418,26 @@ fn trims_as_leading_filler(w: &[Word<'_>], i: usize, end: usize) -> bool {
     true
 }
 
+/// Danh xưng đứng **sau** tên trên vé máy bay.
+const TITLES: &[&str] = &["MR", "MS", "MRS", "MSTR", "MISS"];
+
+/// `w[i]` là họ trong `HO/TEN DEM TEN`. Đòi ít nhất hai chữ sau gạch chéo, để
+/// `VO/CHONG` hay `HA/NOI` không thành tên người.
+fn names_a_passenger(doc: &Doc<'_>, i: usize) -> bool {
+    let w = doc.words;
+    let [Some(given), Some(next)] = [w.get(i + 1), w.get(i + 2)] else {
+        return false;
+    };
+    w[i].all_caps
+        && given.all_caps
+        && next.all_caps
+        && &doc.text[w[i].end..given.start] == "/"
+        && &doc.text[given.end..next.start] == " "
+        && surname_confidence_folded(w[i].folded, w[i].raw) > 0.0
+        && is_name_component(w, i + 1)
+        && (TITLES.contains(&next.raw) || is_name_component(w, i + 2))
+}
+
 fn opens_a_new_field(rest: &[Word<'_>]) -> bool {
     const LABELS: &[&str] = &[
         "ck", "bks", "sdt", "stk", "cccd", "cmnd", "gplx", "mst", "bhxh", "bhyt",
@@ -501,6 +521,20 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
                 }
             }
             j += 1;
+        }
+        // `NGUYEN/THI HONG VAN MS`: vé máy bay viết họ, gạch chéo, tên, danh xưng.
+        let passenger = j == start + 1 && names_a_passenger(doc, start);
+        if passenger {
+            j += 1;
+            while j < w.len()
+                && w[j].all_caps
+                && only_spaces_between(doc.norm.text(), &w[j - 1], &w[j])
+            {
+                j += 1;
+            }
+        }
+        if j - start >= 3 && w[j - 1].all_caps && TITLES.contains(&w[j - 1].raw) {
+            j -= 1;
         }
         // `TRAN QUOC BAO CHUYEN TIEN`, `Mai Xuân Thưởng BKS`: hết tên, sang nhãn kế
         // tiếp hay nội dung chuyển khoản.
@@ -627,7 +661,8 @@ fn strip_org_fillers(mut before: &str) -> &str {
 /// `docs/verification.md`.
 fn preceded_by_address_cue(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<String> {
     let start = run[0].start;
-    let window = start.saturating_sub(40)..start;
+    // Đủ rộng cho `Công ty TNHH Thương mại Dịch vụ …`, có dấu là 45 byte.
+    let window = start.saturating_sub(64)..start;
     // `before` là tiền tố của lát cắt này, nên hai bên bắt đầu cùng một chỗ: đó
     // là cái cho phép đổi độ dài trong `before` thành vị trí tuyệt đối bên dưới.
     let base = doc.norm.from_original(window.start);
@@ -914,6 +949,7 @@ const NOT_PEOPLE: &[&str] = &[
     "dinh doc lap",
     "hoang de",
     "hoa kieu",
+    "hoang anh gia lai",
 ];
 
 /// Từ ghép mở đầu bằng `Ma`, `Chu`, hai họ cũng là `mã` và `chủ` gõ không dấu.
@@ -989,7 +1025,7 @@ fn is_a_job_title_or_faculty(run: &[Word<'_>]) -> bool {
 /// `sông Hoàng Hà`, `chùa Kim Sen`: ngay trước là một từ chỉ địa hình hay công trình.
 ///
 /// Chỉ so dạng **có dấu**: gõ không dấu thì `chua`, `den`, `song` là từ thường.
-/// Không có `cầu` và `đình`, vì `yêu cầu` và `gia đình` đứng trước tên người thật.
+/// Không có `đình`, vì `gia đình` đứng trước tên người thật; `cầu` thì chừa `yêu cầu`.
 fn preceded_by_a_landmark(doc: &Doc<'_>, start: usize) -> bool {
     const LANDMARKS: &[&str] = &[
         "sông", "núi", "chùa", "đền", "đèo", "cảng", "vịnh", "ngã ba", "ngã tư", "Sông", "Núi",
@@ -998,11 +1034,19 @@ fn preceded_by_a_landmark(doc: &Doc<'_>, start: usize) -> bool {
     let Some(before) = doc.text[..start].strip_suffix(' ') else {
         return false;
     };
-    LANDMARKS.iter().any(|l| {
-        before
-            .strip_suffix(l)
-            .is_some_and(|h| !h.ends_with(char::is_alphanumeric))
-    })
+    const NOT_A_BRIDGE: &[&str] = &["yêu", "Yêu", "nhu", "Nhu", "thỉnh", "Thỉnh", "khẩn", "Khẩn"];
+    let bridge = ["cầu", "Cầu"].iter().any(|l| {
+        before.strip_suffix(l).is_some_and(|h| {
+            !h.ends_with(char::is_alphanumeric)
+                && !NOT_A_BRIDGE.iter().any(|n| h.trim_end().ends_with(n))
+        })
+    });
+    bridge
+        || LANDMARKS.iter().any(|l| {
+            before
+                .strip_suffix(l)
+                .is_some_and(|h| !h.ends_with(char::is_alphanumeric))
+        })
 }
 
 /// Như trên, nhưng cũng đặt được cho người (`chị Hà Lan`): có nhãn thì vẫn nhận.

@@ -9,6 +9,51 @@ use crate::operators::{Mapping, Operator, Redaction, Replacer};
 use crate::recognizers::{self, Doc, Recognizer};
 use std::collections::{HashMap, HashSet};
 
+/// Che mọi lần lặp lại của một số đã nhận ra.
+///
+/// `TK 1023456712 … CT tu 1023456712`: lần sau không có nhãn nên trước đây lọt lưới,
+/// mà một số còn sót thì việc che các lần kia vô nghĩa. Chỉ xét dãy từ 9 chữ số, đủ dài
+/// để trùng nhau không phải tình cờ.
+fn repeat_known_numbers(runs: &[recognizers::DigitRun<'_>], found: &mut Vec<Finding>) {
+    const MIN_DIGITS: usize = 9;
+    let mut missed = Vec::new();
+    let mut covered = Vec::new();
+    let mut i = 0;
+    for r in runs.iter().filter(|r| r.digits.len() >= MIN_DIGITS) {
+        while found.get(i).is_some_and(|f| f.end <= r.start) {
+            i += 1;
+        }
+        match found.get(i) {
+            Some(f) if f.start == r.start && f.end == r.end => covered.push((r, i)),
+            Some(f) if f.start < r.end => {}
+            _ => missed.push(r),
+        }
+    }
+    if missed.is_empty() || covered.is_empty() {
+        return;
+    }
+    let mut known: HashMap<&str, Option<usize>> =
+        missed.iter().map(|r| (r.digits.as_str(), None)).collect();
+    for (r, i) in covered {
+        if let Some(at) = known.get_mut(r.digits.as_str()) {
+            *at = Some(i);
+        }
+    }
+    let before = found.len();
+    for r in missed {
+        if let Some(Some(i)) = known.get(r.digits.as_str()) {
+            let (entity, score) = (found[*i].entity, found[*i].score);
+            found.push(
+                Finding::new(entity, r.start..r.end, score, r.raw, "repeated-number")
+                    .note("trùng khớp một số đã nhận ra ở chỗ khác trong văn bản"),
+            );
+        }
+    }
+    if found.len() > before {
+        found.sort_by_key(|f| (f.start, f.end));
+    }
+}
+
 /// Ngưỡng điểm mặc định.
 ///
 /// Chọn theo nguyên tắc của kế hoạch: bỏ sót PII nguy hiểm hơn che nhầm, nên
@@ -185,6 +230,7 @@ impl Engine {
             f.score >= self.threshold_for(f.entity) && !f.is_empty() && !self.is_allowed(f)
         });
         let mut resolved = resolve_overlaps(raw);
+        repeat_known_numbers(&runs, &mut resolved);
         resolved.retain(|f| self.entities.contains(&f.entity));
         resolved
     }
