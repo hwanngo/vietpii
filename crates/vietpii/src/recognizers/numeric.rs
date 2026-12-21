@@ -238,6 +238,10 @@ fn boost_in(
 /// nhau: MST doanh nghiệp không phải dữ liệu cá nhân và mặc định không che.
 const PERSONAL_TAX_CUES: &[&str] = &[
     "ca nhan",
+    "ca_nhan",
+    "canhan",
+    "mstcn",
+    "personal",
     "tncn",
     "nguoi nop thue",
     "nguoi phu thuoc",
@@ -440,6 +444,13 @@ fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         plus_start - 1
     } else {
         plus_start
+    };
+    // `+84 (0) 912 345 678`: mã nước đứng ngoài cặp ngoặc.
+    let start = if doc.text[start..].starts_with("(0)") {
+        let head = doc.text[..start].trim_end_matches(' ');
+        head.strip_suffix("+84").map_or(start, str::len)
+    } else {
+        start
     };
 
     let (b, note) = boost(doc, Entity::Phone, run);
@@ -966,6 +977,59 @@ static DMY: LazyLock<Regex> = LazyLock::new(|| {
 static YMD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(\d{4})[\-‐‑‒–](\d{1,2})[\-‐‑‒–](\d{1,2})").unwrap());
 
+/// `15-Mar-1985`, `15 March 1985`.
+static DMY_ENGLISH: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(\d{1,2})[ \-]([A-Za-z]{3,9})[ \-,]{1,2}(\d{4})\b").unwrap());
+
+fn english_month(word: &str) -> Option<u32> {
+    const MONTHS: [&str; 12] = [
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    ];
+    let w = word.to_ascii_lowercase();
+    let i = MONTHS
+        .iter()
+        .position(|m| *m == w || w.len() == 3 && m.starts_with(&w))?;
+    u32::try_from(i + 1).ok()
+}
+
+/// Chỗ bắt đầu của `Mar 15, ` hay `March 15 ` đứng ngay trước năm tại `year`.
+fn english_month_day_before(doc: &Doc<'_>, year: usize) -> Option<usize> {
+    let head = doc.text[..year].trim_end_matches([' ', ',']);
+    let month_and_gap = head.trim_end_matches(|c: char| c.is_ascii_digit());
+    let day: u32 = head[month_and_gap.len()..].parse().ok()?;
+    let month = month_and_gap.strip_suffix(' ')?;
+    let at = month
+        .trim_end_matches(|c: char| c.is_ascii_alphabetic())
+        .len();
+    english_month(&month[at..])?;
+    (1..=31).contains(&day).then_some(at)
+}
+
+/// `NS 15/03/1985`, `sn: 15/03/1985`: viết tắt của năm sinh, ngày sinh.
+///
+/// Không vào bảng từ khóa được, vì `ns` còn là ngân sách, `sn` còn là số nhà và số
+/// sê-ri. Chỉ tính khi đứng sát một ngày đủ ba thành phần.
+fn ns_abuts(doc: &Doc<'_>, start: usize) -> bool {
+    let head = doc
+        .folded(start.saturating_sub(12)..start)
+        .trim_end_matches([' ', ':', '.']);
+    ["ns", "sn", "n/s"].iter().any(|k| {
+        head.strip_suffix(k)
+            .is_some_and(|rest| !rest.ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+    })
+}
+
 /// `15 tháng 3 năm 1985`, có dấu hoặc không: cách viết của giấy tờ hành chính.
 static DMY_WORDS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(\d{1,2}) *th[áa]\x{301}?ng *(\d{1,2}),? *n[ăa]\x{306}?m *(\d{4})").unwrap()
@@ -1078,6 +1142,20 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
             ))
         })
         .or_else(|| {
+            // `15-Mar-1985`, trên hộ chiếu và biểu mẫu song ngữ.
+            let c = (head <= 2
+                && run
+                    .right
+                    .is_some_and(|c| c.is_alphabetic() || " -".contains(c)))
+            .then(|| DMY_ENGLISH.captures(win))
+            .flatten()?;
+            let g = |i: usize| c.get(i).unwrap().as_str().parse::<u32>().ok();
+            Some((
+                crate::validate::check_dob(g(1)?, english_month(c.get(2)?.as_str())?, g(3)?)?,
+                c.get(0).unwrap().end(),
+            ))
+        })
+        .or_else(|| {
             // `15031985`, `19850315`: tám số liền thì trông như mọi mã khác, nên
             // nhãn phải đứng ngay trước nó.
             if run.raw.len() != 8
@@ -1170,20 +1248,27 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     // `nơi sinh`, `phát sinh`, `sinh hoạt`, và mọi ngày tháng ở gần những từ đó
     // sẽ thành ngày sinh. Điều kiện **kề nhau** là thứ phân biệt được, vì trong
     // các cụm kia luôn có từ khác chen giữa `sinh` và ngày.
-    let (b, kw, adjacent) = if b == 0.0 && sinh_abuts(doc, run.start) {
-        // Cùng trọng số với các từ khóa `ngay sinh` trong `context.rs`.
-        (0.50, kw, true)
-    } else {
-        (b, kw, false)
-    };
+    let whole_date = span_end > run.end || run.groups.len() == 3 || run.raw.len() == 8;
+    let (b, kw, adjacent) =
+        if b == 0.0 && (sinh_abuts(doc, run.start) || whole_date && ns_abuts(doc, run.start)) {
+            // Cùng trọng số với các từ khóa `ngay sinh` trong `context.rs`.
+            (0.50, kw, true)
+        } else {
+            (b, kw, false)
+        };
     if b == 0.0 {
         return;
     }
+    // `Mar 15, 1985`: phần tháng ngày đứng trước cũng là ngày sinh.
+    let start = (run.raw.len() == 4 && span_end == run.end)
+        .then(|| english_month_day_before(doc, run.start))
+        .flatten()
+        .unwrap_or(run.start);
     let mut f = Finding::new(
         Entity::DateOfBirth,
-        run.start..span_end,
+        start..span_end,
         (0.35 + b).clamp(0.0, 1.0),
-        &doc.text[run.start..span_end],
+        &doc.text[start..span_end],
         NAME,
     )
     .note(note)

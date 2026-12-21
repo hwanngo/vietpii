@@ -26,6 +26,10 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   dấu thời gian đầu dòng log không còn là số tài khoản.
 - **Nhanh hơn 12–15%** nhờ dựng bảng từ khóa thành DFA; khởi động chậm thêm khoảng 1 ms.
 - `Phó Bí thư`, `Đại học Y Dược`, `sông Hoàng Hà`, `Nguyên Đán` không còn là tên người.
+- **Vá rò: ký tự ẩn, chữ số fullwidth và chữ `O` thay số `0`** không còn che được giá
+  trị khỏi bộ nhận dạng, ở mọi loại.
+- Nhận thêm nhãn `mst_ca_nhan`, `maBHXH`, `HC`, `NS 15/03/1985`, và ngày sinh viết
+  `15-Mar-1985`.
 - **Vá rò: họ Chu, họ Ma** (`Chu Song Tuyền`, `Ma Thanh Đạt`) không còn bị cắt khỏi
   tên như xưng hô `chú`, `má`.
 - IMEI có nhãn vẫn được nhận khi sai số kiểm tra.

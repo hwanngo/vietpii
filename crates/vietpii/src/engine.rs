@@ -124,6 +124,18 @@ impl Engine {
         if text.is_empty() || self.entities.is_empty() {
             return Vec::new();
         }
+        let Some(plain) = crate::disguise::Plain::of(text) else {
+            return self.analyze_plain(text);
+        };
+        let mut found = self.analyze_plain(&plain.text);
+        for f in &mut found {
+            (f.start, f.end) = plain.to_original(f.start, f.end);
+            f.text = text[f.start..f.end].to_string();
+        }
+        found
+    }
+
+    fn analyze_plain(&self, text: &str) -> Vec<Finding> {
         let (norm, spans) = Normalized::scan(text, self.decode_percent);
         let ctx = Context::scan(text, &norm);
         let runs = recognizers::digit_runs(text, &ctx);

@@ -54,6 +54,9 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
                 "mst",
                 "ma so thue",
                 "ma so thue ca nhan",
+                "mst ca nhan",
+                "mstcn",
+                "personal tax code",
                 "ma so thue cua",
                 "thue tncn",
                 "nguoi phu thuoc",
@@ -107,7 +110,15 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
         kw!(
             Passport,
             0.45,
-            ["ho chieu", "passport", "so ho chieu", "hc so",]
+            [
+                "ho chieu",
+                "passport",
+                "so ho chieu",
+                "hc so",
+                "so hc",
+                "hc",
+                "pp no"
+            ]
         ),
         kw!(
             Phone,
@@ -200,6 +211,7 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
                 "bhxh",
                 "so bhxh",
                 "ma so bhxh",
+                "ma bhxh",
                 "so so bhxh",
                 "so so bao hiem",
                 "bao hiem xa hoi",
@@ -261,6 +273,8 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
                 "zalopay",
                 "chuyen khoan",
                 "so hieu tai khoan",
+                "bank acc",
+                "beneficiary account",
                 // Sổ tiết kiệm mang một số tài khoản như mọi tài khoản khác;
                 // `so` đứng đầu vì "sổ" và "số" bỏ dấu đều thành `so`, nên một
                 // mục khớp cả "Sổ tiết kiệm 04…" lẫn "Sổ tiết kiệm số 04…".

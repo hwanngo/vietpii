@@ -4416,3 +4416,29 @@ trên văn bản thật nhỏ hơn con số này. Trên trích đoạn Wikipedia
 **Đã thử rồi gỡ:** giữ chữ `Ông` khi nó đứng sau dấu hai chấm. Bộ sinh lên thêm 0,002,
 nhưng ngoài đời `Người nhận: Ông Minh Tuấn` hầu như luôn là xưng hô, không phải họ Ông.
 Phần tên phía sau vẫn được che trong phần lớn trường hợp.
+
+## 54. Ký tự trông như thường mà không phải (2026-12-21)
+
+Hai bộ đo không có ca nào về nhóm này, nên số của cả hai **không đổi**. Bằng chứng là
+một bộ thử riêng, 184 cách viết các giá trị bịa: 130 → 175 đúng loại và đủ giá trị. Bộ
+này dùng để chỉnh luật, không phải số đo độc lập.
+
+- **Ký tự ẩn và chữ số fullwidth.** Trước đây chỉ dãy số thuần chịu được ký tự ẩn; hộ
+  chiếu, thẻ BHYT, ngày sinh, biển số, email và IP thì trượt, còn chữ số fullwidth thì
+  trượt ở mọi loại. Nay engine phân tích một bản thường của văn bản (`disguise.rs`) rồi
+  trả vị trí về bản gốc. Phần không phải PII giữ nguyên từng byte.
+- **Chữ `O` thay số `0`** (`CCCD: O79…`), chỉ khi đổi xong ra đúng 10 hay 12 chữ số.
+- **Nhãn:** `mst_ca_nhan`, `MSTCN`, `maBHXH`, `HC`, `beneficiary_account`; `NS`, `SN` chỉ
+  khi đứng sát một ngày đủ ba thành phần, vì `ns` còn là ngân sách.
+- **Ngày kiểu tiếng Anh** có nhãn ngày sinh: `15-Mar-1985`, `March 15, 1985`.
+- `+84 (0) 912 345 678`: mã nước nay nằm trong span.
+
+Trên trích đoạn tin tức, bình luận và Wikipedia, thay đổi duy nhất là thêm một tên có
+dấu nối mềm ở giữa.
+
+**Giá phải trả:** văn bản thưa chậm thêm khoảng 3,5% vì mọi byte bị nhìn thêm một lượt.
+Bản đầu lọc theo byte dẫn nên dấu `–`, `“` cũng làm chép cả văn bản, chậm 26%; đã thay.
+Văn bản có ký tự ẩn thật, kể cả chỉ một dấu BOM ở đầu, thì vẫn trả giá của lần chép đó.
+
+**Còn mở:** `0912/345/678`, `0912_345_678`, email có dấu cách quanh `@` và quanh dấu chấm,
+`stk1903…vcb`, `sđt0912…zalo0987…`, biển số có `_` dính đuôi.
