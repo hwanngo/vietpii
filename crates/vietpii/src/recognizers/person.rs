@@ -825,15 +825,59 @@ const NOT_PEOPLE: &[&str] = &[
     "thai binh duong",
     "dai tay duong",
     "do thai",
-    "pho chu",
-    "pho thu",
-    "pho tong",
+    "chau a",
+    "chau uc",
     "nhan vien",
+    "nguyen dan",
+    "nguyen mong",
+    "dinh doc lap",
+    "hoang de",
+    "hoa kieu",
 ];
+
+/// `Phó Chủ tịch`, `Phó Tổng Tham mưu trưởng`: chữ sau viết thường nên dãy chỉ còn
+/// một mẩu chức danh, mà `Phó` cũng là một họ.
+const DEPUTY_OF: &[&str] = &[
+    "chu", "thu", "bi", "tong", "truong", "giam", "tu", "chinh", "ban", "vien", "phong", "hieu",
+    "cuc", "vu", "khoa", "doan",
+];
+
+/// Khoa và trường ngành y: `Đại học Y Dược`. `Y` cũng mở đầu tên nam Ê Đê (`Y Moan`).
+const MEDICAL: &[&str] = &["duoc", "khoa", "te", "ha", "tuc"];
+
+fn is_a_job_title_or_faculty(run: &[Word<'_>]) -> bool {
+    match run {
+        [first, second, rest @ ..] if rest.len() <= 1 => match first.folded {
+            "pho" => DEPUTY_OF.contains(&second.folded),
+            "y" => MEDICAL.contains(&second.folded),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// `sông Hoàng Hà`, `chùa Kim Sen`: ngay trước là một từ chỉ địa hình hay công trình.
+///
+/// Chỉ so dạng **có dấu**: gõ không dấu thì `chua`, `den`, `song` là từ thường.
+/// Không có `cầu` và `đình`, vì `yêu cầu` và `gia đình` đứng trước tên người thật.
+fn preceded_by_a_landmark(doc: &Doc<'_>, start: usize) -> bool {
+    const LANDMARKS: &[&str] = &[
+        "sông", "núi", "chùa", "đền", "đèo", "cảng", "vịnh", "ngã ba", "ngã tư", "Sông", "Núi",
+        "Chùa", "Đền", "Đèo", "Cảng", "Vịnh",
+    ];
+    let Some(before) = doc.text[..start].strip_suffix(' ') else {
+        return false;
+    };
+    LANDMARKS.iter().any(|l| {
+        before
+            .strip_suffix(l)
+            .is_some_and(|h| !h.ends_with(char::is_alphanumeric))
+    })
+}
 
 /// Như trên, nhưng cũng đặt được cho người (`chị Hà Lan`): có nhãn thì vẫn nhận.
 const PLACES_THAT_ARE_ALSO_NAMES: &[&str] = &[
-    "ha lan", "thai lan", "la ma", "ma cao", "cao mien", "cao dai",
+    "ha lan", "thai lan", "la ma", "ma cao", "cao mien", "cao dai", "son tay", "ha tay", "son dong",
 ];
 
 fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
@@ -845,11 +889,14 @@ fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
     // bằng chứng — vừa đúng vừa rẻ.
     //
     // Địa danh, không phải người.
-    if ADMIN_UNITS.contains(folded) || NOT_PEOPLE.contains(&folded) {
+    if ADMIN_UNITS.contains(folded)
+        || NOT_PEOPLE.contains(&folded)
+        || is_a_job_title_or_faculty(run)
+    {
         return None;
     }
     // Tên đường / tên tổ chức.
-    if preceded_by_address_cue(doc, run).is_some() {
+    if preceded_by_address_cue(doc, run).is_some() || preceded_by_a_landmark(doc, run[0].start) {
         return None;
     }
     // Ít nhất một token dài hơn 1 ký tự: "A B" không phải tên.

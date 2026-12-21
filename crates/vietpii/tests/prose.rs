@@ -124,3 +124,28 @@ fn small_traps_from_the_news() {
     assert_eq!(found("Phó Chủ tịch Quốc hội", Entity::Person), [""; 0]);
     assert_eq!(found("ISBN 0-7735-2326-X", Entity::OldIdCard), [""; 0]);
 }
+
+#[test]
+fn titles_and_landmarks_are_not_people() {
+    for text in [
+        "Phó Bí thư Tỉnh ủy",
+        "Phó Trưởng ban Tổ chức",
+        "Trường Đại học Y Dược",
+        "bên bờ sông Hoàng Hà",
+        "thăm chùa Kim Sen",
+        "Tết Nguyên Đán",
+        "tại Dinh Độc Lập",
+    ] {
+        assert_eq!(found(text, Entity::Person), [""; 0], "{text}");
+    }
+    for (text, name) in [
+        ("ca sĩ Hoàng Hà", "Hoàng Hà"),
+        ("yêu cầu Nguyễn Văn An có mặt", "Nguyễn Văn An"),
+        ("gia đình Nguyễn Văn An", "Nguyễn Văn An"),
+        ("chua Nguyen Van An", "Nguyen Van An"),
+        ("Phó Đức Phương", "Phó Đức Phương"),
+        ("nghệ sĩ Y Moan Ênuôl", "Y Moan Ênuôl"),
+    ] {
+        assert_eq!(found(text, Entity::Person), [name], "{text}");
+    }
+}

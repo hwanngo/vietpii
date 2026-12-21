@@ -4345,3 +4345,22 @@ bước tiến lớn. Bộ sinh: ADDRESS precision 0,931 → 0,932, còn lại g
 
 **Đã thử và gỡ:** bỏ mọi địa chỉ chỉ có một cấp. Bộ viết tay mất `em ở quận Bình
 Thạnh` (micro F1 0,950 → 0,949). Bản giữ lại chỉ bỏ cấp tỉnh và thành phố.
+
+## 51. Chức danh và địa danh mang hình tên người (2026-12-21)
+
+Đếm mọi PERSON trên ngữ liệu của mục 49 và 50 cho thấy phần lớn là tên người thật
+(lãnh đạo, nhân vật lịch sử). Phần sai gom về ba nhóm: mẩu chức danh (`Phó Bí` thư),
+tên sông, núi, chùa (`sông Hoàng Hà`), và danh từ riêng cố định (`Nguyên Đán`).
+
+| PERSON | Trước | Sau |
+|---|---|---|
+| 400 bài của mục 49 | 1.745 | 1.676 |
+| 400 bài của mục 50 | 4.507 | 4.371 |
+| Tin tức | 501 | 491 |
+
+Hai bộ đo không đổi. Từ chỉ địa hình chỉ so dạng có dấu, vì `chua`, `den`, `song` gõ
+không dấu là từ thường. `cầu` và `đình` cố ý vắng mặt: `yêu cầu Nguyễn Văn An`, `gia
+đình Nguyễn Văn An`.
+
+**Cái giá:** `đền Phạm Cự Lượng` không còn ra PERSON. Đó là tên một ngôi đền, nhưng
+cũng là tên người.
