@@ -4524,7 +4524,7 @@ tới từ điển, phải chấm hai bản trên cùng một tệp đã sinh s�
 
 ## 58. Bộ văn bản mới thứ hai, và cột nhạy cảm duy nhất trong CSV (2026-12-22)
 
-Bộ thứ hai, viết sau khi luật của mục 57 đã chốt: 41 dòng có nhãn và 13 dòng không có
+Bộ thứ hai, viết sau khi luật của mục 57 đã chốt: 38 dòng có nhãn và 17 dòng không có
 PII. Đây là phép đo độc lập, vì chưa luật nào được sửa theo nó:
 
 | | Precision | Recall |
@@ -4532,7 +4532,7 @@ PII. Đây là phép đo độc lập, vì chưa luật nào được sửa theo
 | rc.5 | 0,786 | 0,797 |
 | Trước khi sửa theo bộ này | 0,868 | 0,855 |
 
-Khớp đúng biên, 69 nhãn; bốn nhãn sau đó được sửa lại hoặc bỏ (toạ độ là hai giá trị,
+Khớp đúng biên, 69 nhãn; ba nhãn sau đó được sửa lại hoặc bỏ (toạ độ là hai giá trị,
 `số nhà` thuộc địa chỉ, IBAN nước ngoài nằm ngoài phạm vi).
 
 **Lỗ rò lớn nhất:** `id,ngaySinh,status` với hàng nghìn dòng. Muốn coi một dòng là tiêu đề
