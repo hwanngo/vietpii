@@ -59,7 +59,7 @@ static URL: LazyLock<Regex> =
 /// loạt — đúng kiểu lỗi mà bộ đo không thấy, vì bộ sinh chỉ sinh biển mới.
 static PLATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"(?i)\b(\d{{2}})([{s}]{{1,2}}|[{s}]\d)[\s\-\.]?(\d{{3}}[\s\.\-]?\d{{2}}|\d{{3,4}})\b",
+        r"(?i)\b(\d{{2}})([{s}]{{1,2}}|[{s}]\d)[\s\-\.‐‑–]?(\d{{3}}[\s\.\-]?\d{{2}}|\d{{3,4}})\b",
         s = PLATE_SERIES
     ))
     .unwrap()
@@ -67,8 +67,20 @@ static PLATE: LazyLock<Regex> = LazyLock::new(|| {
 
 static PLATE_SPECIAL_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"\b(\d{{2}})({sp})[\s\-\.]?(\d{{3}}[\s\.\-]?\d{{2}}|\d{{2,5}})\b",
+        r"\b(\d{{2}})({sp})[\s\-\.‐‑–]?(\d{{3}}[\s\.\-]?\d{{2}}|\d{{2,5}})\b",
         sp = PLATE_SPECIAL
+    ))
+    .unwrap()
+});
+
+/// Biển xe máy viết như **in trên biển**: `29-B1` ở dòng trên, `123.45` ở dòng
+/// dưới. Mã địa phương và seri cách nhau một dấu, khác với biển ô tô `51H-`.
+///
+/// Chỉ chữ hoa, và phải có dấu ngăn trước dãy số: `12-a1 2024` là một mã phòng.
+static PLATE_MOTORBIKE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"^(\d{{2}})[ \-‐‑–]([{s}]\d)[\s\-‐‑–](\d{{3}}\.\d{{2}}|\d{{4,5}})\b",
+        s = PLATE_SERIES
     ))
     .unwrap()
 });
@@ -375,6 +387,7 @@ fn emails(doc: &Doc<'_>, out: &mut Vec<Finding>) {
             hi += 1;
         }
         if lo == at || hi == at + 1 {
+            spaced_email_at(doc, at, out);
             continue;
         }
 
@@ -397,6 +410,54 @@ fn emails(doc: &Doc<'_>, out: &mut Vec<Finding>) {
         }
         out.push(f);
     }
+}
+
+/// `mai.khuyen84 @gmail.com`: một dấu cách lọt vào cạnh `@`.
+///
+/// Chỉ với vài nhà cung cấp hộp thư cá nhân, và chỉ khi phần trước có số hay
+/// dấu chấm: `mua tại @ tiki.vn` và `gặp @lan` cũng là chữ, dấu cách, rồi `@`.
+fn spaced_email_at(doc: &Doc<'_>, at: usize, out: &mut Vec<Finding>) {
+    const MAILBOXES: &[&str] = &[
+        "gmail.com",
+        "yahoo.com.vn",
+        "yahoo.com",
+        "hotmail.com",
+        "outlook.com",
+        "icloud.com",
+    ];
+    let b = doc.text.as_bytes();
+    let from = at + 1 + usize::from(b.get(at + 1) == Some(&b' '));
+    let Some(host) = MAILBOXES.iter().find(|h| {
+        b.get(from..from + h.len())
+            .is_some_and(|s| s.eq_ignore_ascii_case(h.as_bytes()))
+            && !b
+                .get(from + h.len())
+                .is_some_and(|c| is_domain_byte(*c) && *c != b'.')
+    }) else {
+        return;
+    };
+    let hi = at - usize::from(at > 0 && b[at - 1] == b' ');
+    let mut lo = hi;
+    while lo > 0 && is_local_byte(b[lo - 1]) {
+        lo -= 1;
+    }
+    let local = &b[lo..hi];
+    if local.len() < 4
+        || !local[0].is_ascii_alphanumeric()
+        || !local
+            .iter()
+            .any(|c| c.is_ascii_digit() || matches!(c, b'.' | b'_'))
+        || !local.iter().any(u8::is_ascii_alphabetic)
+        || lo > 0 && b[lo - 1] >= 0x80
+    {
+        return;
+    }
+    let span = lo..from + host.len();
+    out.push(
+        Finding::new(Entity::Email, span.clone(), 0.60, &doc.text[span], NAME)
+            .with_normalized(format!("{}@{host}", doc.text[lo..hi].to_lowercase()))
+            .note("địa chỉ email có dấu cách lọt vào cạnh `@`"),
+    );
 }
 
 /// Bỏ qua dấu cách tiến tới.
@@ -676,8 +737,40 @@ fn plate_finding(
 /// byte luôn phủ hết và regex không bao giờ bị cắt cụt ở cuối cửa sổ.
 const PLATE_WINDOW: usize = 32;
 
+fn motorbike_plate_at(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    // Cổng rẻ: một dấu ngăn, rồi một chữ cái hoa.
+    let rest = &doc.text[run.end..];
+    let mut next = rest.chars();
+    if !next
+        .next()
+        .is_some_and(|c| c == ' ' || c == '-' || super::scan::is_dash(c))
+        || !next.next().is_some_and(|c| c.is_ascii_uppercase())
+        || run.left.is_some_and(|c| c.is_alphanumeric())
+    {
+        return;
+    }
+    let hi = super::scan::floor_boundary(doc.text, run.start + PLATE_WINDOW);
+    let Some(c) = PLATE_MOTORBIKE.captures(&doc.text[run.start..hi]) else {
+        return;
+    };
+    let g = |i: usize| c.get(i).unwrap().as_str();
+    let span = run.start..run.start + g(0).len();
+    // Dấu chấm giữa ba và hai số là cách viết riêng của biển số. Thiếu nó thì
+    // `mục 29 B1 12345` trông y hệt, nên phải có nhãn đứng trước.
+    let labelled = doc
+        .ctx
+        .has_before(Entity::LicensePlate, span.clone(), LEFT_WINDOW);
+    if !crate::data::PLATE_CODES.contains_key(g(1)) || !(g(3).contains('.') || labelled) {
+        return;
+    }
+    out.push(plate_finding(doc, span, g(1), g(2), g(3), false));
+}
+
 fn plates(doc: &Doc<'_>, out: &mut Vec<Finding>) {
     for run in doc.runs {
+        if run.digits.len() == 2 && run.raw.len() == 2 {
+            motorbike_plate_at(doc, run, out);
+        }
         // Mã địa phương là đúng 2 chữ số, ngay sau là ký hiệu seri (chữ cái).
         if run.digits.len() != 2 || !run.right.is_some_and(|c| c.is_ascii_alphabetic()) {
             continue;

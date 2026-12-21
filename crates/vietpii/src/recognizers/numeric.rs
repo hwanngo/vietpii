@@ -764,6 +764,15 @@ fn bank_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
 // ---------------------------------------------------------------------------
 
 fn bank_account(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    // `VCB.2026122112345`: tên ngân hàng, dấu chấm, rồi số dính liền là mã giao
+    // dịch trong nội dung chuyển khoản. Số tài khoản không viết sau dấu chấm ấy,
+    // còn `stk.0071…` thì có, nên chỉ chặn khi trước dấu chấm là một tên viết tắt.
+    if run.left == Some('.') {
+        let before = doc.folded(run.start.saturating_sub(5)..run.start - 1);
+        if ["vcb", "tcb"].iter().any(|n| before.ends_with(n)) {
+            return;
+        }
+    }
     let n = run.digits.len();
     if !(8..=16).contains(&n) {
         return;

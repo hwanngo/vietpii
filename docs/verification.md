@@ -4259,5 +4259,23 @@ dãy số bên cạnh.
 
 ### Còn mở
 
-Chữ số fullwidth; tên người viết thường sau `họ tên:`; `ck vào 1903…`; hai ngày
-sinh nối bằng `và`.
+Chữ số fullwidth; hai ngày sinh nối bằng `và`.
+
+## 48. Tên gõ thường, và vì sao họ phải chia làm hai nhóm (2026-12-21)
+
+`name_shaped` đòi chữ hoa, nên tên gõ thường trong tin nhắn không bao giờ thành
+ứng viên. Test `unaccented_text_still_matches` từng ghi đó là giới hạn đã biết.
+
+Bản đầu chỉ đòi "một họ, rồi `thị`/`văn`, mọi thành tố có trong từ điển" hoặc "một
+nhãn rồi một họ". Hai bộ đo không đổi một chữ số; bộ bẫy viết riêng cho ra 7 báo
+thừa trên 51, trong đó `quản lý thị trường` và `ho ten: khong co`. Lý do: phần lớn
+họ của người Việt cũng là từ thường.
+
+Bản giữ lại chia họ làm hai nhóm. Họ hầu như không phải từ thường (`nguyễn`,
+`trần`) cần **một** bằng chứng. Họ trùng từ thường (`lý`, `hồ`, `lưu`) cần **cả
+hai**. Bộ bẫy được viết thêm sau khi thấy bản đầu sai, nên con số cuối là 16/16
+tên và 0/69 báo thừa **trên những ca đã nhìn thấy**, không phải trên ca mới.
+
+Cùng lượt này: biển xe máy `29-B1 123.45`, đúng cách in trên biển thật, trước đây
+không được nhận vì mẫu chỉ biết `29B1`. Không có dấu chấm thì phải có nhãn đứng
+trước, vì `mục 29 B1 12345` trông y hệt.

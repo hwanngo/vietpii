@@ -18,6 +18,11 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - **Ngày sinh viết bằng chữ** (`15 tháng 3 năm 1985`, trước chỉ che mỗi năm), năm
   hai chữ số, có dấu cách, viết liền, và ISO kèm giờ.
 - Số điện thoại viết giãn (`0912 - 345 - 678`), hộ chiếu viết thường có nhãn.
+- **Tên người gõ thường**, khi có nhãn hoặc `thị`/`văn` thế chỗ chữ hoa:
+  `em tên là lê thị thu nguyệt`.
+- **Biển xe máy viết như in trên biển**: `29-B1 123.45`.
+- `VCB`, `TCB`, `ck vào` là nhãn số tài khoản; email có dấu cách cạnh `@` với các
+  hộp thư phổ biến.
 
 ### Sửa (nhánh `auto/optimize-2026-12-21`, chưa phát hành)
 
