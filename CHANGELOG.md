@@ -113,6 +113,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   bằng tab không còn mất cả hai.
 - **Số điện thoại viết giãn có con số theo sau không còn lọt**: `SĐT 0912 345 678 2 cái áo`,
   `0912 345 678 0987 654 321`. CCCD, IP và ngày tháng cũng vậy.
+- **`+84 912345678` và `028 38124477` nay được che**; trước đây lọt hoàn toàn, kể cả có nhãn.
+- **Số tiền, giờ, ngày đứng sau không còn làm lọt con số trước nó**: `0912345678 500.000`,
+  `CCCD 079185 004418 9h30`, `STK 1903 6612 3400 11 5 triệu`.
 
 ## [0.1.0-rc.5]
 

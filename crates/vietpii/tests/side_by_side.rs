@@ -160,3 +160,50 @@ fn a_complete_number_ends_at_the_space_after_it() {
         has(text, &want);
     }
 }
+
+/// Mã nước hay mã vùng đứng tách, phần còn lại viết liền.
+#[test]
+fn a_dialling_code_joins_the_rest_of_its_number() {
+    use Entity::*;
+    for (text, want) in [
+        ("+84 912345678", "+84 912345678"),
+        ("liên hệ +84-912345678 nhé", "+84-912345678"),
+        ("028 38124477", "028 38124477"),
+        ("ĐT 024.38255555 ext 12", "024.38255555"),
+        ("SĐT 84 912345678", "84 912345678"),
+    ] {
+        has(text, &[(Phone, want)]);
+    }
+    // Không có nhãn hay dấu cộng thì `84` chỉ là một con số.
+    has("còn 84 cái, CMND 84 023456789", &[(OldIdCard, "023456789")]);
+}
+
+/// Số tiền, giờ, ngày đứng sau không thuộc về con số trước nó.
+#[test]
+fn an_amount_or_a_time_is_not_part_of_the_number_before_it() {
+    use Entity::*;
+    for (text, e, want) in [
+        ("0912345678 500.000", Phone, "0912345678"),
+        ("0912345678 100k", Phone, "0912345678"),
+        ("CCCD 079185 004418 9h30", NationalId, "079185 004418"),
+        ("số BHXH 7912 345 678 2", SocialInsurance, "7912 345 678"),
+        ("MST cá nhân 8123 456 789 2", PersonalTaxId, "8123 456 789"),
+        (
+            "STK 1903 6612 3400 11 5 triệu",
+            BankAccount,
+            "1903 6612 3400 11",
+        ),
+        (
+            "STK 0071 001 234 567 1.200.000đ",
+            BankAccount,
+            "0071 001 234 567",
+        ),
+        ("CMND 023 456 789 15/3", OldIdCard, "023 456 789"),
+        ("CMND 079 185 004 418", NationalId, "079 185 004 418"),
+        ("2 079 185 004 418", NationalId, "079 185 004 418"),
+        ("0912 34 56 78/2", Phone, "0912 34 56 78"),
+        ("5-0912 345 678", Phone, "0912 345 678"),
+    ] {
+        has(text, &[(e, want)]);
+    }
+}

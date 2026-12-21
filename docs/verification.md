@@ -4967,3 +4967,29 @@ viết này, nên các con số ở đó không nói được gì về lỗi. T�
 
 **Đánh đổi:** một mã dài không nhãn, viết giãn, mà mười chữ số đầu trùng đầu số di động thì nay
 ra PHONE.
+
+## 75. Cách chia nhóm và thứ đứng cạnh con số (2026-12-22)
+
+Mười hai số mẫu, mọi cách chia nhóm thường gặp, ba dấu ngăn, đặt giữa 24 mẩu đứng trước và 37 mẩu
+đứng sau; lấy mẫu một phần tám, 19.680 câu, mỗi câu phân tích riêng.
+
+| | Lọt | Sai loại |
+|---|---|---|
+| rc.5 | 5.401 | 225 |
+| Mục 74 | 2.314 | 172 |
+| Nay | 40 | 0 |
+
+Luật được sửa theo chính phép dò này, nên dòng cuối không phải phép đo độc lập.
+
+- **`+84 912345678` và `028 38124477` lọt hoàn toàn, kể cả có nhãn**, từ rc.5. Bộ quét coi nhóm
+  từ tám chữ số trở lên là một số riêng nên không ghép nó với mã nước hay mã vùng đứng trước.
+  `84 912345678` không có dấu cộng thì chỉ ghép khi có nhãn điện thoại.
+- **Số tiền, giờ, ngày, tuổi đứng sau bị nuốt vào dãy**: `0912345678 500.000`,
+  `CCCD 079185 004418 9h30`, `STK 1903 6612 3400 11 5 triệu`. Tất cả từng lọt.
+- Nhãn có độ dài cố định (BHXH, MST, CMND, GPLX) thì dãy dừng khi đã đủ.
+
+**Còn mở:** `5-0912-345-678`, cùng một dấu ngăn nên không biết ranh giới ở đâu;
+`STK 1903 6612 3400 11/2`, đọc được thành ngày 11/2.
+
+Như mục 74, hai bộ đo và bảy bộ văn bản **không đổi một kết quả nào**, vì không bộ nào có các
+cách viết này. Bộ sinh nên có chúng; chưa thêm vì sẽ làm lệch mốc so sánh. Tốc độ không đổi.

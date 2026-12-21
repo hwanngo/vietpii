@@ -99,15 +99,71 @@ const MIN_STANDALONE_DIGITS: usize = 8;
 /// số. Đổi một lượt bỏ sót PII lấy một lượt báo thừa trên mã đơn hàng là đổi sai
 /// chiều, nên cổng được viết lại theo "tự nó là một số hoàn chỉnh" thay vì theo
 /// độ dài nhóm.
-fn groups_may_join(group: usize, next_group: usize, groups: &[usize]) -> bool {
-    if group < MIN_STANDALONE_DIGITS && next_group < MIN_STANDALONE_DIGITS {
-        return true;
+///
+/// Hai ngoại lệ nằm ở nơi gọi: MST đơn vị trực thuộc `0101243150-001`, và mã nước hay mã
+/// vùng đứng tách, xem [`opens_with_a_dialling_code`].
+fn groups_may_join(group: usize, next_group: usize) -> bool {
+    group < MIN_STANDALONE_DIGITS && next_group < MIN_STANDALONE_DIGITS
+}
+
+/// `+84 912345678`, `028 38124477`: mã nước hay mã vùng, rồi phần còn lại viết liền.
+fn opens_with_a_dialling_code(
+    code: &str,
+    rest: &str,
+    plus: bool,
+    labelled: impl Fn() -> bool,
+) -> bool {
+    let country = code == "84" && (plus || rest.len() == 9 && labelled());
+    if !country && !(code.starts_with("02") && code.len() <= 4) {
+        return false;
     }
-    // Ngoại lệ DUY NHẤT: MST đơn vị trực thuộc, `0101243150-001`, hình dạng
-    // `[10, 3]` — 10 số của doanh nghiệp mẹ cộng 3 số thứ tự đơn vị. `company_tax`
-    // nhận đúng hình dạng này và không hình dạng nào khác (xem `rival_fits`), nên
-    // ngoại lệ hẹp đúng bằng nó: phải là lần gộp đầu tiên, 10 số, nhóm sau đúng 3.
-    groups.is_empty() && group == 10 && next_group == 3
+    inspect_phone(&format!("{code}{rest}"), country)
+        .is_some_and(|p| matches!(p.class, PhoneClass::MobileKnown | PhoneClass::LandlineKnown))
+}
+
+/// Một dấu ngăn rồi chữ số nữa.
+fn continues_with_digits(rest: &str) -> bool {
+    let b = rest.as_bytes();
+    matches!(b, [b'.' | b',' | b'/' | b':' | b'-', d, ..] if d.is_ascii_digit())
+}
+
+/// Nhóm chữ số vừa đi qua là số tiền, giờ, ngày hay số lượng: `500.000`, `9h30`, `15/3`,
+/// `5 triệu`. `rest` là phần văn bản ngay sau nhóm ấy.
+fn is_another_quantity(before: usize, group: &str, rest: &str) -> bool {
+    if continues_with_digits(rest) {
+        // `0912 34 56 78/2` thì `78/2` không phải ngày nào cả.
+        let after = &rest[1..];
+        let n = after.bytes().take_while(u8::is_ascii_digit).count();
+        let (a, b) = (
+            group.parse().unwrap_or(99),
+            after[..n].parse().unwrap_or(99),
+        );
+        return group.len() <= 3
+            && match rest.as_bytes()[0] {
+                b'.' | b',' => n == 3,
+                b'/' => (1..=31).contains(&a) && (1..=12).contains(&b) && n <= 2,
+                // `STK 1903 6612 3400 11 12-14`; ngắn hơn thì gạch nối còn có thể là của số ấy.
+                b'-' => before >= 10 && group.len() <= 2 && n <= 2,
+                b':' => a <= 23 && b <= 59 && n == 2,
+                _ => false,
+            };
+    }
+    let spaced = rest.strip_prefix(' ');
+    let word: &str = spaced
+        .unwrap_or(rest)
+        .split(|c: char| !c.is_alphabetic())
+        .next()
+        .unwrap_or_default();
+    const UNITS: &[&str] = &[
+        "triệu", "trieu", "tr", "nghìn", "ngàn", "nghin", "ngan", "tỷ", "đồng", "dong", "VND",
+        "VNĐ", "vnd", "vnđ", "giờ", "tuổi", "tuoi",
+    ];
+    UNITS.contains(&word)
+        || spaced.is_none()
+            && matches!(
+                word,
+                "k" | "K" | "h" | "g" | "đ" | "d" | "x" | "kg" | "m" | "p"
+            )
 }
 
 impl DigitRun<'_> {
@@ -264,7 +320,34 @@ pub(crate) fn digit_runs<'a>(text: &'a str, ctx: &Context) -> Vec<DigitRun<'a>> 
                     break;
                 }
                 // Hình dạng nhóm phải nói được rằng đây là một số, không phải hai.
-                if !groups_may_join(group, next_group, &groups) {
+                let floor = out.last().map_or(0, |r: &DigitRun<'_>| r.end);
+                let plus = text[..start].ends_with('+');
+                let rest = &text[next + next_group..];
+                let joins = if groups.is_empty() && group == 10 && next_group == 3 {
+                    // `0101243150-001` là mã đơn vị trực thuộc; `0912345678 500.000` và
+                    // `0912345678 100k` là một số điện thoại rồi một số tiền.
+                    !rest.starts_with(char::is_alphanumeric) && !continues_with_digits(rest)
+                } else {
+                    groups_may_join(group, next_group)
+                        || groups.is_empty()
+                            && opens_with_a_dialling_code(
+                                &digits,
+                                &text[next..next + next_group],
+                                plus,
+                                || {
+                                    ctx.has_before(
+                                        Entity::Phone,
+                                        start..start,
+                                        (start - floor).min(16),
+                                    )
+                                },
+                            )
+                };
+                if !joins
+                    || c == ' '
+                        && digits.len() >= 8
+                        && is_another_quantity(digits.len(), &text[next..next + next_group], rest)
+                {
                     break;
                 }
                 // Chữ số dính vào chữ cái ở đầu dãy thuộc về **từ**, không phải
@@ -289,14 +372,14 @@ pub(crate) fn digit_runs<'a>(text: &'a str, ctx: &Context) -> Vec<DigitRun<'a>> 
                     && next_group == 3
                     && luhn_ok(&format!("{digits}{}", &text[next..next + 3]));
                 // Thẻ 19 số viết `4-4-4-4-3`: mười sáu số đầu qua Luhn chỉ là tình cờ.
-                if !nineteen && (c == ' ' || first_separator.is_some_and(|s| s != c)) && {
-                    let floor = out.last().map_or(0, |r: &DigitRun<'_>| r.end);
-                    let plus = text[..start].ends_with('+');
+                if !nineteen && (c == ' ' || first_separator != Some(c)) && {
                     is_complete(&text[start..end], &digits, &groups, group, plus, || {
                         labelled_as_another_number(ctx, start, floor)
-                    }) || groups.is_empty()
-                        && opens_before_a_phone(&digits, &text[next..])
-                        && !labelled_as_another_number(ctx, start, floor)
+                    }) || !groups.is_empty()
+                        && fills_its_label(&digits, next_group, ctx, start, floor)
+                        || groups.is_empty()
+                            && opens_before_another_number(&digits, c, &text[next..])
+                            && !labelled_as_another_number(ctx, start, floor)
                 } {
                     break;
                 }
@@ -349,7 +432,7 @@ fn is_complete(
     };
     match digits.len() {
         10 | 11 if (digits.starts_with('0') || plus) && phone() => return !other(),
-        12 if matches!(groups, [3, 3, 3] | [4, 4]) => {
+        12 if matches!(groups, [3, 3, 3] | [4, 4] | [3, 3] | [6]) => {
             return inspect_national_id(digits).is_some_and(|n| n.is_structurally_valid());
         }
         16 if matches!(groups, [4, 4, 4]) => return luhn_ok(digits),
@@ -361,6 +444,24 @@ fn is_complete(
         ([1 | 2, 1 | 2], 4) => {
             !raw.contains(' ') && (raw.ends_with(year(digits)) && is_a_year(year(digits)))
         }
+        _ => false,
+    }
+}
+
+/// Nhãn sát trước quy định sẵn độ dài, và dãy đã đủ: `số BHXH 7912 345 678 2`.
+fn fills_its_label(digits: &str, next: usize, ctx: &Context, start: usize, floor: usize) -> bool {
+    let width = (start - floor).min(24);
+    let near = |e| ctx.has_before(e, start..start, width);
+    match digits.len() {
+        // `CMND 079 185 004 418` là số định danh 12 số viết sau nhãn cũ.
+        9 => next != 3 && near(Entity::OldIdCard) && !near(Entity::NationalId),
+        10 => {
+            (near(Entity::SocialInsurance)
+                || next != 3 && (near(Entity::PersonalTaxId) || near(Entity::CompanyTaxId)))
+                && !near(Entity::BankAccount)
+                && !near(Entity::NationalId)
+        }
+        12 => near(Entity::DriverLicense),
         _ => false,
     }
 }
@@ -377,8 +478,9 @@ fn is_a_year(s: &str) -> bool {
     s.len() == 4 && (s.starts_with("19") || s.starts_with("20"))
 }
 
-/// `3 0912 345 678`, `1985 0912 345 678`: số thứ tự hay năm, rồi một số di động viết giãn.
-fn opens_before_a_phone(digits: &str, rest: &str) -> bool {
+/// `3 0912 345 678`, `1985 0912 345 678`: số thứ tự hay năm, rồi một số điện thoại hay số
+/// định danh viết giãn.
+fn opens_before_another_number(digits: &str, gap: char, rest: &str) -> bool {
     if digits.starts_with('0')
         || digits == "84"
         || !(digits.len() <= 3 || is_a_year(digits))
@@ -391,16 +493,24 @@ fn opens_before_a_phone(digits: &str, rest: &str) -> bool {
     for c in rest.chars() {
         if c.is_ascii_digit() {
             phone.push(c);
-            if phone.len() > 11 {
+            if phone.len() > 12 {
                 return false;
             }
         } else if is_separator(c) && phone.len() < 10 {
+            // Mười chữ số trở lên thì đã đủ một số di động.
+            // `12-0912-345-678`: dấu ngăn như nhau thì không biết đâu là ranh giới.
+            if gap != ' ' && c == gap {
+                return false;
+            }
             spaced = true;
         } else {
             break;
         }
     }
-    spaced && inspect_phone(&phone, false).is_some_and(|p| p.class == PhoneClass::MobileKnown)
+    spaced
+        && (inspect_phone(&phone, false).is_some_and(|p| {
+            matches!(p.class, PhoneClass::MobileKnown | PhoneClass::LandlineKnown)
+        }) || inspect_national_id(&phone).is_some_and(|n| n.is_structurally_valid()))
 }
 
 /// Nhãn sát trước dãy, sau con số liền trước nó, là của một loại số không phải điện thoại.
