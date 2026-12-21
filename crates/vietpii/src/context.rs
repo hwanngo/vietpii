@@ -99,6 +99,9 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
                 "chung minh thu",
                 "so cmnd",
                 "giay cmnd",
+                "so chung minh",
+                "giay chung minh",
+                "cmtnd",
             ]
         ),
         kw!(
@@ -374,9 +377,34 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
         kw!(
             DriverLicense,
             0.40,
-            ["license", "licence", "driver license", "driving license"]
+            [
+                "license",
+                "licence",
+                "driver license",
+                "driving license",
+                "driver license no",
+                "driver license number",
+            ]
         ),
-        kw!(BankAccount, 0.40, ["acc", "account", "bank account"]),
+        kw!(
+            BankAccount,
+            0.40,
+            [
+                "acc",
+                "account",
+                "bank account",
+                "account number",
+                "account no",
+                "bank account number",
+            ]
+        ),
+        kw!(DateOfBirth, 0.45, ["birthday", "birthdate", "birth date"]),
+        kw!(Passport, 0.45, ["passport no", "passport number"]),
+        kw!(
+            SocialInsurance,
+            0.45,
+            ["social insurance", "social insurance number"]
+        ),
         // Toạ độ vị trí.
         //
         // `lat` và `lon` KHÔNG có ở đây, dù chúng là khóa JSON phổ biến nhất.
@@ -436,10 +464,61 @@ static PATTERNS: LazyLock<(Vec<String>, Vec<u32>)> = LazyLock::new(|| {
         if k.text.contains(' ') {
             texts.push(k.text.replace(' ', "_"));
             owner.push(i as u32);
+            // `ngaySinh`, `soTaiKhoan`: chuẩn hóa hạ hết chữ hoa, nên khóa viết
+            // liền kiểu lạc đà và kiểu thường ra cùng một chuỗi.
+            if names_a_field(k) {
+                texts.push(k.text.replace(' ', ""));
+                owner.push(i as u32);
+            }
         }
     }
     (texts, owner)
 });
+
+/// Từ khóa này có thể là **tên trường** của một loại giấy tờ không.
+///
+/// Khóa dữ liệu ghép thêm chữ quanh nó (`stk_nhan`, `ma_bhxh`, `customer_dob`),
+/// nên `_` cạnh nó được tính là biên từ. Chỉ cho những thực thể sống bằng nhãn:
+/// `ba`, `co`, `the`, `ip` mà cũng được thế thì tên biến nào cũng thành ngữ cảnh.
+fn names_a_field(k: &Keyword) -> bool {
+    // `aws_account`, `service_account_id`, `product_license`: trong tên trường thì
+    // hai từ này là tài khoản người dùng và giấy phép phần mềm.
+    !matches!(k.text, "acc" | "account" | "license" | "licence")
+        && k.text.len() >= 3
+        && k.weight >= 0.40
+        && matches!(
+            k.entity,
+            Entity::NationalId
+                | Entity::OldIdCard
+                | Entity::Passport
+                | Entity::BankAccount
+                | Entity::DriverLicense
+                | Entity::SocialInsurance
+                | Entity::HealthInsurance
+                | Entity::DateOfBirth
+                | Entity::PersonalTaxId
+        )
+}
+
+/// Phần còn lại của tên trường, bắt đầu từ `_` tại `at`, có giữ nguyên nghĩa của
+/// từ khóa đứng trước nó không.
+///
+/// Phần đuôi mới là thứ quyết định trường ấy chứa gì: `stk_nhan` là một số tài
+/// khoản, còn `tai_khoan_so_du` là một số tiền, `ngay_sinh_cap_nhat` là một dấu
+/// thời gian. Đuôi lạ thì coi như đổi nghĩa, nên đây là danh sách **cho phép**.
+fn tail_keeps_meaning(text: &str, at: usize) -> bool {
+    const NEUTRAL: &[&str] = &[
+        "nhan", "gui", "no", "num", "number", "so", "cu", "moi", "kh", "khach", "nv", "chu",
+        "chinh", "phu", "value", "1", "2",
+    ];
+    let rest = &text[at..];
+    let end = rest
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .unwrap_or(rest.len());
+    rest[..end]
+        .split('_')
+        .all(|w| w.is_empty() || NEUTRAL.contains(&w))
+}
 
 static AC: LazyLock<AhoCorasick> = LazyLock::new(|| {
     AhoCorasick::builder()
@@ -538,9 +617,6 @@ impl Context {
         for m in AC.find_overlapping_iter(norm.text()) {
             // Biên từ: không khớp giữa lòng một từ dài hơn. Từ khóa kết thúc
             // bằng dấu (`ten:`) thì không cần kiểm tra biên phải.
-            if !word_starts_at(norm.text(), m.start()) {
-                continue;
-            }
             // `pattern()` đánh số theo PATTERNS, không theo KEYWORDS: một từ
             // khóa nhiều chữ chiếm hai mẫu.
             let keyword = PATTERNS.1[m.pattern().as_usize()];
@@ -548,11 +624,15 @@ impl Context {
             let right_ok =
                 word_starts_at(norm.text(), m.end()) || word_ends_at(norm.text(), m.end());
             let entity = KEYWORDS[keyword as usize].entity;
+            let field = names_a_field(KEYWORDS[keyword as usize]);
+            if !(word_starts_at(norm.text(), m.start()) || field && text[m.start() - 1] == b'_') {
+                continue;
+            }
             // `stk_19036886612013`: gạch dưới nối khóa với giá trị. Đòi đủ dãy số
             // phía sau, để `tel_2` vẫn là tên một cột.
             let joined = text.get(m.end()) == Some(&b'_')
-                && m.end() + 1 < text.len()
-                && glued_to_number(text, m.end() + 1, entity);
+                && (field && tail_keeps_meaning(norm.text(), m.end())
+                    || m.end() + 1 < text.len() && glued_to_number(text, m.end() + 1, entity));
             let into = if right_ok || joined {
                 &mut hits
             } else if glued_to_number(text, m.end(), entity) {

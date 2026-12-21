@@ -1,4 +1,5 @@
-//! Bảng phân cách: CSV, CSV dấu chấm phẩy, và ô dán từ bảng tính (tab).
+//! Bảng phân cách: CSV, CSV dấu chấm phẩy, ô dán từ bảng tính (tab), và bảng
+//! gạch đứng.
 //!
 //! Trong một tệp như thế, nhãn của mọi giá trị nằm ở **dòng đầu**. Cửa sổ từ
 //! khóa chỉ với tới một hai hàng đầu, nên những thực thể chỉ sống bằng nhãn —
@@ -16,7 +17,7 @@ const MAX_LINE: usize = 4096;
 /// Tiêu đề cột dài hơn mức này là một câu, không phải một cái tên cột.
 const MAX_HEADER_CELL: usize = 80;
 
-const SEPARATORS: [u8; 3] = *b"\t;,";
+const SEPARATORS: [u8; 4] = *b"|\t;,";
 
 #[derive(Debug)]
 pub(crate) struct Table {
@@ -131,7 +132,18 @@ fn cells<'a>(
     } else {
         line.end
     };
-    let mut at = Some(line.start);
+    // Hàng gạch đứng mở và đóng bằng chính dấu ngăn: `| a | b |` là hai ô.
+    let (mut first, mut end) = (line.start, end);
+    if sep == b'|' {
+        let s = text[first..end].trim_end();
+        end = first + s.len();
+        first = end - s.trim_start().len();
+        if s.trim_start().len() >= 2 && b[first] == b'|' && b[end - 1] == b'|' {
+            first += 1;
+            end -= 1;
+        }
+    }
+    let mut at = Some(first);
     std::iter::from_fn(move || {
         let start = at?;
         let mut quoted = false;
