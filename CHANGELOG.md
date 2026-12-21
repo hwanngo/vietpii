@@ -38,6 +38,10 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - `Tỉnh ủy Cà Mau`, `tôn vinh vẻ đẹp tinh tế`, `năm 1975, huyện …` và danh sách tên
   tỉnh không còn ra ADDRESS sai; khoảng năm và ngày gần tên ngân hàng không còn là số
   tài khoản.
+- **JSON đã thoát ký tự** (`\n`, `\u1ed3`) được đọc như văn bản thường; trước đây gần như mọi
+  giá trị sau `\n` đều lộ.
+- **`INSERT INTO … VALUES`, bảng HTML, bảng psql và mysql**: tên cột áp cho mọi hàng.
+- Tệp viết liền một dòng không còn chạy lâu theo bình phương độ dài.
 - **Tệp CSV chỉ có một cột nhạy cảm** (`id,ngaySinh,status`) nay được che ở mọi hàng, không
   chỉ hai ba hàng đầu. CMND, hộ chiếu, biển số, thẻ BHYT, IMEI cũng đọc tên cột.
 - Tên viết theo cả hai lối bỏ dấu (`Thùy` và `Thuỳ`); tên dừng trước `CK`, `CHUYEN TIEN`,

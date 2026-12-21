@@ -131,3 +131,41 @@ fn budgets_house_numbers_and_bare_years_are_not_birth_dates() {
         assert!(found(Entity::DateOfBirth, text).is_empty(), "{text}");
     }
 }
+
+/// Log và phản hồi API thường là JSON đã thoát ký tự. Span vẫn chỉ vào văn bản gốc.
+#[test]
+fn json_escapes_do_not_hide_values() {
+    let text = r#"{"msg":"Khách:\nNguyễn Văn An\nSĐT:\n0912345678\nNgày sinh:\t12/03/1984\r\nSTK\n19034477120013\nan@example.com"}"#;
+    let got: Vec<_> = Engine::default()
+        .analyze(text)
+        .into_iter()
+        .map(|f| text[f.start..f.end].to_string())
+        .collect();
+    assert_eq!(
+        got,
+        [
+            "Nguyễn Văn An",
+            "0912345678",
+            "12/03/1984",
+            "19034477120013",
+            "an@example.com"
+        ]
+    );
+    for text in [
+        r#"{"ho_ten": "V\u00f5 Th\u1ecb H\u1ed3ng Nhung"}"#,
+        r#"{"body": "{\"ho_ten\": \"V\\u00f5 Th\\u1ecb H\\u1ed3ng Nhung\"}"}"#,
+    ] {
+        let f = &Engine::default().analyze(text)[0];
+        assert_eq!(f.entity, Entity::Person);
+        assert!(
+            f.text.starts_with("V\\") && f.text.ends_with("ng Nhung"),
+            "{}",
+            f.text
+        );
+    }
+    assert!(
+        Engine::default()
+            .analyze(r"C:\temp\new\report_2024.txt")
+            .is_empty()
+    );
+}

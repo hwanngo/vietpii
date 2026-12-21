@@ -111,3 +111,31 @@ fn one_labelled_column_is_enough_when_the_header_is_field_names() {
     let log = "created_at,status\n1984-03-12,ok\n1984-03-13,ok";
     assert!(Engine::default().analyze(log).is_empty());
 }
+
+/// Bảng SQL, HTML, và bảng in ra từ psql, mysql: tên cột áp cho mọi hàng.
+#[test]
+fn column_names_reach_every_row_in_other_table_shapes() {
+    let row = |open: &str, sep: &str, close: &str| {
+        format!("{open}7{sep}1984-03-12{sep}19034477120013{close}")
+    };
+    let sql_rows = vec![row("(", "', '", "')").replace("(7'", "('7'"); 20].join(",\n");
+    let html_rows = vec![row("<tr><td>", "</td><td>", "</td></tr>"); 20].join("\n");
+    let plain_rows = vec![row(" ", " | ", ""); 20].join("\n");
+    let boxed_rows = vec![row("| ", " | ", " |"); 20].join("\n");
+    for text in [
+        format!("INSERT INTO kh (id, ngay_sinh, so_tk) VALUES\n{sql_rows};"),
+        format!("insert into `kh` (`id`, `ngay_sinh`, `so_tk`)\nvalues {sql_rows};"),
+        format!("<table><tr><th>ID</th><th>Ngày sinh</th><th>Số TK</th></tr>\n{html_rows}</table>"),
+        format!(" id | ngay_sinh | so_tk\n----+-----------+------\n{plain_rows}\n(20 rows)"),
+        format!("+--+--+--+\n| id | ngay_sinh | so_tk |\n+--+--+--+\n{boxed_rows}\n+--+--+--+"),
+    ] {
+        let f = found(&text);
+        for e in [Entity::DateOfBirth, Entity::BankAccount] {
+            assert_eq!(
+                f.iter().filter(|x| x.0 == e).count(),
+                20,
+                "{e:?} {text:.60}"
+            );
+        }
+    }
+}

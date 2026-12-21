@@ -1,7 +1,8 @@
 //! Bản thường của một văn bản có ký tự **trông như thường mà không phải**.
 //!
 //! Dấu cách rộng-không chen giữa một số thẻ, chữ số fullwidth từ bộ gõ tiếng Nhật,
-//! chữ `O` thay số `0`: người đọc không thấy khác, còn mọi mẫu khớp trên văn bản gốc
+//! chữ `O` thay số `0`, chữ có dấu và dấu xuống dòng bị JSON viết thành
+//! `\u1ed3`, `\n`: người đọc không thấy khác, còn mọi mẫu khớp trên văn bản gốc
 //! thì trượt. Thay vì dạy từng recognizer, engine phân tích bản thường rồi trả vị trí
 //! về văn bản gốc. Văn bản không có gì để đổi thì chỉ tốn một lượt nhìn byte.
 
@@ -37,8 +38,25 @@ impl Plain {
         let mut changed = false;
         if special {
             let mut before = None;
+            let mut resume = 0;
+            let quoted = text.contains('"');
             for (at, c) in text.char_indices() {
+                if at < resume {
+                    continue;
+                }
                 let end = at + c.len_utf8();
+                if c == '\\'
+                    && let Some((letter, len)) = escaped(&text.as_bytes()[at..])
+                    && (letter as u32 >= 0x80 || quoted || !in_a_path(text, at, at + len))
+                {
+                    out.jump(at, Some(len));
+                    out.text.push(letter);
+                    resume = at + len;
+                    out.jump(resume, None);
+                    before = Some(letter);
+                    changed = true;
+                    continue;
+                }
                 if is_droppable(c) {
                     let after = text[end..].chars().find(|c| !is_droppable(*c));
                     if !separates(before, after) {
@@ -105,7 +123,7 @@ fn suspicious(b: &[u8]) -> (bool, bool) {
     let (mut special, mut letter_o) = (false, false);
     for (n, chunk) in b.chunks(CHUNK).enumerate() {
         let hit = chunk.iter().fold(false, |acc, &x| {
-            acc | (x == 0xC2) | (x == 0xE2) | (x == 0xE3) | (x == 0xEF)
+            acc | (x == b'\\') | (x == 0xC2) | (x == 0xE2) | (x == 0xE3) | (x == 0xEF)
         });
         let next = &b[(n * CHUNK + 1).min(b.len())..];
         let o = chunk.iter().zip(next).fold(false, |acc, (&x, &y)| {
@@ -132,6 +150,9 @@ fn suspicious(b: &[u8]) -> (bool, bool) {
 
 /// `b` mở đầu bằng một ký tự mà [`is_droppable`] hay [`halfwidth`] sẽ đụng tới.
 fn is_special(b: &[u8]) -> bool {
+    if b[0] == b'\\' {
+        return escaped(b).is_some();
+    }
     matches!(
         b,
         [0xC2, 0xAD, ..]
@@ -141,6 +162,40 @@ fn is_special(b: &[u8]) -> bool {
             | [0xEF, 0xBB, 0xBF, ..]
             | [0xEF, 0xBC | 0xBD, ..]
     )
+}
+
+/// `\u1ed3`: chữ có dấu trong JSON chỉ dùng ASCII, và số byte của nó. JSON lồng trong JSON
+/// thì có nhiều gạch chéo hơn.
+fn escaped(b: &[u8]) -> Option<(char, usize)> {
+    let slashes = b.iter().take(4).take_while(|x| **x == b'\\').count();
+    let space = match b.get(slashes)? {
+        b'n' => Some('\n'),
+        b'r' => Some('\r'),
+        b't' => Some('\t'),
+        _ => None,
+    };
+    if let Some(c) = space {
+        return Some((c, slashes + 1));
+    }
+    let [b'u', hex @ ..] = b.get(slashes..slashes + 5)? else {
+        return None;
+    };
+    let code = hex
+        .iter()
+        .try_fold(0, |n, h| Some(n * 16 + char::from(*h).to_digit(16)?))?;
+    // Chữ Latinh có dấu và dấu rời; những thứ khác không giúp nhận ra điều gì.
+    matches!(code, 0xC0..=0x24F | 0x300..=0x36F | 0x1E00..=0x1EFF)
+        .then(|| char::from_u32(code))?
+        .map(|c| (c, slashes + 5))
+}
+
+/// `CORP\nguyenvana`, `C:\temp`: gạch chéo của đường dẫn. Trong JSON thì luôn có dấu
+/// nháy kép ở đâu đó, nên bên gọi chỉ hỏi khi không thấy dấu nào.
+fn in_a_path(text: &str, at: usize, end: usize) -> bool {
+    let b = text.as_bytes();
+    at.checked_sub(1)
+        .is_some_and(|p| b[p].is_ascii_alphanumeric() || matches!(b[p], b':' | b'\\'))
+        && b.get(end).is_some_and(u8::is_ascii_lowercase)
 }
 
 /// Ký tự không hiện hình, trừ dấu ngắt dòng và ngắt đoạn: chúng có nghĩa.

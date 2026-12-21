@@ -4547,3 +4547,28 @@ nói là của cá nhân hay của công ty; vĩ độ đứng một mình khôn
 
 Cũng đã sửa: `(Nam, 1982)`; `Bé Lê Gia Bảo`; `Chủ tịch UBND xã` rồi tới tên; nhãn `Địa
 chỉ:` kéo span về tận `Căn hộ B12-08`; `Đường Võ Văn Kiệt` đầu câu không còn là người.
+
+## 59. Dữ liệu máy: SQL, HTML, JSON đã thoát ký tự (2026-12-22)
+
+Cùng 12 bản ghi, mỗi bản tám trường, viết bằng 28 định dạng: 2.688 giá trị.
+
+| | Trước | Sau |
+|---|---|---|
+| Tìm đúng | 2.496 | 2.652 |
+| `INSERT` 45.000 hàng trên một dòng (90.000 giá trị) | 2 | 90.000 |
+
+- **`INSERT INTO kh (…) VALUES`, bảng HTML có `<th>`, bảng in ra từ psql và mysql**: ngày
+  sinh và số tài khoản từng lộ ở mọi hàng, vì nhãn chỉ có ở phần tên cột.
+- **JSON đã thoát ký tự.** `"Khách:\nNguyễn Văn An\nSĐT:\n0912345678"`: chữ `n` dính vào
+  giá trị nên gần như không giá trị nào được nhận. `V\u00f5 Th\u1ecb` (mặc định của
+  `json.dumps` trong Python) cũng vậy. Nay văn bản được đưa về dạng thường trước khi phân
+  tích, vị trí trả về vẫn thuộc văn bản gốc. `C:\temp\new` không bị đụng tới.
+- **Nhãn ngày sinh đứng một mình ở dòng trên**, không có dấu hai chấm.
+- **Chạy lâu theo bình phương.** Mỗi ngày sinh dò hết dòng để tìm chỗ xuống dòng, nên tệp
+  viết liền một dòng rất chậm: JSON 1,5 MB mất 1,04 giây, nay 0,24.
+
+36 giá trị còn thiếu là URL đã mã hoá `%XX`. Đó là chủ ý: giải mã phần trăm là một tuỳ
+chọn, mặc định tắt.
+
+Còn mở: bản dump SQL không ghi tên cột (`INSERT INTO kh VALUES (…)`); muốn biết cột nào là
+ngày sinh thì phải đọc `CREATE TABLE`.

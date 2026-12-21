@@ -1104,6 +1104,33 @@ fn full_year(y: u32) -> u32 {
     }
 }
 
+/// Dòng trên chỉ gồm đúng nhãn ngày sinh, không dấu hai chấm: văn bản chép từ PDF và
+/// biểu mẫu hai dòng.
+fn is_only_a_birth_label(doc: &Doc<'_>, prev: &str) -> bool {
+    const LONGEST: usize = 40;
+    let tail = &prev.as_bytes()[prev.len().saturating_sub(LONGEST)..];
+    let start = match tail.iter().rposition(|b| *b == b'\n') {
+        Some(i) => prev.len() - tail.len() + i + 1,
+        None if tail.len() == prev.len() => 0,
+        None => return false,
+    };
+    matches!(
+        doc.folded(start..prev.len())
+            .trim_matches(|c: char| !c.is_alphanumeric()),
+        "ngay sinh"
+            | "ngay_sinh"
+            | "ngaysinh"
+            | "nam sinh"
+            | "sinh ngay"
+            | "ngay thang nam sinh"
+            | "ngay, thang, nam sinh"
+            | "dob"
+            | "date of birth"
+            | "date_of_birth"
+            | "birthday"
+    )
+}
+
 /// Giữa con số đứng trước và ngày này có từ chỉ một **sự kiện khác** không.
 ///
 /// `Ngày sinh: 15/03/1985, ngày cấp 01/02/2021`: từ khóa ngày sinh vẫn nằm trong
@@ -1260,8 +1287,17 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     // thì `sinh năm` ở dòng trên nằm trong cửa sổ của ngày ở dòng dưới, và ngày
     // lập hóa đơn bị gắn nhãn ngày sinh. Từ khóa ở dòng khác là bằng chứng yếu
     // hơn nhiều, nên ở đây không tính.
-    let line_left = match doc.text[..run.start].rfind('\n') {
-        None => run.start,
+    // Chỉ nhìn trong tầm cửa sổ: dò tới tận đầu dòng thì một tệp JSON hay SQL viết liền
+    // một dòng chạy lâu theo bình phương độ dài.
+    let near = run.start.saturating_sub(LEFT_WINDOW);
+    let newline = |from: usize, to: usize| {
+        doc.text.as_bytes()[from..to]
+            .iter()
+            .rposition(|b| *b == b'\n')
+            .map(|i| from + i)
+    };
+    let line_left = match newline(near, run.start) {
+        None => LEFT_WINDOW.min(run.start),
         Some(nl) => {
             // Ngoại lệ: dòng trước là một **dòng nhãn**, kết thúc bằng dấu hai
             // chấm. Biểu mẫu và bảng hay xếp như vậy:
@@ -1272,9 +1308,9 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
             // Dấu hai chấm cuối dòng chính là thứ tách nó khỏi `sinh năm 1992`,
             // nơi từ khóa còn có số của riêng nó ngay sau.
             let prev = doc.text[..nl].trim_end();
-            if prev.ends_with(':') {
-                let prev_start = prev.rfind('\n').map_or(0, |i| i + 1);
-                run.start - prev_start
+            if prev.ends_with(':') || is_only_a_birth_label(doc, prev) {
+                let from = near.min(prev.len());
+                run.start - newline(from, prev.len()).map_or(near, |i| i + 1)
             } else {
                 run.start - nl - 1
             }
@@ -1283,9 +1319,11 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     if belongs_to_another_event(doc, run.start, line_left) {
         return;
     }
-    let line_right = doc.text[span_end..]
-        .find('\n')
-        .unwrap_or(doc.text.len() - span_end);
+    let after = &doc.text.as_bytes()[span_end..doc.text.len().min(span_end + RIGHT_WINDOW)];
+    let line_right = after
+        .iter()
+        .position(|b| *b == b'\n')
+        .unwrap_or(after.len());
     let (b, kw) = boost_in(
         doc,
         Entity::DateOfBirth,
