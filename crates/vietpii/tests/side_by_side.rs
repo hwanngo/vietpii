@@ -1,0 +1,108 @@
+//! Hai giá trị cạnh nhau: cái này không được làm hỏng cái kia.
+
+use vietpii::{Engine, Entity};
+
+fn found(text: &str) -> Vec<(Entity, String)> {
+    Engine::rules_only()
+        .analyze(text)
+        .into_iter()
+        .map(|f| (f.entity, f.text.to_string()))
+        .collect()
+}
+
+#[track_caller]
+fn has(text: &str, want: &[(Entity, &str)]) {
+    let got = found(text);
+    for (e, t) in want {
+        assert!(
+            got.iter().any(|(ge, gt)| ge == e && gt == t),
+            "{text:?}: thiếu {e:?} {t:?}, có {got:?}"
+        );
+    }
+}
+
+/// Nhãn đã có giá trị của nó thì không gọi tên con số kế bên.
+#[test]
+fn a_label_does_not_reach_past_its_own_value() {
+    use Entity::*;
+    has(
+        "số BHXH 7912345678, SĐT: 098 765 4321",
+        &[(SocialInsurance, "7912345678"), (Phone, "098 765 4321")],
+    );
+    has(
+        "STK 19036612340011, 0912345678",
+        &[(BankAccount, "19036612340011"), (Phone, "0912345678")],
+    );
+    has(
+        "079185004418, GPLX 790123456789",
+        &[
+            (NationalId, "079185004418"),
+            (DriverLicense, "790123456789"),
+        ],
+    );
+    has(
+        "số BHXH 7912345678, IP 113.161.72.44",
+        &[
+            (SocialInsurance, "7912345678"),
+            (IpAddress, "113.161.72.44"),
+        ],
+    );
+    // Hai số tài khoản chung một nhãn thì vẫn là hai số tài khoản.
+    has(
+        "STK: 0071001234567, 19036612340011",
+        &[
+            (BankAccount, "0071001234567"),
+            (BankAccount, "19036612340011"),
+        ],
+    );
+}
+
+/// Địa chỉ dừng ở trường kế bên, cả hai phía.
+#[test]
+fn an_address_stops_at_the_next_field() {
+    use Entity::*;
+    const HOME: &str = "12 Lê Lợi, phường 5, quận 3, TP.HCM";
+    for (left, e, v) in [
+        ("SĐT: 098 765 4321", Phone, "098 765 4321"),
+        ("+84 912 345 678", Phone, "+84 912 345 678"),
+        ("sinh ngày 15/03/1985", DateOfBirth, "15/03/1985"),
+        ("BKS 59X3-123.45", LicensePlate, "59X3-123.45"),
+    ] {
+        has(&format!("{left}, {HOME}"), &[(e, v), (Address, HOME)]);
+    }
+    for (right, e, v) in [
+        ("SĐT: 098 765 4321", Phone, "098 765 4321"),
+        ("Họ tên: Lê Thị Thu Nguyệt", Person, "Lê Thị Thu Nguyệt"),
+        ("Trần Quốc Bảo", Person, "Trần Quốc Bảo"),
+    ] {
+        has(&format!("{HOME}, {right}"), &[(e, v), (Address, HOME)]);
+    }
+    // Tên đường và tên phường trông như tên người.
+    has(
+        "số 5 ngõ 120 Hoàng Quốc Việt",
+        &[(Address, "số 5 ngõ 120 Hoàng Quốc Việt")],
+    );
+}
+
+/// Hai tên kề nhau, ngăn bằng tab hay dấu cách, từng bị bỏ cả hai.
+#[test]
+fn two_names_in_a_row_are_both_kept() {
+    for sep in ["\t", " "] {
+        has(
+            &format!("Lê Thị Thu Nguyệt{sep}Trần Quốc Bảo"),
+            &[
+                (Entity::Person, "Lê Thị Thu Nguyệt"),
+                (Entity::Person, "Trần Quốc Bảo"),
+            ],
+        );
+    }
+    has(
+        "Trần Quốc Bảo Địa chỉ: 45/2 Nguyễn Trãi, P.7, Q.5",
+        &[(Entity::Person, "Trần Quốc Bảo")],
+    );
+    // `Hồ và` không phải `Họ và tên`.
+    has(
+        "hợp đồng giữa Triệu Quí Tú Hồ và Vưu Trúc Danh",
+        &[(Entity::Person, "Triệu Quí Tú Hồ")],
+    );
+}

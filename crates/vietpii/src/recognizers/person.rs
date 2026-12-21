@@ -429,6 +429,10 @@ fn trims_as_leading_filler(w: &[Word<'_>], i: usize, end: usize) -> bool {
     true
 }
 
+fn gap_is_tab(doc: &Doc<'_>, pair: &[Word<'_>]) -> bool {
+    doc.text.as_bytes()[pair[0].end] == b'\t'
+}
+
 /// Nguyên văn giữa token `i` và token kế tiếp.
 fn gap_after<'a>(doc: &Doc<'a>, i: usize) -> &'a str {
     doc.words
@@ -456,9 +460,35 @@ fn names_a_passenger(doc: &Doc<'_>, i: usize) -> bool {
         && (TITLES.contains(&next.raw) || is_name_component(w, i + 2))
 }
 
+/// `Trần Quốc Bảo Địa chỉ: …`: chữ hoa cuối dãy mở đầu nhãn kế tiếp.
+pub(super) fn is_half_a_label(doc: &Doc<'_>, last: usize) -> bool {
+    let w = doc.words;
+    w.get(last + 1).is_some_and(|next| {
+        only_spaces_between(doc.norm.text(), &w[last], next)
+            && !next.capitalized
+            // `Triệu Quí Tú Hồ và …`: `Hồ` không phải `Họ`.
+            && (w[last].raw.is_ascii()
+                || matches!(
+                    crate::normalize::nfc_lower(w[last].raw).as_str(),
+                    "địa" | "họ" | "điện" | "ngày" | "giới" | "nơi" | "quê"
+                ))
+            && matches!(
+                (w[last].folded, next.folded),
+                ("dia", "chi")
+                    | ("ho", "ten" | "va")
+                    | ("dien", "thoai")
+                    | ("ngay", "sinh" | "cap")
+                    | ("gioi", "tinh")
+                    | ("noi", "sinh" | "cap" | "o")
+                    | ("que", "quan")
+            )
+    })
+}
+
 fn opens_a_new_field(rest: &[Word<'_>]) -> bool {
     const LABELS: &[&str] = &[
-        "ck", "bks", "sdt", "stk", "cccd", "cmnd", "gplx", "mst", "bhxh", "bhyt",
+        "ck", "bks", "sdt", "stk", "cccd", "cmnd", "gplx", "mst", "bhxh", "bhyt", "ns", "imei",
+        "ip", "dob",
     ];
     LABELS.contains(&rest[0].folded)
         || rest.get(1).is_some_and(|next| {
@@ -519,9 +549,13 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
         {
             // `NGUYỄN THỊ LÀI    Tuổi: 71`: khoảng trống rộng là ranh giới cột, trừ khi
             // chính cái tên được giãn đều như thế.
+            // Dấu tab cũng vậy: hai tên ở hai cột kề nhau từng gộp thành một dãy quá dài
+            // rồi bị bỏ cả hai.
             if j - i >= 2
-                && w[j].start - w[j - 1].end >= 2
-                && w[i..j].windows(2).all(|p| p[1].start - p[0].end == 1)
+                && !matches!(&doc.text[w[j - 1].end..w[j].start], " " | "\u{a0}")
+                && w[i..j]
+                    .windows(2)
+                    .all(|p| p[1].start - p[0].end == 1 && !gap_is_tab(doc, p))
             {
                 break;
             }
@@ -566,6 +600,9 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
                 && opens_a_new_field(&w[k..j])
         }) {
             j = k;
+        }
+        if j - start >= 3 && is_half_a_label(doc, j - 1) {
+            j -= 1;
         }
         // Cắt từ dẫn ở đầu dãy: "Anh Nguyễn Văn An" -> "Nguyễn Văn An",
         // "Chào Trương Khanh" -> "Trương Khanh", "Khách Thai Danh Tinh" ->
@@ -644,6 +681,18 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
             i = j;
             continue;
         }
+        // `Lê Thị Thu Nguyệt Trần Quốc Bảo`: hai họ tên nối nhau. Dài quá `MAX_TOKENS` thì
+        // cả hai bị bỏ, nên cắt ở họ thứ hai.
+        if j - from > MAX_TOKENS
+            && leads_with_surname(&w[from..j])
+            && (from..j).all(|k| is_name_component(w, k))
+            && let Some(k) = [3, 4, 2]
+                .iter()
+                .map(|n| from + n)
+                .find(|&k| k + 2 <= j && leads_with_surname(&w[k..j]))
+        {
+            j = k;
+        }
         let len = j - from;
         if (min_keep..=MAX_TOKENS).contains(&len) {
             runs.push(&w[from..j]);
@@ -695,6 +744,14 @@ fn preceded_by_address_cue(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<String> {
     // `before` là tiền tố của lát cắt này, nên hai bên bắt đầu cùng một chỗ: đó
     // là cái cho phép đổi độ dài trong `before` thành vị trí tuyệt đối bên dưới.
     let base = doc.norm.from_original(window.start);
+    // `… cho đủ xa.⏎Trần Quốc Bảo`: nhãn không vượt qua chỗ hết câu hay hết đoạn.
+    let gap = doc.text[..start]
+        .trim_end_matches(|c: char| !c.is_alphanumeric())
+        .len();
+    let gap = &doc.text[gap..start];
+    if gap.contains("\n\n") || gap.starts_with('.') && gap.contains('\n') {
+        return None;
+    }
     let before = doc
         .folded(window)
         .trim_end_matches(|c: char| !c.is_alphanumeric());

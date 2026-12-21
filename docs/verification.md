@@ -4911,3 +4911,35 @@ Thuyết`, `Co.opmart Nguyễn Đình Chiểu`); lịch cúp điện theo tên �
 có tên tỉnh; chung cư và số nhà cách nhau một đoạn ra hai địa chỉ rời.
 
 Tốc độ: dày và thưa đều chậm thêm khoảng 2%.
+
+## 73. Ghép từng cặp giá trị (2026-12-22)
+
+28 loại giá trị, mọi cặp có thứ tự, mười dấu ngăn, mỗi câu phân tích riêng: 15.120 giá trị.
+"Hỏng" là sai loại hoặc lệch biên; "lọt" là không nằm trọn trong một span nào.
+
+| | Hỏng | Lọt |
+|---|---|---|
+| rc.5 | 1.221 | 492 |
+| Trước vòng này | 575 | 24 |
+| Nay | 57 | 12 |
+
+Luật được sửa theo chính phép dò này, nên cột cuối không phải phép đo độc lập.
+
+- **Nhãn không vượt qua giá trị của nó.** `số BHXH 7912345678, SĐT: 098 765 4321` từng ra hai
+  mã BHXH; `STK 1903…, 0912345678` ra hai số tài khoản. Hai số tài khoản chung một nhãn thì
+  vẫn là hai số tài khoản.
+- **Địa chỉ dừng ở trường kế bên.** `15/03/1985, 12 Lê Lợi, …` từng nuốt ngày sinh,
+  `…, TP.HCM, SĐT:` nuốt chữ `SĐT`, `…, TP.HCM, Trần Quốc Bảo` nuốt cả tên.
+- **Hai tên cách nhau bằng tab hay dấu cách** từng bị bỏ cả hai, vì gộp thành dãy quá dài.
+
+Hai lỗi do chính vòng này gây ra, đã bắt được trước khi commit: `họ và` so không dấu làm mất
+chữ `Hồ` trong `Triệu Quí Tú Hồ và …`; và nhãn đã gạt đi vẫn trừ điểm số điện thoại, khiến
+`STK 1903…, 0912345678` mất hẳn số ấy. Lỗi sau không hiện khi ghép mọi ca vào một tài liệu, chỉ
+hiện khi mỗi câu đứng riêng.
+
+Bộ viết tay không đổi. Bộ sinh: micro F1 0,996, PERSON 0,988, không đổi. Trên văn bản thật, bốn
+ngày tháng và năm thôi là đầu một địa chỉ, một tên người được tách khỏi địa chỉ. Tốc độ không đổi.
+
+**Còn mở:** số viết thành nhóm rồi tới số nhà mà chỉ có dấu cách (`098 765 4321 12 Lê Lợi`) thì
+lọt cả hai số; hai địa chỉ liền nhau ra một span; `MST` không nói rõ của ai, đứng sau số BHXH,
+vẫn ra SOCIAL_INSURANCE để khỏi thành mã số thuế công ty, loại mặc định không che.

@@ -457,8 +457,8 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
     // Token đã sắp theo `start`; nhảy thẳng tới chỗ cần, đừng quét lại từ đầu
     // cho mỗi cụm.
     let start_at = doc.words.partition_point(|w| w.start < from);
-    for w in &doc.words[start_at..] {
-        if w.start >= limit {
+    for (at, w) in doc.words.iter().enumerate().skip(start_at) {
+        if w.start >= limit || opens_another_field(doc, at) {
             break;
         }
         let gap = &doc.text[prev_end..w.start];
@@ -495,7 +495,10 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
         if w.has_digit && opens_a_long_number(doc, w.start) {
             break;
         }
-        if trails_off(w) {
+        // Chỉ sau một cấp hành chính đã gọi xong tên. `ngõ 120 Hoàng Quốc Việt` và
+        // `đường Điện Biên Phủ, Nguyễn Tri Phương` thì tên ấy vẫn là tên đường.
+        let boundary = w.capitalized && ends_with_a_named_level(doc, prev_end, gap);
+        if trails_off(w) || boundary && opens_a_name(doc, at) {
             break;
         }
         // `…, Hà Nội - Thu hộ: 459.000đ`: sau gạch ngang là một nhãn hay một câu mới,
@@ -703,6 +706,80 @@ fn date_named_street(doc: &Doc<'_>, raw_start: usize) -> Option<usize> {
         at -= 1;
     }
     Some(words[at].start)
+}
+
+/// Số giấy tờ, số điện thoại, ngày tháng, IP viết thành nhóm ngắn, hay đuôi biển số.
+fn ends_another_number(doc: &Doc<'_>, w: &Word<'_>) -> bool {
+    // `sinh ngày 15/03/1985, …`, `sinh năm 1985. …`: dấu gạch chéo và chữ `năm` cắt dãy số.
+    if w.raw.len() == 4 && (w.raw.starts_with("19") || w.raw.starts_with("20")) {
+        let before = doc.folded(w.start.saturating_sub(12)..w.start);
+        if before.ends_with(" nam ") || before.ends_with('/') && before.matches('/').count() == 2 {
+            return true;
+        }
+    }
+    let i = doc.runs.partition_point(|r| r.end <= w.start);
+    doc.runs.get(i).is_some_and(|r| {
+        r.start < w.end && (r.digits.len() >= 8 || r.raw.len() == 6 && r.raw.as_bytes()[3] == b'.')
+    })
+}
+
+/// Nhãn của trường kế tiếp trên cùng một dòng: `…, TP.HCM, SĐT: 098 765 4321`.
+fn opens_another_field(doc: &Doc<'_>, at: usize) -> bool {
+    const LABELS: &[&str] = &[
+        "sdt", "dt", "tel", "cccd", "cmnd", "ns", "dob", "stk", "mst", "bhxh", "bhyt", "gplx",
+        "bks", "imei", "ip", "email", "zalo",
+    ];
+    let w = &doc.words[at];
+    // `ĐT 741` là một con đường.
+    LABELS.contains(&w.folded)
+        && (w.folded != "dt" || doc.text[w.end..].trim_start().starts_with(':'))
+        || super::person::is_half_a_label(doc, at)
+}
+
+/// Đoạn địa chỉ ngay trước `end` là một cấp hành chính đã có tên: `TP.HCM,`, `Q.5,`, `quận 3 `.
+fn ends_with_a_named_level(doc: &Doc<'_>, end: usize, gap: &str) -> bool {
+    let mut from = end.saturating_sub(48);
+    while !doc.text.is_char_boundary(from) {
+        from += 1;
+    }
+    let piece = doc.text[from..end]
+        .rsplit([',', '\n'])
+        .next()
+        .unwrap_or_default();
+    let piece = piece.trim_start();
+    let numbered = piece.ends_with(|c: char| c.is_ascii_digit());
+    if gap.trim().is_empty() && !numbered {
+        return false;
+    }
+    const NAMED: &[&str] = &[
+        "phuong", "xa", "quan", "huyen", "tran", "tinh", "tp", "p", "q",
+    ];
+    let start = end - piece.len();
+    let first = doc.words.partition_point(|w| w.start < start);
+    doc.words[first..]
+        .iter()
+        .take_while(|w| w.end < end)
+        .any(|w| NAMED.contains(&w.folded) && (w.raw.len() <= 2 || is_structural(w)))
+        || crate::data::admin_unit_confidence(piece) > 0.0
+}
+
+/// `…, quận 3, TP.HCM, Trần Quốc Bảo`: sau địa chỉ là họ tên đủ ba, bốn chữ.
+fn opens_a_name(doc: &Doc<'_>, at: usize) -> bool {
+    let run = &doc.words[at..doc.words.len().min(at + 5)];
+    let n = 1 + run
+        .windows(2)
+        .take_while(|p| {
+            &doc.text[p[0].end..p[1].start] == " "
+                && (p[1].capitalized || p[1].all_caps)
+                && !p[1].has_digit
+        })
+        .count();
+    (3..=4).contains(&n)
+        && crate::data::surname_confidence_folded(run[0].folded, run[0].raw) > 0.0
+        && run[1..n]
+            .iter()
+            .all(|w| crate::data::name_token_confidence_folded(w.folded, w.raw) > 0.0)
+        && crate::data::admin_unit_confidence(&doc.text[run[0].start..run[n - 1].end]) == 0.0
 }
 
 fn opens_a_long_number(doc: &Doc<'_>, at: usize) -> bool {
@@ -1042,6 +1119,14 @@ fn extend_left(doc: &Doc<'_>, from: usize) -> usize {
         // Số nhà có 1-4 chữ số. Một dãy dài hơn là số giấy tờ hoặc mã đơn, và
         // nó thuộc về recognizer khác.
         if w.has_digit && w.folded.chars().count() > 5 {
+            break;
+        }
+        // `+84 912 345 678, 12 Lê Lợi`, `15/03/1985, 12 Lê Lợi`: con số của trường trước.
+        // Nuốt một phần của nó thì hai span chồng nhau, và cả địa chỉ bị loại.
+        let two_numbers = gap.trim().is_empty()
+            && !gap.is_empty()
+            && doc.text[next_start..].starts_with(|c: char| c.is_ascii_digit());
+        if w.has_digit && (two_numbers || ends_another_number(doc, w)) {
             break;
         }
         let structural = is_structural(w);

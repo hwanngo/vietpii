@@ -108,6 +108,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - Gạch ngang Unicode và dấu cách hẹp ngăn được nhóm chữ số: `0912–345–678`.
 - Tiêu đề của bảng gạch đứng với tới mọi hàng, không dừng ở hàng 24.
 - Ngày cấp đứng sau ngày sinh trên cùng dòng không còn bị nhận là ngày sinh.
+- **Hai giá trị cạnh nhau không còn làm hỏng nhau**: nhãn BHXH, STK, MST, GPLX không lan sang
+  số kế bên; địa chỉ không nuốt ngày sinh, nhãn hay họ tên ở trường kế; hai tên cách nhau
+  bằng tab không còn mất cả hai.
 
 ## [0.1.0-rc.5]
 

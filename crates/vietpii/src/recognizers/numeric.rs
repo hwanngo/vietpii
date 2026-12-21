@@ -96,6 +96,9 @@ fn recognize_run(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     {
         return;
     }
+    if is_dotted_quad(run) {
+        return;
+    }
     phone(doc, run, out);
     national_id_and_personal_tax(doc, run, out);
     company_tax(doc, run, out);
@@ -106,6 +109,17 @@ fn recognize_run(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     driver_license(doc, run, out);
     date_of_birth(doc, run, out);
     device_id(doc, run, out);
+}
+
+/// `113.161.72.44`: địa chỉ IP, dù gần đó có nhãn của một dãy mười chữ số.
+fn is_dotted_quad(run: &DigitRun<'_>) -> bool {
+    run.groups.len() == 4
+        && run.raw.bytes().filter(|b| *b == b'.').count() == 3
+        && run.raw.split('.').all(|o| {
+            o.len() <= 3
+                && !(o.len() > 1 && o.starts_with('0'))
+                && o.parse::<u16>().is_ok_and(|n| n <= 255)
+        })
 }
 
 /// `sđt 0912/345/678`, `sđt 0912_345_678`: hai dấu này không phải dấu ngăn chữ số, vì
@@ -257,7 +271,65 @@ fn label_vouches_for(doc: &Doc<'_>, run: &DigitRun<'_>, entity: Entity) -> bool 
 /// khoá–giá trị (`| Số BHXH | 0309887766 |`) không có hàng tiêu đề, và ở đó
 /// nhãn nằm đúng ở ô bên cạnh. Bó hết thì chữa ca này và phá ca kia.
 fn boost(doc: &Doc<'_>, entity: Entity, run: &DigitRun<'_>) -> (f32, Option<String>) {
-    boost_in(doc, entity, run.start..run.end, LEFT_WINDOW, RIGHT_WINDOW)
+    let found = boost_in(doc, entity, run.start..run.end, LEFT_WINDOW, RIGHT_WINDOW);
+    if found.0 > 0.0 && label_belongs_to_a_neighbour(doc, entity, run) {
+        return (0.0, None);
+    }
+    found
+}
+
+/// Nhãn của `entity` quanh đây đã có giá trị của nó, và dãy này là một thứ khác.
+///
+/// `số BHXH 7912345678, SĐT: 098 765 4321` từng ra hai mã BHXH, và `STK 1903…, 0912345678`
+/// ra hai số tài khoản: nhãn lan qua con số đứng giữa. Chỉ bỏ nhãn khi dãy này tự nói được
+/// nó là gì, hoặc có nhãn riêng: `STK: 0071…, 1903…` thì cả hai vẫn là số tài khoản.
+fn label_belongs_to_a_neighbour(doc: &Doc<'_>, entity: Entity, run: &DigitRun<'_>) -> bool {
+    if !matches!(
+        entity,
+        Entity::BankAccount
+            | Entity::SocialInsurance
+            | Entity::PersonalTaxId
+            | Entity::CompanyTaxId
+            | Entity::DriverLicense
+    ) {
+        return false;
+    }
+    let long = |r: &&DigitRun<'_>| r.digits.len() >= 8;
+    let i = doc.runs.partition_point(|r| r.start < run.start);
+    let prev = i.checked_sub(1).map(|k| &doc.runs[k]).filter(long);
+    let next = doc.runs.get(i + 1).filter(long);
+    let span = run.start..run.end;
+    let left = prev
+        .map_or(LEFT_WINDOW, |p| run.start - p.end)
+        .min(LEFT_WINDOW);
+    if doc.ctx.has_before(entity, span.clone(), left)
+        || !(prev.is_some_and(|p| run.start - p.end < LEFT_WINDOW)
+            || next.is_some_and(|n| n.start - run.end < RIGHT_WINDOW))
+    {
+        return false;
+    }
+    let mobile = inspect_phone(&run.digits, run.left == Some('+'))
+        .is_some_and(|p| p.class == PhoneClass::MobileKnown);
+    let citizen = inspect_national_id(&run.digits).is_some_and(|n| n.is_structurally_valid());
+    mobile
+        || citizen
+        || [
+            Entity::PersonalTaxId,
+            Entity::SocialInsurance,
+            Entity::BankAccount,
+        ]
+        .into_iter()
+        .any(|e| {
+            e != entity
+                && rival_fits(e, run)
+                && doc.ctx.has_before(e, span.clone(), left)
+                // `MST` trơn không nói của ai: bỏ nhãn kia đi thì số ấy thành mã số thuế
+                // công ty, mặc định không che.
+                && (e != Entity::PersonalTaxId
+                    || PERSONAL_TAX_CUES
+                        .iter()
+                        .any(|c| left_context(doc, run, left).contains(c)))
+        })
 }
 
 /// Như [`boost`], nhưng cho một span và một cặp cửa sổ do bên gọi định.
@@ -567,7 +639,9 @@ fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         let (rb, rk) = doc
             .ctx
             .boost(*e, run.start..run.end, LEFT_WINDOW, RIGHT_WINDOW);
-        if rb > rival {
+        // Nhãn đã có giá trị của nó thì không gọi tên dãy này, nên cũng không trừ điểm nó:
+        // `STK 1903…, 0912345678` từng mất hẳn số điện thoại.
+        if rb > rival && !label_belongs_to_a_neighbour(doc, *e, run) {
             rival = rb;
             rival_kw = rk;
         }
