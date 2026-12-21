@@ -461,6 +461,45 @@ pub(crate) struct Hit {
 #[derive(Debug, Default)]
 pub(crate) struct Context {
     hits: Vec<Hit>,
+    /// Từ khóa **dán liền** vào một dãy số, sắp theo `end`: `sđt0912345678`.
+    ///
+    /// Để riêng khỏi `hits` vì chúng chỉ nói về đúng dãy số chúng dính vào. Cho
+    /// vào chung thì `DT` của thẻ BHYT `DT4660123456789` thành nhãn "điện thoại"
+    /// và cộng điểm cho mọi dãy số trong cửa sổ quanh nó.
+    glued: Vec<Hit>,
+}
+
+/// Số chữ số ít nhất sau một từ khóa để coi hai thứ là dán liền.
+///
+/// Dưới mức này thì `tel2000`, `momo2026`, `tk12` là tên và mã, không phải nhãn
+/// cộng giá trị. Tám là cổng dưới của thực thể số ngắn nhất.
+const GLUED_MIN_DIGITS: usize = 8;
+
+/// Từ khóa kết thúc tại `end` có dán liền vào một giá trị số không.
+///
+/// Đếm qua cả dấu ngăn đơn, để `sđt0912 345 678` cũng được tính. Ngày sinh thì
+/// chỉ cần một chữ số: giá trị của nó bị `/` cắt thành nhóm hai số, và chính
+/// `date_of_birth` đã kiểm phần còn lại có phải một ngày hợp lệ không.
+fn glued_to_number(text: &[u8], end: usize, entity: Entity) -> bool {
+    if !text[end].is_ascii_digit() {
+        return false;
+    }
+    if entity == Entity::DateOfBirth {
+        return true;
+    }
+    let mut n = 0;
+    let mut i = end;
+    while i < text.len() && n < GLUED_MIN_DIGITS {
+        if text[i].is_ascii_digit() {
+            n += 1;
+        } else if !(matches!(text[i], b' ' | b'.' | b'-')
+            && text.get(i + 1).is_some_and(u8::is_ascii_digit))
+        {
+            break;
+        }
+        i += 1;
+    }
+    n >= GLUED_MIN_DIGITS
 }
 
 fn is_word_byte(b: u8) -> bool {
@@ -471,30 +510,46 @@ impl Context {
     /// Quét toàn bộ từ khóa trên chuỗi đã chuẩn hóa.
     pub fn scan(norm: &Normalized) -> Self {
         let text = norm.text().as_bytes();
-        let mut hits: Vec<Hit> = AC
-            .find_overlapping_iter(norm.text())
-            .filter(|m| {
-                // Biên từ: không khớp giữa lòng một từ dài hơn. Từ khóa kết thúc
-                // bằng dấu (`ten:`) thì không cần kiểm tra biên phải.
-                let left_ok = m.start() == 0 || !is_word_byte(text[m.start() - 1]);
-                let last = text[m.end() - 1];
-                let right_ok =
-                    !is_word_byte(last) || m.end() == text.len() || !is_word_byte(text[m.end()]);
-                left_ok && right_ok
-            })
-            .map(|m| {
-                let span = norm.to_original(m.start()..m.end());
-                Hit {
-                    // `pattern()` đánh số theo PATTERNS, không theo KEYWORDS:
-                    // một từ khóa nhiều chữ chiếm hai mẫu.
-                    keyword: PATTERNS.1[m.pattern().as_usize()],
-                    start: span.start,
-                    end: span.end,
-                }
-            })
-            .collect();
+        let mut hits: Vec<Hit> = Vec::new();
+        let mut glued: Vec<Hit> = Vec::new();
+        for m in AC.find_overlapping_iter(norm.text()) {
+            // Biên từ: không khớp giữa lòng một từ dài hơn. Từ khóa kết thúc
+            // bằng dấu (`ten:`) thì không cần kiểm tra biên phải.
+            if m.start() != 0 && is_word_byte(text[m.start() - 1]) {
+                continue;
+            }
+            // `pattern()` đánh số theo PATTERNS, không theo KEYWORDS: một từ
+            // khóa nhiều chữ chiếm hai mẫu.
+            let keyword = PATTERNS.1[m.pattern().as_usize()];
+            let right_ok = !is_word_byte(text[m.end() - 1])
+                || m.end() == text.len()
+                || !is_word_byte(text[m.end()]);
+            let into = if right_ok {
+                &mut hits
+            } else if glued_to_number(text, m.end(), KEYWORDS[keyword as usize].entity) {
+                &mut glued
+            } else {
+                continue;
+            };
+            let span = norm.to_original(m.start()..m.end());
+            into.push(Hit {
+                keyword,
+                start: span.start,
+                end: span.end,
+            });
+        }
         hits.sort_unstable_by_key(|h| (h.start, h.end));
-        Self { hits }
+        glued.sort_unstable_by_key(|h| h.end);
+        Self { hits, glued }
+    }
+
+    /// Các từ khóa dán liền ngay trước byte `at` của văn bản gốc.
+    pub fn glued_at(&self, at: usize) -> impl Iterator<Item = &'static Keyword> + '_ {
+        let from = self.glued.partition_point(|h| h.end < at);
+        self.glued[from..]
+            .iter()
+            .take_while(move |h| h.end == at)
+            .map(|h| KEYWORDS[h.keyword as usize])
     }
 
     /// Điểm cộng lớn nhất cho `entity` từ các từ khóa nằm trong cửa sổ quanh span.
@@ -557,6 +612,13 @@ impl Context {
             let w = k.weight * decay;
             if w > best {
                 best = w;
+                which = Some(k.text);
+            }
+        }
+        // Dán liền là khoảng cách bằng không, nên đủ trọng số.
+        for k in self.glued_at(span.start) {
+            if k.entity == entity && k.weight > best {
+                best = k.weight;
                 which = Some(k.text);
             }
         }
@@ -681,6 +743,7 @@ impl Context {
             .iter()
             .take_while(|h| h.start < span.start)
             .any(|h| h.end <= span.start && KEYWORDS[h.keyword as usize].entity == entity)
+            || self.glued_at(span.start).any(|k| k.entity == entity)
     }
 
     /// Mọi lần xuất hiện của từ khóa thuộc `entity`.

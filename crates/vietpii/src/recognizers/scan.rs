@@ -1,5 +1,6 @@
 //! Tách văn bản thành dãy chữ số và token chữ, một lượt duy nhất.
 
+use crate::context::Context;
 use crate::normalize::is_invisible;
 
 /// Một dãy chữ số liên tục, có thể có dấu phân cách bên trong.
@@ -116,7 +117,10 @@ impl DigitRun<'_> {
 }
 
 /// Tách mọi dãy chữ số trong `text`.
-pub(crate) fn digit_runs(text: &str) -> Vec<DigitRun<'_>> {
+///
+/// `ctx` chỉ để biết chữ cái đứng sát trước một dãy có phải là **nhãn** dán liền
+/// không: `sđt0912 345 678` thì được gộp nhóm như thường, còn `ipv4 192…` thì không.
+pub(crate) fn digit_runs<'a>(text: &'a str, ctx: &Context) -> Vec<DigitRun<'a>> {
     let b = text.as_bytes();
     // Cận trên của số dãy, đếm bằng một lượt quét byte ASCII. `Vec::new()` ở đây
     // nhân đôi từ 1 lên 65 536 trên ngữ liệu 1,5 MB, cộng lại gần 10 MB cấp phát
@@ -147,7 +151,8 @@ pub(crate) fn digit_runs(text: &str) -> Vec<DigitRun<'_>> {
             .chars()
             .rev()
             .find(|c| !is_invisible(*c))
-            .is_some_and(|c| c.is_alphabetic());
+            .is_some_and(|c| c.is_alphabetic())
+            && ctx.glued_at(start).next().is_none();
         let mut digits = String::new();
         let mut groups = Vec::new();
         let mut group = 0usize;
@@ -381,6 +386,10 @@ mod apostrophe_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn digit_runs(text: &str) -> Vec<DigitRun<'_>> {
+        super::digit_runs(text, &Context::default())
+    }
 
     #[test]
     fn splits_simple_runs() {

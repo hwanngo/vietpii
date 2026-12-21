@@ -56,24 +56,110 @@ impl Recognizer for NumericRecognizer {
 
     fn recognize(&self, doc: &Doc<'_>, out: &mut Vec<Finding>) {
         for run in doc.runs {
-            if run.touches_letter() {
-                // Dãy số nằm trong một mã chữ-số (B1234567, ABC123): để
-                // recognizer theo mẫu lo, đừng đoán ở đây.
+            if !run.touches_letter() {
+                recognize_run(doc, run, out);
+                glued_pair(doc, run, out);
                 continue;
             }
-            phone(doc, run, out);
-            national_id_and_personal_tax(doc, run, out);
-            company_tax(doc, run, out);
-            old_id_card(doc, run, out);
-            bank_card(doc, run, out);
-            bank_account(doc, run, out);
-            social_insurance(doc, run, out);
-            driver_license(doc, run, out);
-            date_of_birth(doc, run, out);
-            device_id(doc, run, out);
-            glued_pair(doc, run, out);
+            // Dãy số nằm trong một mã chữ-số (B1234567, ABC123): để recognizer
+            // theo mẫu lo, đừng đoán ở đây — trừ khi chính nhãn đứng đó chứng
+            // minh được ranh giới.
+            if !label_proves_boundary(doc, run) {
+                continue;
+            }
+            let from = out.len();
+            recognize_run(doc, run, out);
+            let mut i = from;
+            while i < out.len() {
+                if label_vouches_for(doc, run, out[i].entity) {
+                    i += 1;
+                } else {
+                    out.swap_remove(i);
+                }
+            }
         }
     }
+}
+
+fn recognize_run(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
+    phone(doc, run, out);
+    national_id_and_personal_tax(doc, run, out);
+    company_tax(doc, run, out);
+    old_id_card(doc, run, out);
+    bank_card(doc, run, out);
+    bank_account(doc, run, out);
+    social_insurance(doc, run, out);
+    driver_license(doc, run, out);
+    date_of_birth(doc, run, out);
+    device_id(doc, run, out);
+}
+
+/// Khoảng cách xa nhất giữa nhãn và giá trị khi **đuôi** giá trị dính chữ.
+const TAIL_LABEL_WINDOW: usize = 16;
+
+/// Chỗ chữ gặp số có phải là ranh giới giữa nhãn và giá trị không.
+///
+/// `Thạnh0912345678` thì không có gì chứng minh, và mục 33 của
+/// `docs/verification.md` đã từ chối đoán. `sđt0912345678` thì khác: `sđt` là
+/// một mục trong bảng từ khóa, đứng trọn một từ, nên chính nó là ranh giới.
+///
+/// Bên phải (`sđt: 0912345678nhé`) không có nhãn nào, nên đòi chặt hơn: phần
+/// dính phải là một từ toàn chữ, để đuôi của một mã băm không lọt vào.
+fn label_proves_boundary(doc: &Doc<'_>, run: &DigitRun<'_>) -> bool {
+    let is_letter = |c: Option<char>| c.is_some_and(char::is_alphabetic);
+    if is_letter(run.left) && doc.ctx.glued_at(run.start).next().is_none() {
+        return false;
+    }
+    if is_letter(run.right) {
+        let mut n = 0;
+        for c in doc.text[run.end..].chars() {
+            if c.is_alphabetic() {
+                n += 1;
+            } else if c.is_numeric() || c == '_' {
+                return false;
+            } else {
+                break;
+            }
+        }
+        return n >= 2;
+    }
+    true
+}
+
+/// Nhãn ở cạnh có gọi tên đúng loại thực thể này không.
+fn label_vouches_for(doc: &Doc<'_>, run: &DigitRun<'_>, entity: Entity) -> bool {
+    let is_letter = |c: Option<char>| c.is_some_and(char::is_alphabetic);
+    // `CMND 079185001234` viết theo thói quen cũ vẫn là số định danh 12 số.
+    let names = |e: Entity| e == entity || (e == Entity::OldIdCard && entity == Entity::NationalId);
+    if is_letter(run.left) {
+        if !doc.ctx.glued_at(run.start).any(|k| names(k.entity)) {
+            return false;
+        }
+        // `cake20261221`, `momo20261221`: tên ngân hàng cộng một ngày viết liền.
+        if entity == Entity::BankAccount && run.digits.len() < 9 {
+            return false;
+        }
+    }
+    if is_letter(run.right) {
+        // Đuôi dính chữ thì giá trị còn phải tự kiểm được cấu trúc: `tài khoản
+        // 50000000đồng` có nhãn đứng trước mà vẫn là một số tiền.
+        let window = TAIL_LABEL_WINDOW;
+        let labelled = doc.ctx.has_before(entity, run.start..run.end, window)
+            || (entity == Entity::NationalId
+                && doc
+                    .ctx
+                    .has_before(Entity::OldIdCard, run.start..run.end, window));
+        return labelled
+            && match entity {
+                Entity::Phone => inspect_phone(&run.digits, run.left == Some('+'))
+                    .is_some_and(|i| i.class == PhoneClass::MobileKnown),
+                Entity::NationalId => {
+                    inspect_national_id(&run.digits).is_some_and(|i| i.is_structurally_valid())
+                }
+                _ => false,
+            };
+    }
+    true
 }
 
 /// Điểm cộng từ từ khóa ngữ cảnh, kèm ghi chú để giải trình.

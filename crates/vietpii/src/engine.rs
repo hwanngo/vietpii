@@ -126,7 +126,7 @@ impl Engine {
         }
         let (norm, spans) = Normalized::scan(text, self.decode_percent);
         let ctx = Context::scan(&norm);
-        let runs = recognizers::digit_runs(text);
+        let runs = recognizers::digit_runs(text, &ctx);
         let words = recognizers::words(text, &norm, &spans);
         // Biên token là giàn giáo cho đúng dòng trên; thả ngay để nó không nằm
         // trong đỉnh bộ nhớ cạnh các `Vec<Finding>`. `Vec<Word>` mượn `text` và
