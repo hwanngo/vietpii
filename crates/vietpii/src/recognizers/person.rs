@@ -222,7 +222,9 @@ fn accented(w: &[Word<'_>], i: usize) -> bool {
 
 fn plain_surname(w: &[Word<'_>], i: usize) -> bool {
     let f = w[i].folded;
+    // Họ `Nguyên` có thật nhưng hiếm; `nguyên văn` viết thường thì ở đâu cũng có.
     PLAIN_SURNAMES.contains(&f)
+        && !(f == "nguyen" && w[i].raw.contains(['ê', 'Ê']))
         && surname_confidence_folded(f, w[i].raw) >= MIN_DICT_CONFIDENCE
         && (!PLAIN_ONLY_WITH_ACCENTS.contains(&f) || accented(w, i))
 }
@@ -810,6 +812,26 @@ impl<'a> Evidence<'a> {
     }
 }
 
+/// Nước và vùng đất mà tên mở đầu bằng một họ. So **trọn** cụm, nên
+/// `Nguyễn Việt Nam` không bị ảnh hưởng.
+const COUNTRIES: &[&str] = &[
+    "hoa ky",
+    "viet nam",
+    "trung quoc",
+    "han quoc",
+    "chau au",
+    "chau phi",
+    "chau my",
+    "thai binh duong",
+    "dai tay duong",
+    "do thai",
+];
+
+/// Như trên, nhưng cũng đặt được cho người (`chị Hà Lan`): có nhãn thì vẫn nhận.
+const PLACES_THAT_ARE_ALSO_NAMES: &[&str] = &[
+    "ha lan", "thai lan", "la ma", "ma cao", "cao mien", "cao dai",
+];
+
 fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
     let span = run[0].start..run[run.len() - 1].end;
     let raw = &doc.text[span.clone()];
@@ -819,7 +841,7 @@ fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
     // bằng chứng — vừa đúng vừa rẻ.
     //
     // Địa danh, không phải người.
-    if ADMIN_UNITS.contains(folded) {
+    if ADMIN_UNITS.contains(folded) || COUNTRIES.contains(&folded) {
         return None;
     }
     // Tên đường / tên tổ chức.
@@ -844,6 +866,9 @@ fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
     let (boost, which) = doc
         .ctx
         .boost(Entity::Person, span.clone(), LEFT_WINDOW, RIGHT_WINDOW);
+    if boost == 0.0 && PLACES_THAT_ARE_ALSO_NAMES.contains(&folded) {
+        return None;
+    }
     if let Some(k) = which {
         notes.push(format!("từ khóa ngữ cảnh `{k}`"));
     }

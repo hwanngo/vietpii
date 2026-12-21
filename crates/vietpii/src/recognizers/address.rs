@@ -224,6 +224,9 @@ fn find_signals(doc: &Doc<'_>) -> Vec<Sig> {
         if looks_like_a_name_token(raw) && !preceded_by_level_cue(doc, span.start) {
             continue;
         }
+        if !def.is_unit && is_half_of_a_common_word(doc, span.start, span.end) {
+            continue;
+        }
         out.push(Sig {
             start: span.start,
             end: span.end,
@@ -293,13 +296,81 @@ fn cluster<'a>(doc: &Doc<'_>, sigs: &'a [Sig]) -> Vec<&'a [Sig]> {
     for i in 1..=sigs.len() {
         let split = i == sigs.len()
             || sigs[i].start.saturating_sub(sigs[i - 1].end) > CLUSTER_GAP
-            || text[sigs[i - 1].end..sigs[i].start].contains(['\n', '\t']);
+            || text[sigs[i - 1].end..sigs[i].start].contains(['\n', '\t', '`']);
         if split {
             out.push(&sigs[start..i]);
             start = i;
         }
     }
     out
+}
+
+/// Token có là một từ khóa cấu trúc không, **có xét dấu**.
+///
+/// Bước khớp tín hiệu vẫn xét dấu từ đầu, nhưng bước nới biên thì từng chỉ so
+/// dạng đã bỏ dấu, nên `trên địa bàn xã Đoàn Kết` nuốt luôn chữ `bàn` như thể nó
+/// là `bản`.
+fn is_structural(w: &Word<'_>) -> bool {
+    STRUCTURAL.iter().any(|c| {
+        c.folded == w.folded
+            && (w.raw.is_ascii()
+                || c.accented
+                    .iter()
+                    .any(|a| *a == crate::normalize::nfc_lower(w.raw)))
+    })
+}
+
+/// Từ ghép thường gặp mà một nửa trùng với từ khóa cấu trúc.
+///
+/// Chỉ xét khi nửa kia viết thường: `xã Hội Sơn` là một xã, `xã hội` thì không.
+fn is_half_of_a_common_word(doc: &Doc<'_>, start: usize, end: usize) -> bool {
+    const AFTER: &[(&str, &[&str])] = &[
+        ("xã", &["hội"]),
+        ("bản", &["địa", "thân", "đồ", "quyền", "sắc", "chất"]),
+        (
+            "quan",
+            &["trọng", "hệ", "tâm", "điểm", "chức", "sát", "niệm"],
+        ),
+        ("tổ", &["chức", "quốc", "tiên", "hợp", "ấm"]),
+        (
+            "đường",
+            &["bộ", "sắt", "thủy", "hàng", "không", "lối", "kính"],
+        ),
+    ];
+    const BEFORE: &[(&str, &[&str])] = &[
+        (
+            "bản",
+            &[
+                "cơ", "căn", "văn", "xuất", "phiên", "ấn", "kịch", "nhật", "tư", "biên",
+            ],
+        ),
+        (
+            "quan",
+            &["cơ", "trực", "khách", "chủ", "liên", "tham", "hải"],
+        ),
+    ];
+    // Đọc thẳng chữ kế bên thay vì tìm token: hàm này chạy cho mọi từ khóa trong
+    // văn xuôi, mà `đường` với `xã` thì ở đâu cũng có.
+    let raw = &doc.text[start..end];
+    if let Some((_, next)) = AFTER.iter().find(|(k, _)| *k == raw)
+        && let Some(rest) = doc.text[end..].strip_prefix(' ')
+        && next.iter().any(|n| {
+            rest.strip_prefix(n)
+                .is_some_and(|r| !r.starts_with(char::is_alphanumeric))
+        })
+    {
+        return true;
+    }
+    if let Some((_, prev)) = BEFORE.iter().find(|(k, _)| *k == raw)
+        && let Some(rest) = doc.text[..start].strip_suffix(' ')
+    {
+        let word = rest
+            .rsplit(|c: char| !c.is_alphanumeric())
+            .next()
+            .unwrap_or_default();
+        return prev.contains(&crate::normalize::nfc_lower(word).as_str());
+    }
+    false
 }
 
 /// Nới span sang phải, phủ các token còn thuộc địa chỉ.
@@ -329,9 +400,7 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
         }
         // Dấu chấm kết câu (". " rồi chữ hoa) chấm dứt địa chỉ.
         if gap.contains('.') && gap.contains(' ') && w.capitalized && !w.has_digit {
-            let folded = &w.folded;
-            let known = STRUCTURAL.iter().any(|c| c.folded == *folded)
-                || crate::data::admin_unit_confidence(w.raw) > 0.0;
+            let known = is_structural(w) || crate::data::admin_unit_confidence(w.raw) > 0.0;
             if !known {
                 break;
             }
@@ -349,7 +418,7 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
         let keep = w.capitalized
             || w.all_caps
             || w.has_digit
-            || STRUCTURAL.iter().any(|c| c.folded == w.folded)
+            || is_structural(w)
             || crate::data::admin_unit_confidence(w.raw) > 0.0;
         if !keep {
             break;
@@ -410,7 +479,7 @@ fn extend_left(doc: &Doc<'_>, from: usize) -> usize {
         if w.has_digit && w.folded.chars().count() > 5 {
             break;
         }
-        let structural = STRUCTURAL.iter().any(|c| c.folded == w.folded);
+        let structural = is_structural(w);
         // Một dãy số nhà có thể vỡ thành nhiều token ("25/7"), nên `has_digit`
         // cũng đi qua được mốc — nếu không thì "25" bị bỏ lại ngoài span.
         //

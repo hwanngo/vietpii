@@ -418,6 +418,14 @@ fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         return;
     };
 
+    // `ISBN 0-521-64685-5`: bốn nhóm số mở bằng 0, đúng hình một số cố định.
+    if run.raw.contains('-')
+        && doc
+            .folded(run.start.saturating_sub(12)..run.start)
+            .contains("isbn")
+    {
+        return;
+    }
     // Số tiền viết nhóm nghìn không bao giờ là số điện thoại.
     if run.looks_like_grouped_amount() && info.class != PhoneClass::MobileKnown {
         return;
@@ -444,7 +452,8 @@ fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     let mut rival = 0.0f32;
     let mut rival_kw = None;
     for e in PHONE_RIVALS {
-        if !rival_fits(*e, run) {
+        // Dấu `+` đã nói đây là số quốc tế; số tài khoản không viết như vậy.
+        if !rival_fits(*e, run) || had_plus && *e == Entity::BankAccount {
             continue;
         }
         let (rb, rk) = doc
@@ -763,6 +772,11 @@ fn bank_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
 // Số tài khoản ngân hàng
 // ---------------------------------------------------------------------------
 
+fn opens_with_iso_date(raw: &str) -> bool {
+    let b = raw.as_bytes();
+    b.len() >= 10 && matches!(&b[..2], b"19" | b"20") && b[4] == b'-' && b[7] == b'-'
+}
+
 fn bank_account(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     // `VCB.2026122112345`: tên ngân hàng, dấu chấm, rồi số dính liền là mã giao
     // dịch trong nội dung chuyển khoản. Số tài khoản không viết sau dấu chấm ấy,
@@ -772,6 +786,10 @@ fn bank_account(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         if ["vcb", "tcb"].iter().any(|n| before.ends_with(n)) {
             return;
         }
+    }
+    // `+84…` là số điện thoại, và `2026-12-04 03:18` là dấu thời gian đầu dòng log.
+    if run.left == Some('+') || opens_with_iso_date(run.raw) {
+        return;
     }
     let n = run.digits.len();
     if !(8..=16).contains(&n) {

@@ -21,6 +21,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - **Tên người gõ thường**, khi có nhãn hoặc `thị`/`văn` thế chỗ chữ hoa:
   `em tên là lê thị thu nguyệt`.
 - **Biển xe máy viết như in trên biển**: `29-B1 123.45`.
+- **Bớt báo thừa trên văn xuôi**: ISBN không còn là số điện thoại, `Hoa Kỳ` không
+  còn là tên người, `địa bàn`/`cơ bản`/`nhà xuất bản` không còn mở đầu một địa chỉ,
+  dấu thời gian đầu dòng log không còn là số tài khoản.
 - `VCB`, `TCB`, `ck vào` là nhãn số tài khoản; email có dấu cách cạnh `@` với các
   hộp thư phổ biến.
 

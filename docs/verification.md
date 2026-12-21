@@ -4279,3 +4279,37 @@ tên và 0/69 báo thừa **trên những ca đã nhìn thấy**, không phải 
 Cùng lượt này: biển xe máy `29-B1 123.45`, đúng cách in trên biển thật, trước đây
 không được nhận vì mẫu chỉ biết `29B1`. Không có dấu chấm thì phải có nhãn đứng
 trước, vì `mục 29 B1 12345` trông y hệt.
+
+## 49. So hai bản trên văn xuôi thật (2026-12-21)
+
+Hai bộ đo và mọi bộ bẫy tự viết đều chỉ chứa thứ người viết nghĩ ra. Lần này chạy
+rc.5 và bản mới trên 400 bài Wikipedia tiếng Việt (bộ công khai
+`wikimedia/wikipedia`, bản 20231101.vi, 1,7 MB, không lưu vào kho) rồi đọc các chỗ
+khác nhau. Ngữ liệu không có nhãn, nên đây là **đếm kết quả rồi đọc mẫu**, không
+phải precision.
+
+| | Số kết quả trên 400 bài |
+|---|---|
+| rc.5 | 2.516 |
+| Sau mục 47 và 48 | 2.516 |
+| Sau mục này | 2.166 |
+
+- Cả 21 "số điện thoại" trong ngữ liệu đều là ISBN.
+- Bước khớp từ khóa địa chỉ có xét dấu, bước **nới biên** thì không: `trên địa bàn
+  xã Đoàn Kết` nuốt chữ `bàn` như thể nó là `bản`.
+- `Nhà Xuất bản …, Hà Nội, 2005` ra địa chỉ, và ở vài chỗ nuốt cả tên dịch giả
+  đứng trước. Bỏ nó đi thì bốn tên người thật hiện ra.
+- Chạy trên chính mã nguồn của kho lộ thêm lỗi do mục 47 và 48 gây ra: `nguyên văn
+  trong` thành tên người, `2026-12-04 03` thành số tài khoản, `+84…` mất nhãn điện
+  thoại.
+
+Bộ sinh: precision micro 0,977 → 0,978, ADDRESS 0,930 → 0,931. Bộ viết tay không đổi.
+Tốc độ so với bản liền trước, đo cùng lúc: văn bản dày +0,1%, văn bản thưa +1,9%.
+
+**Đã thử và gỡ:** luật chung "từ khóa không dấu đứng sát một từ thường có dấu thì
+không phải từ khóa" (để bỏ `quan trọng`). Recall ADDRESS tụt 0,927 → 0,907 và cổng
+của bộ sinh chặn lại, vì người ta gõ lẫn có dấu với không dấu ngay trong một địa
+chỉ. Thay bằng danh sách từ ghép cụ thể.
+
+**Còn mở:** nhân vật lịch sử và địa danh nước ngoài mở đầu bằng một họ (`Lai Khê`,
+`Hoàng Hà`) vẫn ra PERSON; văn xuôi kể lịch sử hành chính vẫn ra ADDRESS.
