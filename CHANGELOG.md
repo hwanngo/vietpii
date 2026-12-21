@@ -89,6 +89,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - `vietpii-llm`: tên ngắn do model trả về (`An`) không còn khớp vào giữa `Anh`, `Lang`.
 - Văn bản vốn có sẵn chữ `<PERSON_1>` không còn bị chèn tên người khác khi khôi phục.
 - `restore` chạy theo độ dài thay vì bình phương, và luôn trả cách viết gặp đầu tiên.
+- Số nhà sau từ chỉ nơi chốn được che cùng tên đường (`ra số 7 Trần Cao Vân`); trước đây chỉ
+  tên đường được che, dưới nhãn PERSON. Tên đường ở giao lộ không còn là tên người.
 - Ngày mất trong cáo phó không còn bị gọi là ngày sinh; tên trường (`THCS`, `THPT`) và phần
   số của mã hàng, mã hợp đồng không còn bị báo nhầm.
 - Số nhà nhiều tầng viết thường (`45/3/12 bùi quang là, p12`) được che trọn.

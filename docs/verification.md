@@ -4771,3 +4771,27 @@ chiếu không nhãn vốn dựa vào tên người đứng cạnh.
 
 Không dùng danh sách cho phép thì kết quả giống hệt bản trước trên 45 MB; hai bộ đo và tốc độ
 không đổi.
+
+## 68. Bộ thứ sáu: đơn từ, phạt nguội, nhắn tài xế (2026-12-22)
+
+26 văn bản, 39 nhãn, chấm trước khi sửa gì theo nó. Một nhãn được sửa sau lần chấm đầu:
+`MR` sau tên trên vé máy bay không thuộc tên.
+
+| Đo độc lập | Precision | Recall |
+|---|---|---|
+| rc.5 | 0,919 | 0,872 |
+| Trước khi sửa theo bộ này | 0,949 | 0,949 |
+
+Sau khi sửa: 1,000 và 0,974, không còn là phép đo độc lập.
+
+- `ra số 7 Trần Cao Vân`, `ở 15 Lý Tự Trọng`: nay là ADDRESS kèm số nhà. Phải có từ chỉ nơi
+  chốn đứng trước, vì `cầu thủ số 7 Nguyễn Văn Quyết` là người.
+- `ngã tư Hùng Vương - Nguyễn Trãi`: hai tên đường. Sau tên thứ hai là số điện thoại hoặc dấu
+  mở ngoặc thì vẫn là người liên hệ.
+
+Văn bản thật: năm khác biệt, cả năm đúng. Hai bộ đo không đổi; chậm thêm khoảng 1%.
+
+**Đã gỡ:** nhận `đoạn` và `tuyến` như `ngã tư`. Bỏ dấu thì chúng trùng họ `Đoàn` và chữ
+`tuyển`, làm mất tên người thật trên cả bộ sinh lẫn văn bản thật.
+
+**Còn mở:** tên không họ đứng cạnh số điện thoại, `0868123456 (Thảo Vy)`.

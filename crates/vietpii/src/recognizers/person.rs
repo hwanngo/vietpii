@@ -117,7 +117,8 @@ impl Recognizer for PersonRecognizer {
     }
 
     fn entities(&self) -> &'static [Entity] {
-        &[Entity::Person]
+        // Cả ADDRESS: `ở 15 Lý Tự Trọng` có hình dạng một cái tên.
+        &[Entity::Person, Entity::Address]
     }
 
     fn recognize(&self, doc: &Doc<'_>, out: &mut Vec<Finding>) {
@@ -1075,6 +1076,84 @@ const PLACES_THAT_ARE_ALSO_NAMES: &[&str] = &[
     "ha lan", "thai lan", "la ma", "ma cao", "cao mien", "cao dai", "son tay", "ha tay", "son dong",
 ];
 
+/// `ngã tư Hùng Vương - Nguyễn Trãi`, `giao lộ Lê Văn Sỹ - Trần Huy Liệu`: hai tên đường.
+///
+/// So có dấu: bỏ dấu thì `ngã năm` trùng `Nga Nam`. Không nhận `đoạn` và `tuyến`, vì trong
+/// câu chúng đứng trước tên người thường như đứng trước tên đường.
+fn names_a_junction(doc: &Doc<'_>, span: &std::ops::Range<usize>) -> bool {
+    const JUNCTIONS: &[&str] = &[
+        "ngã ba",
+        "ngã tư",
+        "ngã năm",
+        "ngã sáu",
+        "ngã bảy",
+        "giao lộ",
+        "nút giao",
+        "bùng binh",
+    ];
+    // Cổng rẻ: hầu hết tên người không đứng sau chữ nào trong số này.
+    const LAST: &[&str] = &[
+        "-", "–", "và", "ba", "tư", "năm", "sáu", "bảy", "lộ", "giao", "binh",
+    ];
+    let before = doc.text[..span.start].trim_end_matches(' ');
+    if !LAST.iter().any(|l| before.ends_with(l)) {
+        return false;
+    }
+    let from = super::scan::floor_boundary(doc.text, span.start.saturating_sub(64));
+    let left = doc.text[from..span.start].to_lowercase();
+    let left = &left[left
+        .rfind(['\n', ',', '.', ':', ';', '('])
+        .map_or(0, |i| i + 1)..];
+    let Some(gap) = JUNCTIONS
+        .iter()
+        .filter_map(|c| left.rfind(c).map(|at| left[at + c.len()..].trim()))
+        .min_by_key(|g| g.len())
+    else {
+        return false;
+    };
+    if gap.is_empty() {
+        return true;
+    }
+    // Đường thứ hai. Sau nó là số điện thoại hay dấu mở ngoặc thì đó là người liên hệ.
+    let after = doc.text[span.end..].trim_start_matches(' ');
+    gap.strip_suffix(['-', '–'])
+        .or_else(|| gap.strip_suffix(" và"))
+        .is_some_and(|first| !first.trim().is_empty() && !first.contains(['-', '–']))
+        && !after.starts_with(['-', '–', '(', '/', ':'])
+        && !after.starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// `ra số 7 Trần Cao Vân`, `ở 15 Lý Tự Trọng`: chỗ mở đầu của số nhà.
+///
+/// Phải có từ chỉ nơi chốn đứng trước: `cầu thủ số 7 Nguyễn Văn Quyết` là người.
+fn house_number_before(doc: &Doc<'_>, street: usize) -> Option<usize> {
+    let end = doc.words.partition_point(|w| w.end <= street);
+    let mut at = end.checked_sub(1)?;
+    let number = &doc.words[at];
+    let house = |w: &Word<'_>| w.raw.as_bytes()[0].is_ascii_digit() && w.raw.len() <= 4;
+    let year =
+        number.raw.len() == 4 && (number.raw.starts_with("19") || number.raw.starts_with("20"));
+    if !house(number) || year || &doc.text[number.end..street] != " " {
+        return None;
+    }
+    while at > 0
+        && house(&doc.words[at - 1])
+        && &doc.text[doc.words[at - 1].end..doc.words[at].start] == "/"
+    {
+        at -= 1;
+    }
+    if at > 0 && matches!(doc.words[at - 1].folded, "so" | "sn") {
+        at -= 1;
+    }
+    let place = &doc.words[at.checked_sub(1)?];
+    let start = doc.words[at].start;
+    let known = matches!(
+        place.raw.to_lowercase().as_str(),
+        "ở" | "tại" | "ra" | "đến" | "den" | "tới" | "về" | "ghé" | "trú"
+    );
+    (known && &doc.text[place.end..start] == " ").then_some(start)
+}
+
 fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
     let span = run[0].start..run[run.len() - 1].end;
     let raw = &doc.text[span.clone()];
@@ -1119,6 +1198,21 @@ fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
 
     let ev = Evidence::gather(run);
     let (base, why) = ev.base(run)?;
+    if names_a_junction(doc, &span) {
+        return None;
+    }
+    if let Some(start) = house_number_before(doc, span.start) {
+        return Some(
+            Finding::new(
+                Entity::Address,
+                start..span.end,
+                0.50,
+                &doc.text[start..span.end],
+                NAME,
+            )
+            .note("số nhà và tên đường, sau một từ chỉ nơi chốn"),
+        );
+    }
 
     let mut notes = vec![why];
     let score = base + ev.bonus(&mut notes);
