@@ -611,6 +611,17 @@ fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     };
 
     let (b, note) = boost(doc, Entity::Phone, run);
+    // `0 923 0 97 829`, `0 88 7136 416`: một hàng số liệu mở đầu bằng số không.
+    // `0 9 1 2 …` rời từng chữ số thì vẫn là một số điện thoại.
+    if b == 0.0
+        && run.groups.len() >= 3
+        && run.groups[0] == 1
+        && run.groups.iter().any(|g| *g != 1)
+        && run.groups[1..].iter().any(|g| *g < 2 || *g > 4)
+            | (run.groups[1] < 3 && run.groups[2..].iter().any(|g| *g > 2))
+    {
+        return;
+    }
     // `mã AT-0912345678`: phần số của một mã hàng.
     if b == 0.0
         && let Some(at) = code_prefix(doc, run.start)
@@ -906,6 +917,19 @@ fn old_id_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
 // Thẻ ngân hàng
 // ---------------------------------------------------------------------------
 
+/// `19.11 2.062 163.33261 24`: nhiều con số đứng cạnh nhau, không phải một số chia nhóm.
+///
+/// Cứ mười dãy thì một dãy tình cờ qua được Luhn, nên khi không có nhãn thì cách chia nhóm
+/// phải giống cách người ta viết: một dấu ngăn, và các nhóm (trừ nhóm cuối) đủ dài.
+fn is_a_row_of_figures(run: &DigitRun<'_>, long_enough: impl Fn(usize) -> bool) -> bool {
+    let mut gaps = run.raw.chars().filter(|c| !c.is_ascii_digit());
+    let first = gaps.next();
+    gaps.any(|c| Some(c) != first)
+        || !run.groups[..run.groups.len() - 1]
+            .iter()
+            .all(|g| long_enough(*g))
+}
+
 fn bank_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     let n = run.digits.len();
     // American Express dài **15** số, IIN 34 hoặc 37; mọi mạng thẻ khác dùng
@@ -926,6 +950,9 @@ fn bank_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     // trên dữ liệu sinh có 2 IMEI mở đầu bằng 34/37, và vế này là thứ khiến
     // chúng không bị đổi nhãn.
     if amex && b == 0.0 {
+        return;
+    }
+    if b == 0.0 && !run.digits.starts_with("9704") && is_a_row_of_figures(run, |g| g >= 4) {
         return;
     }
     let mut f = Finding::new(
@@ -1150,6 +1177,12 @@ fn device_id(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     // Sai số kiểm tra mà có nhãn `IMEI` đứng cạnh thì nhiều khả năng là gõ nhầm
     // một chữ số; bỏ qua là để lộ mười bốn chữ số còn lại.
     if !valid && note.is_none() {
+        return;
+    }
+    if b == 0.0
+        && !matches!(run.groups[..], [2, 6, 6, 1] | [6, 2, 6, 1])
+        && is_a_row_of_figures(run, |g| g >= 6)
+    {
         return;
     }
     let mut f = Finding::new(

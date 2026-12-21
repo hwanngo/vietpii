@@ -250,3 +250,33 @@ fn spaced_dates_and_passports_need_their_label() {
         assert!(found(text).is_empty(), "{text:?}: {:?}", found(text));
     }
 }
+
+/// Một hàng số liệu tình cờ qua được Luhn không phải số thẻ, IMEI hay số điện thoại.
+#[test]
+fn a_row_of_figures_is_not_an_identifier() {
+    for text in [
+        "173.108 161.922366 89.87",
+        "19.11 2.062 163.33261 24.7131",
+        "111.09230 111.49 43.408337 80",
+        "0 923 0 97 829 7 2209",
+        "0 88 7136 416 66",
+    ] {
+        assert!(found(text).is_empty(), "{text:?}: {:?}", found(text));
+    }
+    // Cách chia nhóm có thật thì vẫn nhận, không cần nhãn.
+    for (text, e) in [
+        ("4111 1111 1111 1111", Entity::BankCard),
+        ("4111-1111-1111-1111", Entity::BankCard),
+        ("35 693803 564380 9", Entity::DeviceId),
+        ("35-693803-564380-9", Entity::DeviceId),
+        ("0 912 345 678", Entity::Phone),
+        ("0 9 1 2 3 4 5 6 7 8", Entity::Phone),
+    ] {
+        has(text, &[(e, text)]);
+    }
+    // Có nhãn thì chia nhóm thế nào cũng được.
+    has(
+        "thẻ 411 11111 1111 1111",
+        &[(Entity::BankCard, "411 11111 1111 1111")],
+    );
+}

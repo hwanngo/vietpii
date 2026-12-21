@@ -5017,3 +5017,24 @@ ngày (`15/03/1985/0987654321`); `_NS:`.
 
 Hai bộ đo, bảy bộ văn bản và văn bản thật không đổi một kết quả nào. Tốc độ: thưa chậm thêm
 khoảng 1%, dày 0,6%. Các gói Python, wasm, Ruby, .NET, Go, Java đạt ở bản của mục 75.
+
+## 77. Báo thừa trên văn bản toàn số (2026-12-22)
+
+Các mục 73–76 toàn nới để bắt nhiều hơn, nên ở đây đo chiều ngược lại: 6.800 văn bản sinh ngẫu nhiên
+không có PII, 17 loại (bảng số liệu, hóa đơn, mã đơn, log, số thập phân, xổ số, điều luật…).
+
+| | Báo thừa |
+|---|---|
+| rc.5 | 451 |
+| Mục 73 | 451 |
+| Mục 76 | 333 |
+| Nay | 102 |
+
+Các luật nới không làm tăng báo thừa, mà làm giảm: số tiền thôi bị nối thành "số thẻ". Phần sửa
+thêm ở đây: khi không có nhãn, số thẻ và IMEI phải chia nhóm như cách người ta viết, vì cứ mười
+dãy thì một dãy tình cờ qua được Luhn (`19.11 2.062 163.33261 24` từng ra BANK_CARD). Có nhãn thì
+chia nhóm thế nào cũng được. Số điện thoại mở đầu bằng nhóm một chữ số cũng vậy, nên thêm một
+ISBN trên Wikipedia (`0-7432-4899-6`) thôi bị che. Số ca lọt ở mục 73, 75 và 76 không tăng.
+
+**Còn lại 102:** gần nửa là hai giải xổ số đứng cạnh nhau (`07807 89916`), giống hệt số di động
+viết 5-5; còn lại là mã đơn, mã bản dựng tình cờ đúng dạng số di động hoặc số định danh.
