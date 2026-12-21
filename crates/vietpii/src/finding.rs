@@ -194,8 +194,36 @@ fn drop_contained(mut findings: Vec<Finding>) -> Vec<Finding> {
 /// Sau bước 1 không còn kết quả nào bao trùm kết quả nào, nên tập đã nhận luôn
 /// rời nhau và chỉ hai kết quả kề nhau mới có thể chồng lấn một ứng viên mới.
 /// Dùng `BTreeMap` theo `start` để tìm hai cái kề đó trong `O(log n)`.
-fn keep_best_of_overlaps(mut findings: Vec<Finding>) -> Vec<Finding> {
-    findings.sort_by(|a, b| {
+fn keep_best_of_overlaps(findings: Vec<Finding>) -> Vec<Finding> {
+    // `findings` đã sắp theo `start`. Hầu hết không chồng lên ai, nên chỉ từng nhóm chồng
+    // nhau mới phải xếp hạng; hai nhóm rời nhau không ảnh hưởng gì tới nhau.
+    let mut keep = vec![true; findings.len()];
+    let mut from = 0;
+    while from < findings.len() {
+        let mut end = findings[from].end;
+        let mut to = from + 1;
+        while to < findings.len() && findings[to].start < end {
+            end = end.max(findings[to].end);
+            to += 1;
+        }
+        if to - from > 1 {
+            pick_from_group(&findings[from..to], &mut keep[from..to]);
+        }
+        from = to;
+    }
+    findings
+        .into_iter()
+        .zip(keep)
+        .filter_map(|(f, k)| k.then_some(f))
+        .collect()
+}
+
+/// Trong một nhóm chồng nhau, giữ cái điểm cao trước rồi loại những cái chồng lên nó.
+fn pick_from_group(findings: &[Finding], keep: &mut [bool]) {
+    keep.fill(false);
+    let mut order: Vec<usize> = (0..findings.len()).collect();
+    order.sort_by(|&a, &b| {
+        let (a, b) = (&findings[a], &findings[b]);
         // `Entity::Url` xét SAU CÙNG, bất kể điểm. Bỏ nó khỏi vai trò container ở
         // `drop_contained` là chưa đủ: nó vẫn tranh chỗ ở đây theo điểm, và điểm
         // của nó cố định 0,70. Nên mọi PII chấm dưới 0,70 nằm trong URL vẫn biến
@@ -216,9 +244,9 @@ fn keep_best_of_overlaps(mut findings: Vec<Finding>) -> Vec<Finding> {
     });
 
     let mut taken: BTreeMap<usize, usize> = BTreeMap::new();
-    let mut kept: Vec<Finding> = Vec::with_capacity(findings.len());
 
-    for f in findings {
+    for i in order {
+        let f = &findings[i];
         // Kết quả đã nhận có `start` lớn nhất mà không vượt `f.start`.
         if let Some((_, &end)) = taken.range(..=f.start).next_back() {
             if end > f.start {
@@ -232,11 +260,8 @@ fn keep_best_of_overlaps(mut findings: Vec<Finding>) -> Vec<Finding> {
             }
         }
         taken.insert(f.start, f.end);
-        kept.push(f);
+        keep[i] = true;
     }
-
-    kept.sort_by_key(|f| (f.start, f.end));
-    kept
 }
 
 #[cfg(test)]

@@ -181,7 +181,7 @@ bảng này một chút. Bộ dữ liệu không được sửa để lộ ra co
 |---|---|---|---|
 | F1 thực thể có cấu trúc | ≥ 0,95 | 1,000 sinh · **0,769–1,000 viết tay** | ⚠️ đạt trên dữ liệu sinh, chưa đạt trên bộ viết tay (`EMAIL` và `HEALTH_INSURANCE` đã đạt tuyệt đối) |
 | F1 tên người và địa chỉ | ≥ 0,80 | 0,957 / 0,929 sinh · 0,948 / 0,944 viết tay | ✅ (chưa cần mô hình) |
-| Thông lượng, chỉ-luật | ≥ 50 MB/s mỗi nhân | **≈ 50** văn xuôi · 15,6 dày | ⚠️ sát vạch: hai lần chạy cho 49,92–50,03 MB/s, nên bộ đo không phân biệt được "vừa đạt" với "vừa hụt" |
+| Thông lượng, chỉ-luật | ≥ 50 MB/s mỗi nhân | **≈ 60** văn xuôi · 17,8 dày | ✅ trên M1 Max (2026-12-22) |
 
 ## Cách tính
 

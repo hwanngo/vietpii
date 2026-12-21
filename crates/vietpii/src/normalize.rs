@@ -16,6 +16,7 @@
 //! ```
 
 use std::ops::Range;
+use std::sync::LazyLock;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::{decompose_canonical, decompose_compatible, is_combining_mark};
 
@@ -131,7 +132,12 @@ impl TokenScan {
             start: os,
             end: oe,
         } = c;
-        if nc.is_alphanumeric() {
+        let word_char = if nc.is_ascii() {
+            nc.is_ascii_alphanumeric()
+        } else {
+            nc.is_alphanumeric()
+        };
+        if word_char {
             // Dấu nháy chỉ nối khi sau nó còn **chữ**. Sau nó là chữ số thì nó
             // là dấu ngăn, và chữ số ấy mở một token mới.
             if self.open && self.pending_apostrophe && !nc.is_alphabetic() {
@@ -224,6 +230,7 @@ fn strip_char(c: char) -> Option<char> {
 /// Khoảng ba phần mười ký tự của văn xuôi tiếng Việt mang dấu, nên khác biệt ấy
 /// đo được **14,9 ms trên 2 MB** — hơn một phần năm toàn bộ thời gian phân tích.
 /// Xem mục 44 của `docs/verification.md`.
+#[inline(always)]
 fn strip_char_cased(c: char) -> Option<(char, char)> {
     // Lối tắt cho ASCII. Không phải tối ưu hoá sớm: ngữ liệu đo thực tế gần như
     // toàn ASCII, và mỗi phép kiểm phía dưới (dấu kết hợp, không hiện hình,
@@ -232,6 +239,36 @@ fn strip_char_cased(c: char) -> Option<(char, char)> {
     if c.is_ascii() {
         return Some((c, c.to_ascii_lowercase()));
     }
+    // Chữ có dấu của tiếng Việt nằm trọn trong hai khối này, và phân rã từng ký tự
+    // theo bảng Unicode từng chiếm khoảng một phần mười thời gian phân tích.
+    let i = c as usize;
+    if i < LATIN_END {
+        STRIPPED.0[i]
+    } else if (VIET_START..VIET_END).contains(&i) {
+        STRIPPED.1[i - VIET_START]
+    } else {
+        strip_by_unicode(c)
+    }
+}
+
+const LATIN_END: usize = 0x370;
+const VIET_START: usize = 0x1E00;
+const VIET_END: usize = 0x1F00;
+
+/// Kết quả của [`strip_by_unicode`] tính sẵn cho Latin, dấu kết hợp, và Latin mở rộng.
+#[allow(clippy::type_complexity)]
+static STRIPPED: LazyLock<(
+    [Option<(char, char)>; LATIN_END],
+    [Option<(char, char)>; VIET_END - VIET_START],
+)> = LazyLock::new(|| {
+    let at = |i: usize| char::from_u32(i as u32).and_then(strip_by_unicode);
+    (
+        std::array::from_fn(at),
+        std::array::from_fn(|i| at(VIET_START + i)),
+    )
+});
+
+fn strip_by_unicode(c: char) -> Option<(char, char)> {
     if is_combining_mark(c) || is_invisible(c) {
         return None;
     }
@@ -423,28 +460,36 @@ impl Normalized {
                     }
                 }
             }
-            let c = original[i..].chars().next().expect("biên ký tự hợp lệ");
-            if let Some((base, lower)) = strip_char_cased(c) {
-                let (s, e) = (i as u32, (i + c.len_utf8()) as u32);
-                let ns = text.len() as u32;
-                text.push(lower);
-                for _ in ns as usize..text.len() {
-                    starts.push(s);
-                    ends.push(e);
-                }
-                scan.feed(
-                    Emitted {
-                        norm: lower,
-                        base,
-                        nstart: ns,
-                        nend: text.len() as u32,
-                        start: s,
-                        end: e,
-                    },
-                    &mut tokens,
-                );
+            let b = bytes[i];
+            let (base, lower, len) = if b.is_ascii() {
+                (b as char, b.to_ascii_lowercase() as char, 1)
+            } else {
+                let c = original[i..].chars().next().expect("biên ký tự hợp lệ");
+                let Some((base, lower)) = strip_char_cased(c) else {
+                    i += c.len_utf8();
+                    continue;
+                };
+                (base, lower, c.len_utf8())
+            };
+            let (s, e) = (i as u32, (i + len) as u32);
+            let ns = text.len() as u32;
+            text.push(lower);
+            for _ in 0..lower.len_utf8() {
+                starts.push(s);
+                ends.push(e);
             }
-            i += c.len_utf8();
+            scan.feed(
+                Emitted {
+                    norm: lower,
+                    base,
+                    nstart: ns,
+                    nend: text.len() as u32,
+                    start: s,
+                    end: e,
+                },
+                &mut tokens,
+            );
+            i += len;
         }
         scan.finish(&mut tokens);
 
@@ -613,6 +658,13 @@ pub fn fold(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_lookup_table_agrees_with_unicode_everywhere() {
+        for c in ('\0'..=char::MAX).filter(|c| !c.is_ascii()) {
+            assert_eq!(strip_char_cased(c), strip_by_unicode(c), "{c:?}");
+        }
+    }
 
     #[test]
     fn strips_vietnamese_diacritics() {

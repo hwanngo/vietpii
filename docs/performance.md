@@ -11,30 +11,18 @@ cargo test -p vietpii --release profile_stages -- --ignored --nocapture
 MacBook Pro M1 Max, **một nhân**, chế độ chỉ-luật. Criterion báo theo MiB/s; cột
 dưới đã đổi sang MB/s.
 
-| Phép đo | MiB/s | MB/s | bản trước |
+| Phép đo (2026-12-22) | MiB/s | MB/s | bản trước |
 |---|---:|---:|---:|
-| `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 47,64 | **≈ 50** | 27,7 |
-| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 14,90 | 15,6 | 12,7 |
-| `redact` + bí danh | 12,46 | 13,1 | 11,0 |
-| chuẩn hóa **cộng tách token** | 117,8 | 123,5 | không so được |
-| chỉ khâu bỏ dấu | 272,2 | 285,4 | 301,3 |
-| dựng engine | — | 0,48 µs | 0,48 µs |
+| `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 57,2 | **≈ 60** | 49,8 |
+| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 17,0 | 17,8 | 15,5 |
+| `redact` + bí danh | 15,0 | 15,7 | 13,1 |
+| chuẩn hóa cộng tách token | 165,9 | 174,0 | 123,5 |
+| chỉ khâu bỏ dấu | 444,8 | 466,4 | 285,4 |
+| dựng engine | — | 0,48 µs (đo trước đó) | 0,48 µs |
 
-Mục tiêu thiết kế là **≥ 50 MB/s mỗi nhân**. Hai lần chạy Criterion cho khoảng
-tin cậy **49,92–50,03 MB/s**, tức bộ đo **không phân biệt được "vừa đạt" với
-"vừa hụt"**. Đừng đọc nó thành "đạt mục tiêu rồi, xong". Trên máy khác hay với
-ngữ liệu khác nó sẽ rơi xuống dưới, và bảng mục tiêu ở `docs/evaluation.md` ghi
-nó bằng ⚠️ chứ không phải ✅.
-
-Dòng "chuẩn hóa cộng tách token" không so trực tiếp được với bản trước, vì hai
-khâu ấy nay là **một** và bench chỉ đo mỗi khâu riêng cái đầu (172,3 MB/s). Phép
-so cùng cơ sở nằm ở bảng "Thời gian đi đâu" dưới đây, đo cả hai trên cùng một
-ngữ liệu: **35,4 ms xuống 20,9 ms**.
-
-`fold` **chậm đi 5,4%** (301,3 → 285,4). Đó là giá của việc `strip_char` nay gọi
-qua `strip_char_cased` và trả về một cặp ký tự thay vì một. Thử gắn `#[inline]`
-cho hàm bao thì chỉ lấy lại được 0,35%, nên đã bỏ: giữ một thuộc tính không làm
-gì chỉ tổ khiến người đọc sau phải đi hỏi vì sao nó ở đó.
+Mục tiêu thiết kế là **≥ 50 MB/s mỗi nhân**. Nay vượt khoảng 20% trên máy này; trên máy
+khác hay với ngữ liệu khác thì con số sẽ khác. Xem mục cuối trang về bốn thay đổi đã đưa nó
+từ 49,8 lên 60.
 
 ```bash
 cargo bench -p vietpii --bench throughput
@@ -422,3 +410,21 @@ DFA; chữ Latin dựng sẵn thì vốn đã ở dạng NFC, nên bỏ qua phé
 
 Giá phải trả, đo bằng CLI trên một câu ngắn: khởi động 4,7 → 5,6 ms, bộ nhớ 5,8 →
 6,4 MB. Kết quả trên 1.800 văn bản thật không khác một chỗ nào.
+
+## Bốn chỗ tốn thời gian mà không ai để ý (2026-12-22)
+
+Lấy mẫu CPU rồi quy về từng dòng mã (`sample` cộng `atos -i`), vì phần lớn thời gian nằm
+trong một hàm đã gộp nhiều hàm con.
+
+| Thay đổi | Thưa | Dày |
+|---|---:|---:|
+| Trước | 41,5 ms | 134,0 ms |
+| Bỏ dấu bằng bảng tra tính sẵn; lối riêng cho ASCII trong vòng chuẩn hóa | 35,4 | 129,9 |
+| Tìm `P5`, `Q7` từ các dãy số, không duyệt mọi từ; sắp chỉ số thay vì sắp bản ghi | 34,9 | 127,3 |
+| Chỉ xếp hạng trong từng nhóm kết quả chồng nhau, không sắp cả danh sách | 34,2 | 116,5 |
+
+Số tốt nhất của mỗi lần chạy, 2 MiB. Criterion xác nhận: thưa −17,0%, dày −13,1%.
+
+**Kết quả không đổi một byte nào**: đầu ra JSON, gồm cả điểm và lời giải thích, giống hệt
+bản trước trên 55 MB (văn bản thật, bộ viết tay, bộ sinh, và văn bản bị làm hỏng ngẫu nhiên),
+hơn 1,2 triệu kết quả. Bảng tra được test đối chiếu với cách tính cũ trên toàn bộ Unicode.

@@ -438,9 +438,8 @@ số liệu thật — xem [`docs/evaluation.md`](docs/evaluation.md).
 Ba lớp canh bất biến về span: unit test, property test và fuzz — lần chạy gần
 nhất 2,38 triệu lượt không có panic nào ([`docs/fuzzing.md`](docs/fuzzing.md)).
 
-Thông lượng: **≈ 50 MB/s** một nhân trên văn xuôi mật độ PII thực tế, 15,6 MB/s
-trên văn bản dày đặc PII. Mục tiêu thiết kế là 50 MB/s, và số đo nằm **sát vạch**
-(49,92–50,03 qua hai lần chạy), nên đừng coi là đã vượt — xem
+Thông lượng: **≈ 60 MB/s** một nhân trên văn xuôi mật độ PII thực tế, 17,8 MB/s
+trên văn bản dày đặc PII, đo trên M1 Max. Mục tiêu thiết kế là 50 MB/s — xem
 [`docs/performance.md`](docs/performance.md).
 
 Bộ nhớ: đỉnh khoảng **40 lần kích thước đầu vào** trên văn bản dày PII, tuyến
@@ -537,8 +536,6 @@ thử nghiệm do chính tổ chức thẻ công bố.
   "prerelease nào", và để nó mắc ở bản cũ nhất, hỏng nhất là lựa chọn tệ nhất
   trong các lựa chọn. Khi `0.1.0` ổn định lên chợ thì job sẽ tự gắn `latest` và
   chỗ này hết là ngoại lệ.
-- Thông lượng **sát vạch** mục tiêu chứ chưa vượt: ba lần chạy cho 49,92–50,13
-  MB/s quanh đích 50, tức bộ đo không phân biệt được "vừa đạt" với "vừa hụt".
 - Đỉnh bộ nhớ **41,3×** đầu vào. Hướng hạ tiếp theo — nén bảng ánh xạ
   byte-sang-byte của `Normalized` — **chưa đo**, và nó đổi `to_original` từ O(1)
   sang O(log n) ([`docs/performance.md`](docs/performance.md)).

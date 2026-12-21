@@ -690,8 +690,14 @@ fn glued_house_number(doc: &Doc<'_>, start: usize) -> usize {
 
 /// `P5`, `Q7`, `F12`: phường, quận viết liền số. Chỉ chữ hoa.
 fn glued_levels(doc: &Doc<'_>, out: &mut Vec<Sig>) {
-    for (i, w) in doc.words.iter().enumerate() {
-        if !w.has_digit || w.raw.len() > 3 {
+    for run in doc.runs {
+        // Đi từ các dãy số, vì chúng ít hơn hẳn các từ.
+        if run.raw.len() > 2 || !matches!(run.left, Some('P' | 'Q' | 'F')) {
+            continue;
+        }
+        let i = doc.words.partition_point(|w| w.end < run.end);
+        let Some(w) = doc.words.get(i) else { break };
+        if w.end != run.end || w.start + 1 != run.start {
             continue;
         }
         // Phải có số nhà ở trước (`56/12 Nguyễn Thượng Hiền P5`) hoặc nằm giữa hai dấu
@@ -703,12 +709,10 @@ fn glued_levels(doc: &Doc<'_>, out: &mut Vec<Sig>) {
         if !numbered && !listed {
             continue;
         }
-        let b = w.raw.as_bytes();
-        if matches!(b[0], b'P' | b'Q' | b'F')
-            && b.len() >= 2
-            && b[1..].iter().all(u8::is_ascii_digit)
-            // `Q1/2026`, `Q1 2026` là quý.
-            && !doc.text[w.end..].trim_start_matches([' ', '/', '-', '.']).starts_with("20")
+        // `Q1/2026`, `Q1 2026` là quý.
+        if !doc.text[w.end..]
+            .trim_start_matches([' ', '/', '-', '.'])
+            .starts_with("20")
         {
             out.push(Sig {
                 start: w.start,
