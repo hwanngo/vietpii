@@ -57,6 +57,8 @@ fn a_quantity_or_a_year_is_not_a_house_number() {
         ("mua 12 cái áo, quận 1 có bán", "12"),
         ("Tết 2024 vừa qua, thành phố Đà Nẵng", "2024"),
         ("gồm 7 tổng, 62 xã", "7 tổng"),
+        ("gồm 49 động, 15 huyện", "49"),
+        ("Trường có 13 Khoa, 9 Phòng ban", "13"),
     ] {
         for a in addresses(text) {
             assert!(!a.contains(not_in), "{text}: {a}");

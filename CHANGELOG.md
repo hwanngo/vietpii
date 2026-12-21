@@ -26,6 +26,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   dấu thời gian đầu dòng log không còn là số tài khoản.
 - **Nhanh hơn 12–15%** nhờ dựng bảng từ khóa thành DFA; khởi động chậm thêm khoảng 1 ms.
 - `Phó Bí thư`, `Đại học Y Dược`, `sông Hoàng Hà`, `Nguyên Đán` không còn là tên người.
+- **Vá rò: họ Chu, họ Ma** (`Chu Song Tuyền`, `Ma Thanh Đạt`) không còn bị cắt khỏi
+  tên như xưng hô `chú`, `má`.
+- IMEI có nhãn vẫn được nhận khi sai số kiểm tra.
 - **Vá rò: số nhà và tên đường gõ thường** (`12 lê lợi, quận 1`) nay nằm trong
   ADDRESS. Trước đây chỉ `quận 1` được che.
 - **Địa chỉ dừng đúng chỗ câu văn đi tiếp**: `tỉnh Bình Định đã yêu cầu các` không

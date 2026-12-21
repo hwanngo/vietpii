@@ -368,6 +368,21 @@ fn trims_as_leading_filler(w: &[Word<'_>], i: usize, end: usize) -> bool {
         return false;
     }
 
+    // Chốt "viết đúng một cái họ": `Chu Song Tuyền`, `Ma Thanh Đạt`. Xưng hô viết
+    // là `Chú`, `Má`, nên dấu phân biệt được. Không cắt khi ngay sau đã là một họ
+    // (`Chu Nguyen Van An`). `Ông` thì chính tả giống hệt xưng hô, mà họ Ông
+    // hiếm hơn nhiều, nên vẫn cắt: phần tên đứng sau vẫn được che.
+    if honorific
+        && end - i >= 3
+        && surname_confidence_folded(tok.folded, tok.raw) >= MIN_DICT_CONFIDENCE
+        && !leads_with_surname(&w[i + 1..end])
+        && ((i + 1..end).all(|k| is_name_component(w, k))
+            || w[i + 1..end].iter().any(|x| !x.raw.is_ascii()))
+        && tok.folded != "ong"
+    {
+        return false;
+    }
+
     // Chốt "nháy đơn tại token": chính nó là thành tố tên có nháy đơn
     // (`H'Hen`, `K'Brồi`), nên không phải từ dẫn.
     if has_apostrophe(tok) {
@@ -827,6 +842,9 @@ const NOT_PEOPLE: &[&str] = &[
     "do thai",
     "chau a",
     "chau uc",
+    "chau dai duong",
+    "chau nam cuc",
+    "chau my la",
     "nhan vien",
     "nguyen dan",
     "nguyen mong",
@@ -834,6 +852,52 @@ const NOT_PEOPLE: &[&str] = &[
     "hoang de",
     "hoa kieu",
 ];
+
+/// Từ ghép mở đầu bằng `Ma`, `Chu`, hai họ cũng là `mã` và `chủ` gõ không dấu.
+/// Ba âm tiết thì chắc chắn, hai âm tiết còn có thể là tên (`Chu Kỳ Anh`) nên chỉ
+/// loại khi không có nhãn chỉ người đứng cạnh.
+const SURELY_COMPOUNDS: &[&str] = &[
+    "ma don hang",
+    "ma khach hang",
+    "ma nhan vien",
+    "ma so thue",
+    "ma van don",
+    "ma san pham",
+    "ma giao dich",
+    "ma hoa don",
+    "ma giam gia",
+    "ma xac nhan",
+    "ma hop dong",
+    "ma ho so",
+    "ma sinh vien",
+    "ma hoc sinh",
+    "ma benh nhan",
+    "chu tai khoan",
+    "chu dau tu",
+    "chu ho kinh",
+];
+const LIKELY_COMPOUNDS: &[&str] = &[
+    "ma tran",
+    "ma tuy",
+    "ma sat",
+    "ma thuat",
+    "chu ky",
+    "chu trinh",
+    "chu dao",
+    "chu vi",
+    "chu toan",
+    "chu cap",
+];
+
+/// `folded` mở đầu bằng một cụm trong `list`, dừng đúng ranh giới từ.
+fn opens_with_any(folded: &str, list: &[&str]) -> bool {
+    matches!(folded.get(..2), Some("ma" | "ch"))
+        && list.iter().any(|c| {
+            folded
+                .strip_prefix(c)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        })
+}
 
 /// `Phó Chủ tịch`, `Phó Tổng Tham mưu trưởng`: chữ sau viết thường nên dãy chỉ còn
 /// một mẩu chức danh, mà `Phó` cũng là một họ.
@@ -892,6 +956,7 @@ fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
     if ADMIN_UNITS.contains(folded)
         || NOT_PEOPLE.contains(&folded)
         || is_a_job_title_or_faculty(run)
+        || opens_with_any(folded, SURELY_COMPOUNDS)
     {
         return None;
     }
@@ -922,7 +987,10 @@ fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
     let (boost, which) = doc
         .ctx
         .boost(Entity::Person, span.clone(), LEFT_WINDOW, RIGHT_WINDOW);
-    if boost == 0.0 && PLACES_THAT_ARE_ALSO_NAMES.contains(&folded) {
+    if boost == 0.0
+        && (PLACES_THAT_ARE_ALSO_NAMES.contains(&folded)
+            || opens_with_any(folded, LIKELY_COMPOUNDS))
+    {
         return None;
     }
     if let Some(k) = which {

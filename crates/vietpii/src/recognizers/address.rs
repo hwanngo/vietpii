@@ -304,6 +304,13 @@ fn reads_as_prose(gap: &str) -> bool {
     {
         return true;
     }
+    // `…, TP Nghệ An, người đại diện Pho Phu Thong`: `Pho` là họ, không phải phố.
+    if ["đại diện", "dai dien", "liên hệ", "lien he"]
+        .iter()
+        .any(|w| gap.contains(w))
+    {
+        return true;
+    }
     const FUNCTION_WORDS: &[&str] = &[
         "đã", "là", "để", "với", "những", "được", "về", "trong", "tại", "như", "này", "sẽ", "có",
         "nằm", "cách", "từ", "đến", "một", "bao", "của", "trên", "gồm", "ở", "đang", "phải",
@@ -476,12 +483,17 @@ fn is_a_year(number: &str) -> bool {
 fn opens_with_a_street(doc: &Doc<'_>, start: usize, raw_start: usize) -> Option<usize> {
     let head = doc.text[start..raw_start].trim_end();
     let street = head.strip_suffix(',')?;
+    // `số 301 Trương Vương, Bắc Kạn`.
+    let street = ["số ", "Số ", "SỐ ", "so ", "So "]
+        .iter()
+        .find_map(|label| street.strip_prefix(label))
+        .unwrap_or(street);
     let (number, name) = street.split_once(' ')?;
     (number.len() <= 8
         && !is_a_year(number)
         && number.starts_with(|c: char| c.is_ascii_digit())
         && !name.contains([',', '.', ':'])
-        && (1..=4).contains(&name.split(' ').count())
+        && (2..=4).contains(&name.split(' ').count())
         && name.chars().all(|c| c.is_alphabetic() || c == ' '))
     .then_some(start)
 }
@@ -602,7 +614,8 @@ fn lowercase_street(doc: &Doc<'_>, first: usize) -> Option<usize> {
                 start = p.start;
             }
             let number = &doc.text[start..w.end];
-            if names == 0
+            // Một âm tiết thì thường là số đếm: `49 động, 15 huyện`.
+            if names < 2
                 || number.len() > 8
                 || is_a_year(number)
                 || !number.starts_with(|c: char| c.is_ascii_digit())

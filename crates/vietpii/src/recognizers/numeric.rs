@@ -919,21 +919,31 @@ fn driver_license(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
 /// IMEI tự đứng được nhờ chữ số kiểm tra, nên **không cần từ khóa** — nhưng vẫn
 /// được cộng điểm khi có.
 fn device_id(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
-    if !crate::validate::is_imei(&run.digits) {
+    if run.digits.len() != 15 {
         return;
     }
     if run.looks_like_grouped_amount() || followed_by_currency(doc, run) {
         return;
     }
+    let valid = crate::validate::is_imei(&run.digits);
     let (b, note) = boost(doc, Entity::DeviceId, run);
+    // Sai số kiểm tra mà có nhãn `IMEI` đứng cạnh thì nhiều khả năng là gõ nhầm
+    // một chữ số; bỏ qua là để lộ mười bốn chữ số còn lại.
+    if !valid && note.is_none() {
+        return;
+    }
     let mut f = Finding::new(
         Entity::DeviceId,
         run.start..run.end,
-        (0.60 + b).clamp(0.0, 1.0),
+        (if valid { 0.60 } else { 0.25 } + b).clamp(0.0, 1.0),
         run.raw,
         NAME,
     )
-    .note("IMEI: 15 chữ số, qua được thuật toán Luhn");
+    .note(if valid {
+        "IMEI: 15 chữ số, qua được thuật toán Luhn"
+    } else {
+        "15 chữ số có nhãn thiết bị, nhưng sai số kiểm tra Luhn"
+    });
     if let Some(x) = note {
         f = f.note(x);
     }

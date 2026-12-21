@@ -4390,3 +4390,29 @@ Kiểm thêm bằng 12 địa chỉ bịa × 5 cách gõ × 5 câu nhắn: đún
 
 **Còn mở:** số nhà và tên đường viết thường mà không có dấu phẩy (`12 lê lợi q1`), và
 tên đường đứng một mình không có quận hay phường.
+
+## 53. Họ Chu và họ Ma bị cắt như xưng hô (2026-12-21)
+
+Đối chiếu 12.000 mẫu của bộ sinh theo từng loại lỗi thì phần PERSON còn sai gần như chỉ
+có một nguyên nhân: họ trùng xưng hô khi bỏ dấu. `Chu Song Tuyền` bị cắt chữ `Chu` như
+thể là `chú`, và phần còn lại đôi khi xuống dưới ngưỡng, mất cả tên.
+
+| Khớp đúng biên | Trước | Sau |
+|---|---|---|
+| Bộ viết tay, micro F1 | 0,950 | 0,952 |
+| Bộ viết tay, DEVICE_ID recall | 0,875 | 1,000 |
+| Bộ sinh, PERSON F1 | 0,957 | 0,984 |
+| Bộ sinh, micro F1 | 0,986 | 0,994 |
+
+Bộ sinh rút họ từ một danh sách phẳng nên họ Chu và Ma dày hơn ngoài đời; mức tăng
+trên văn bản thật nhỏ hơn con số này. Trên trích đoạn Wikipedia, phần được thêm là
+`Chu Ân Lai`, `Châu Phong Hòa`, `Chu Đôn Di`.
+
+- **IMEI có nhãn mà sai số kiểm tra** nay vẫn được nhận, điểm thấp hơn. Không có nhãn
+  thì vẫn bỏ.
+- `mã`, `chủ`, `châu` gõ không dấu mở đầu nhiều từ ghép (`Ma Don Hang`, `Chu Kỳ Thanh
+  Toán`, `Châu Đại Dương`), nên kèm theo danh sách loại trừ.
+
+**Đã thử rồi gỡ:** giữ chữ `Ông` khi nó đứng sau dấu hai chấm. Bộ sinh lên thêm 0,002,
+nhưng ngoài đời `Người nhận: Ông Minh Tuấn` hầu như luôn là xưng hô, không phải họ Ông.
+Phần tên phía sau vẫn được che trong phần lớn trường hợp.
