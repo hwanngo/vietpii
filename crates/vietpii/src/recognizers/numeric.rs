@@ -788,6 +788,23 @@ fn opens_with_iso_date(raw: &str) -> bool {
     b.len() >= 10 && matches!(&b[..2], b"19" | b"20") && b[4] == b'-' && b[7] == b'-'
 }
 
+/// `19.09.2012`, `1998-1999`: ngân hàng được nhắc tới gần đó, còn số là thời gian.
+fn is_a_date_or_year_range(run: &DigitRun<'_>) -> bool {
+    let year = |y: &str| y.starts_with("19") || y.starts_with("20");
+    let d = &run.digits;
+    match run.groups[..] {
+        [4, 4] => year(&d[..4]) && year(&d[4..]),
+        [1 | 2, 1 | 2, 4] => {
+            let (day, month) = (run.groups[0], run.groups[1]);
+            let n = |r: std::ops::Range<usize>| d[r].parse::<u32>().unwrap_or(0);
+            (1..=31).contains(&n(0..day))
+                && (1..=12).contains(&n(day..day + month))
+                && year(&d[day + month..])
+        }
+        _ => false,
+    }
+}
+
 fn bank_account(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     // `VCB.2026122112345`: tên ngân hàng, dấu chấm, rồi số dính liền là mã giao
     // dịch trong nội dung chuyển khoản. Số tài khoản không viết sau dấu chấm ấy,
@@ -799,7 +816,7 @@ fn bank_account(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         }
     }
     // `+84…` là số điện thoại, và `2026-12-04 03:18` là dấu thời gian đầu dòng log.
-    if run.left == Some('+') || opens_with_iso_date(run.raw) {
+    if run.left == Some('+') || opens_with_iso_date(run.raw) || is_a_date_or_year_range(run) {
         return;
     }
     let n = run.digits.len();

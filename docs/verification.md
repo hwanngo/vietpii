@@ -4442,3 +4442,29 @@ Văn bản có ký tự ẩn thật, kể cả chỉ một dấu BOM ở đầu,
 
 **Còn mở:** `0912/345/678`, `0912_345_678`, email có dấu cách quanh `@` và quanh dấu chấm,
 `stk1903…vcb`, `sđt0912…zalo0987…`, biển số có `_` dính đuôi.
+
+## 55. Kiểm lại trên văn bản thật chưa xem (2026-12-21)
+
+Các luật của mục 49 và 50 được chỉnh trên một phần tin tức và Wikipedia, nên phải thử
+trên phần khác: 1.200 đoạn mới, khoảng 4,5 MB. Hiệu quả vẫn còn: số dãy bị nhận nhầm là
+điện thoại 72 → 2 so với rc.5, ADDRESS trong tin tức 317 → 164.
+
+Đọc 164 + 459 kết quả ADDRESS còn lại thì đa số không phải chỗ ở của ai:
+
+| ADDRESS, số kết quả | rc.5 | Trước vòng này | Sau |
+|---|---|---|---|
+| Tin tức, phần mới | 317 | 164 | 132 |
+| Wikipedia, phần mới | 715 | 459 | 321 |
+
+- `Tỉnh ủy Cà Mau`, `tỉnh trưởng`, `tỉnh lỵ`, `một xã thuộc tỉnh Eure`: chữ chỉ cấp đứng
+  trong một từ khác, hoặc không gọi tên nơi nào.
+- `tôn vinh … tinh tế`: hai từ thường ghép lại trông như `Vinh` và `tỉnh`.
+- `năm 1975, huyện Xuân Lộc`: năm và ngày bị lấy làm số nhà.
+- Từ ba địa danh liền nhau mà không có nhãn, chữ chỉ cấp hay chữ số: danh sách nơi chốn.
+- BANK_ACCOUNT: `1998-1999` và `19.09.2012` gần tên ngân hàng.
+
+Hai bộ đo không đổi; bộ 300 địa chỉ kiểu tin nhắn vẫn đủ 300. Bảng trên đếm **số kết
+quả**, không phải precision: văn bản này không có nhãn vàng, tôi chỉ đọc mẫu.
+
+**Còn mở:** cơ quan mang tên địa phương (`UBND tỉnh Đồng Nai`, `Công an xã Tân Hòa`) và
+câu kể chia tách đơn vị hành chính (`chia xã Xuân Bình thành 2 xã`) vẫn ra ADDRESS.

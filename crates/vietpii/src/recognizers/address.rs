@@ -227,7 +227,7 @@ fn find_signals(doc: &Doc<'_>) -> Vec<Sig> {
         if looks_like_a_name_token(raw) && !preceded_by_level_cue(doc, span.start) {
             continue;
         }
-        if !def.is_unit && is_half_of_a_common_word(doc, span.start, span.end) {
+        if (!def.is_unit || raw == "vinh") && is_half_of_a_common_word(doc, span.start, span.end) {
             continue;
         }
         out.push(Sig {
@@ -361,7 +361,19 @@ fn is_structural(w: &Word<'_>) -> bool {
 /// Chỉ xét khi nửa kia viết thường: `xã Hội Sơn` là một xã, `xã hội` thì không.
 fn is_half_of_a_common_word(doc: &Doc<'_>, start: usize, end: usize) -> bool {
     const AFTER: &[(&str, &[&str])] = &[
-        ("xã", &["hội"]),
+        ("xã", &["hội", "thuộc", "trưởng"]),
+        // `Tỉnh ủy Cà Mau` là một tổ chức; `một xã thuộc tỉnh` không gọi tên xã nào.
+        (
+            "tỉnh",
+            &["ủy", "uỷ", "trưởng", "lỵ", "đoàn", "đội", "thuộc"],
+        ),
+        (
+            "huyện",
+            &["ủy", "uỷ", "trưởng", "lỵ", "đoàn", "đội", "thuộc"],
+        ),
+        ("quận", &["ủy", "uỷ", "trưởng", "đoàn", "thuộc"]),
+        ("tinh", &["tế", "thần", "hoa", "túy", "tuý", "khiết", "xảo"]),
+        ("vinh", &["dự", "quang", "danh", "hạnh", "hoa"]),
         ("bản", &["địa", "thân", "đồ", "quyền", "sắc", "chất"]),
         (
             "quan",
@@ -370,7 +382,9 @@ fn is_half_of_a_common_word(doc: &Doc<'_>, start: usize, end: usize) -> bool {
         ("tổ", &["chức", "quốc", "tiên", "hợp", "ấm"]),
         (
             "đường",
-            &["bộ", "sắt", "thủy", "hàng", "không", "lối", "kính"],
+            &[
+                "bộ", "sắt", "thủy", "hàng", "không", "lối", "kính", "mòn", "biên", "ống", "dây",
+            ],
         ),
     ];
     const BEFORE: &[(&str, &[&str])] = &[
@@ -384,10 +398,17 @@ fn is_half_of_a_common_word(doc: &Doc<'_>, start: usize, end: usize) -> bool {
             "quan",
             &["cơ", "trực", "khách", "chủ", "liên", "tham", "hải"],
         ),
+        ("vinh", &["tôn", "quang", "hiển"]),
     ];
     // Đọc thẳng chữ kế bên thay vì tìm token: hàm này chạy cho mọi từ khóa trong
     // văn xuôi, mà `đường` với `xã` thì ở đâu cũng có.
-    let raw = &doc.text[start..end];
+    // `Tỉnh ủy`, `Tổ quốc` viết hoa chữ đầu; `TỈNH` toàn hoa thì để nguyên.
+    let lowered;
+    let mut raw = &doc.text[start..end];
+    if raw.starts_with(char::is_uppercase) && raw.len() <= 9 {
+        lowered = crate::normalize::nfc_lower(raw);
+        raw = &lowered;
+    }
     if let Some((_, next)) = AFTER.iter().find(|(k, _)| *k == raw)
         && let Some(rest) = doc.text[end..].strip_prefix(' ')
         && next.iter().any(|n| {
@@ -454,6 +475,15 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
         if trails_off(w) {
             break;
         }
+        // `…, Hải Phòng: Cơ sở trung tâm`: sau dấu hai chấm là chuyện khác, trừ khi
+        // nó đứng sau một nhãn cấp (`Phường: 5`).
+        if gap.contains(':')
+            && !doc.words[..doc.words.partition_point(|x| x.end <= prev_end)]
+                .last()
+                .is_some_and(is_structural)
+        {
+            break;
+        }
         let keep = w.capitalized
             || w.all_caps
             || w.folded == "hcm"
@@ -477,6 +507,23 @@ fn is_a_year(number: &str) -> bool {
     number.len() == 4
         && (number.starts_with("19") || number.starts_with("20"))
         && number.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `năm 1975, huyện Xuân Lộc`, `ngày 10 tháng 4, Tỉnh …`: con số đứng trước dấu phẩy
+/// thuộc về ngày tháng, không phải số nhà.
+fn after_a_date(doc: &Doc<'_>, start: usize, raw_start: usize) -> usize {
+    let Some((number, rest)) = doc.text[start..raw_start].split_once(',') else {
+        return start;
+    };
+    if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return start;
+    }
+    let before = doc.folded(start.saturating_sub(8)..start).trim_end();
+    if is_a_year(number) || ["nam", "thang", "ngay"].iter().any(|w| before.ends_with(w)) {
+        raw_start - rest.trim_start().len()
+    } else {
+        start
+    }
 }
 
 /// Đoạn đã nới có mở đầu bằng số nhà, tên đường viết hoa, rồi dấu phẩy không.
@@ -801,7 +848,7 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
     // Một tín hiệu đơn lẻ chỉ đủ khi có nhãn "địa chỉ"/"thường trú" đi kèm.
     // Cụm toàn tín hiệu yếu (chỉ "tổ", "bản") cũng không đủ.
     // Trừ khi trước nó là số nhà, tên đường, rồi dấu phẩy: `123 Lê Lợi, Quận 1`.
-    let mut start = extend_left(doc, raw_start);
+    let mut start = after_a_date(doc, extend_left(doc, raw_start), raw_start);
     let street = if start == raw_start {
         lowercase_street(doc, raw_start)
     } else {
@@ -839,6 +886,15 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
         && cluster[1].start - cluster[0].end <= 1
         && !words_in(doc, &(start..end)).iter().any(|w| w.has_digit)
         && !doc.text[start..end].contains(',')
+    {
+        return None;
+    }
+
+    // `Hà Nội, Nam Định, Thanh Hóa`: kể tên nhiều nơi, không phải chỗ ở của ai.
+    if ctx_boost == 0.0
+        && units >= 3
+        && units == hits
+        && !words_in(doc, &(start..end)).iter().any(|w| w.has_digit)
     {
         return None;
     }
