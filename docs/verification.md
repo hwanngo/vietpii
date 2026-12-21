@@ -4993,3 +4993,27 @@ Luật được sửa theo chính phép dò này, nên dòng cuối không phả
 
 Như mục 74, hai bộ đo và bảy bộ văn bản **không đổi một kết quả nào**, vì không bộ nào có các
 cách viết này. Bộ sinh nên có chúng; chưa thêm vì sẽ làm lệch mốc so sánh. Tốc độ không đổi.
+
+## 76. Như mục 75, cho ngày sinh, biển số, hộ chiếu, email, IP (2026-12-22)
+
+| 16.287 câu | Lọt |
+|---|---|
+| rc.5 | 6.208 |
+| Mục 75 | 1.630 |
+| Nay | 386 |
+
+Đã trừ ba loại câu: tọa độ (phép dò đòi một span, thư viện trả hai nửa), hộ chiếu không nhãn và
+`NS: 1985` (cố ý không bắt). Luật được sửa theo chính phép dò này, nên dòng cuối không phải phép
+đo độc lập.
+
+- **Con số ngắn đứng cạnh làm lọt cả giá trị**: `sinh năm 1985 25 tuổi`, `2 59A-123.45`,
+  `2024 113.161.72.44`, `106.7008 25`. Cùng gốc với mục 74: phép gom nối chúng thành một dãy.
+- `sinh ngày 15 03 1985`, `sinh ngày 15 tháng 03, 1985`, `hộ chiếu C 1234567`: nay nhận khi có
+  nhãn đứng sát. Không nhãn thì không.
+- `sinh ngày 15/03/1985/nam`: ngày có dấu gạch chéo theo sau.
+
+**Còn mở:** giá trị dính dấu gạch dưới (`59A-12345_`); hai giá trị nối bằng `/` khi giá trị đầu là
+ngày (`15/03/1985/0987654321`); `_NS:`.
+
+Hai bộ đo, bảy bộ văn bản và văn bản thật không đổi một kết quả nào. Tốc độ: thưa chậm thêm
+khoảng 1%, dày 0,6%. Các gói Python, wasm, Ruby, .NET, Go, Java đạt ở bản của mục 75.

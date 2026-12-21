@@ -116,6 +116,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - **`+84 912345678` và `028 38124477` nay được che**; trước đây lọt hoàn toàn, kể cả có nhãn.
 - **Số tiền, giờ, ngày đứng sau không còn làm lọt con số trước nó**: `0912345678 500.000`,
   `CCCD 079185 004418 9h30`, `STK 1903 6612 3400 11 5 triệu`.
+- **Con số ngắn đứng cạnh không còn làm lọt năm sinh, biển số, IP, tọa độ**:
+  `sinh năm 1985 25 tuổi`, `2 59A-123.45`.
+- Nhận `sinh ngày 15 03 1985` và `hộ chiếu C 1234567` khi có nhãn đứng sát.
 
 ## [0.1.0-rc.5]
 

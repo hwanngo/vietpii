@@ -1177,7 +1177,7 @@ fn device_id(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
 /// ReDoS) mà kế hoạch đã chọn. Nên bắt cả hai rồi so bằng code.
 static DMY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"^(\d{1,2}) ?([/.\-‐‑‒–]) ?(\d{1,2}) ?([/.\-‐‑‒–]) ?(\d{4}|\d{2})(?:[^\d/.\-]|[.\-]\D|[.\-]?$)",
+        r"^(\d{1,2}) ?([/.\-‐‑‒–]) ?(\d{1,2}) ?([/.\-‐‑‒–]) ?(\d{4}|\d{2})(?:[^\d/.\-]|[/.\-]\D|[/.\-]?$)",
     )
     .unwrap()
 });
@@ -1259,7 +1259,8 @@ fn ns_abuts(doc: &Doc<'_>, start: usize) -> bool {
 
 /// `15 tháng 3 năm 1985`, có dấu hoặc không: cách viết của giấy tờ hành chính.
 static DMY_WORDS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(\d{1,2}) *th[áa]\x{301}?ng *(\d{1,2}),? *n[ăa]\x{306}?m *(\d{4})").unwrap()
+    Regex::new(r"(?i)^(\d{1,2}) *th[áa]\x{301}?ng *(\d{1,2})(?:,? *n[ăa]\x{306}?m *|, *)(\d{4})")
+        .unwrap()
 });
 
 /// Dài nhất một ngày tháng chiếm: `15 tháng 03 năm 1985` = 22 byte, chừa dư.
@@ -1493,6 +1494,21 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
                 crate::validate::check_dob(g(1)?, english_month(c.get(2)?.as_str())?, g(3)?)?,
                 c.get(0).unwrap().end(),
             ))
+        })
+        .or_else(|| {
+            // `sinh ngày 15 03 1985`: chỉ có dấu cách thì phải có nhãn đứng sát.
+            if !matches!(run.groups[..], [1 | 2, 1 | 2, 4])
+                || run.raw.contains(['.', '-'])
+                || !doc
+                    .ctx
+                    .has_before(Entity::DateOfBirth, run.start..run.end, 14)
+            {
+                return None;
+            }
+            let (d, m) = (run.groups[0], run.groups[0] + run.groups[1]);
+            let g = |r: std::ops::Range<usize>| run.digits[r].parse::<u32>().ok();
+            crate::validate::check_dob(g(0..d)?, g(d..m)?, g(m..m + 4)?)
+                .map(|date| (date, run.raw.len()))
         })
         .or_else(|| {
             // `15031985`, `19850315`: tám số liền thì trông như mọi mã khác, nên

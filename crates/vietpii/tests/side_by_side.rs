@@ -207,3 +207,46 @@ fn an_amount_or_a_time_is_not_part_of_the_number_before_it() {
         has(text, &[(e, want)]);
     }
 }
+
+/// Năm sinh, biển số, IP, tọa độ cạnh một con số ngắn.
+#[test]
+fn a_short_number_next_to_a_value_stays_out_of_it() {
+    use Entity::*;
+    for (text, e, want) in [
+        ("sinh năm 1985 25 tuổi", DateOfBirth, "1985"),
+        ("sinh năm 1985 2 con", DateOfBirth, "1985"),
+        ("sinh năm 1985 15/3/2024", DateOfBirth, "1985"),
+        ("DOB March 15, 1985 2", DateOfBirth, "March 15, 1985"),
+        ("2 59A-123.45", LicensePlate, "59A-123.45"),
+        ("2 59-A1 123.45", LicensePlate, "59-A1 123.45"),
+        ("sinh ngày 15/03/1985/nam", DateOfBirth, "15/03/1985"),
+        ("2024 59A1-123.45", LicensePlate, "59A1-123.45"),
+        ("2024 113.161.72.44", IpAddress, "113.161.72.44"),
+        ("2 10.776889, 106.700806", GeoLocation, "10.776889"),
+        ("tọa độ 10.7768, 106.7008 25", GeoLocation, "106.7008"),
+        ("SĐT 0912 345.678", Phone, "0912 345.678"),
+    ] {
+        has(text, &[(e, want)]);
+    }
+}
+
+/// Cách viết giãn chỉ được nhận khi có nhãn đứng sát.
+#[test]
+fn spaced_dates_and_passports_need_their_label() {
+    use Entity::*;
+    for (text, e, want) in [
+        ("sinh ngày 15 03 1985", DateOfBirth, "15 03 1985"),
+        (
+            "sinh ngày 15 tháng 03, 1985",
+            DateOfBirth,
+            "15 tháng 03, 1985",
+        ),
+        ("hộ chiếu C 1234567", Passport, "C 1234567"),
+        ("hộ chiếu số C 1234567 cấp 2020", Passport, "C 1234567"),
+    ] {
+        has(text, &[(e, want)]);
+    }
+    for text in ["bảng 15 03 1985", "mục C 1234567"] {
+        assert!(found(text).is_empty(), "{text:?}: {:?}", found(text));
+    }
+}

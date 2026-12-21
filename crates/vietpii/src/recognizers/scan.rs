@@ -343,11 +343,12 @@ pub(crate) fn digit_runs<'a>(text: &'a str, ctx: &Context) -> Vec<DigitRun<'a>> 
                                 },
                             )
                 };
-                if !joins
-                    || c == ' '
-                        && digits.len() >= 8
-                        && is_another_quantity(digits.len(), &text[next..next + next_group], rest)
-                {
+                let quantity = c == ' '
+                    && digits.len() >= 8
+                    && is_another_quantity(digits.len(), &text[next..next + next_group], rest);
+                let bystander =
+                    c == ' ' && is_a_bystander(&digits, &groups, first_separator, &text[next..]);
+                if !joins || quantity || bystander {
                     break;
                 }
                 // Chữ số dính vào chữ cái ở đầu dãy thuộc về **từ**, không phải
@@ -406,6 +407,39 @@ pub(crate) fn digit_runs<'a>(text: &'a str, ctx: &Context) -> Vec<DigitRun<'a>> 
         });
     }
     out
+}
+
+/// Con số ngắn đứng cạnh một giá trị viết theo lối khác: `2 59A-123.45`,
+/// `2024 113.161.72.44`, `sinh năm 1985 25 tuổi`, `106.7008 25`.
+///
+/// Nối vào thì cả hai thành một dãy không là gì cả. Dãy mở bằng `0` hay `84` thì để yên:
+/// `0912 345.678` là một số điện thoại viết lẫn hai dấu ngăn.
+fn is_a_bystander(digits: &str, groups: &[usize], sep: Option<char>, rest: &str) -> bool {
+    if digits.starts_with('0') || digits.starts_with("84") || digits.len() > 9 {
+        return false;
+    }
+    if !groups.is_empty() {
+        // Một số thập phân, rồi một con số nữa.
+        return groups.len() == 1 && digits.len() - groups[0] >= 4 && sep == Some('.');
+    }
+    if digits.len() > 4 {
+        return false;
+    }
+    let b = rest.as_bytes();
+    let n = b.iter().take_while(|x| x.is_ascii_digit()).count();
+    match (b.get(n), b.get(n + 1)) {
+        (Some(b'.' | b','), Some(d)) if d.is_ascii_digit() => return true,
+        (Some(b'/' | b':' | b'-'), Some(d)) if d.is_ascii_digit() && is_a_year(digits) => {
+            return true;
+        }
+        (Some(b'-'), Some(x)) if x.is_ascii_alphabetic() => return true,
+        (Some(x), _) if x.is_ascii_alphabetic() => return true,
+        _ => {}
+    }
+    // Năm, rồi thêm chưa tới bốn chữ số: không đủ dài để là số gì, cũng không phải ngày.
+    is_a_year(digits)
+        && n < 4
+        && !matches!((b.get(n), b.get(n + 1)), (Some(b' '), Some(d)) if d.is_ascii_digit())
 }
 
 /// Các nhóm đã gom có tự chúng là một số trọn vẹn không.

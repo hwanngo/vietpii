@@ -805,7 +805,41 @@ fn plates(doc: &Doc<'_>, out: &mut Vec<Finding>) {
     }
 }
 
+/// `hộ chiếu C 1234567`: chữ cái và phần số cách nhau một dấu cách, có nhãn đứng sát.
+fn spaced_passport_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
+    let Some(head) = doc.text[..w.start].strip_suffix(' ') else {
+        return;
+    };
+    let letter = head.len().saturating_sub(1);
+    if !head.ends_with(|c: char| c.is_ascii_uppercase())
+        || head[..letter].ends_with(char::is_alphanumeric)
+    {
+        return;
+    }
+    let span = letter..w.end;
+    if !doc.ctx.has_before(Entity::Passport, span.clone(), 24) {
+        return;
+    }
+    let (b, note) = kw(doc, Entity::Passport, span.clone());
+    let mut f = Finding::new(
+        Entity::Passport,
+        span.clone(),
+        (0.20 + b).clamp(0.0, 1.0),
+        &doc.text[span],
+        NAME,
+    )
+    .note("chữ cái và bảy chữ số cách nhau một dấu cách, có nhãn hộ chiếu đứng trước");
+    if let Some(n) = note {
+        f = f.note(n);
+    }
+    out.push(f);
+}
+
 fn passport_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
+    if w.raw.len() == 7 && w.raw.bytes().all(|b| b.is_ascii_digit()) {
+        spaced_passport_at(doc, w, out);
+        return;
+    }
     // `\b...\b` của regex cũ nghĩa là mẫu phủ trọn một token chữ-số.
     if !w.has_digit || !(8..=9).contains(&w.raw.len()) {
         return;
