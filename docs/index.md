@@ -21,7 +21,7 @@ thư viện PII được dùng rộng rãi nhất, không có bộ nhận diện
 nó không hiểu số định danh cá nhân, không hiểu mã số thuế hay biển số xe, và
 nhận tên người Việt rất kém.
 
-Trên bộ test tổng hợp 5 000 mẫu, ba cấu hình chịu cùng điều kiện:
+Trên bộ test tổng hợp 5 000 mẫu (đo ở rc.5), ba cấu hình chịu cùng điều kiện:
 
 | | Precision | Recall | F1 |
 |---|---:|---:|---:|
@@ -37,15 +37,15 @@ làm khó:
 
 | | Precision | Recall | F1 |
 |---|---:|---:|---:|
-| micro | 0,961 | 0,935 | **0,948** |
-| macro | — | 0,910 | **0,936** |
+| micro | 0,968 | 0,942 | **0,955** |
+| macro | — | 0,920 | **0,942** |
 
 Và trên 96 dòng **không chứa PII nào**, precision vẫn **1,000** — nó không báo
 bừa để lấy recall.
 
 Mấy loại còn bỏ sót nhiều, nói thẳng ra đây (recall trên bộ viết tay): mã số
-thuế cá nhân 0,625 · bảo hiểm xã hội 0,769 · giấy phép lái xe 0,857 · mã thiết
-bị 0,875 · hộ chiếu 0,889. Phần lớn số bỏ sót là những ca mà văn bản không có từ
+thuế cá nhân 0,625 · bảo hiểm xã hội 0,769 · giấy phép lái xe 0,857 · hộ
+chiếu 0,889. Phần lớn số bỏ sót là những ca mà văn bản không có từ
 khóa nào bên cạnh con số, và dải chữ số thì trùng với dải của loại khác — xem [Đo chất lượng](evaluation.md) để biết từng ca.
 
 ## Cài
@@ -54,11 +54,10 @@ khóa nào bên cạnh con số, và dải chữ số thì trùng với dải c�
 cargo add vietpii            # Rust
 pip install vietpii          # Python
 npm install vietpii-wasm     # trình duyệt và Node
-gem install vietpii --pre    # Ruby
+gem install vietpii          # Ruby
 ```
 
-Bản đang công khai là prerelease `0.1.0-rc.5`. `cargo install` và `gem install`
-cần cờ riêng; [README](https://github.com/hwanngo/vietpii#cài-đặt) nói rõ.
+Go, Java và .NET: xem [README](https://github.com/hwanngo/vietpii#cài-đặt).
 
 ## Tài liệu
 

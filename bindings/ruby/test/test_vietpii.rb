@@ -9,9 +9,8 @@ class TestVietpii < Minitest::Test
   end
 
   def test_native_version_matches_gem
-    # Gem dùng "0.1.0.pre.rc.5" (quy ước RubyGems), lõi dùng "0.1.0-rc.5".
-    assert_equal Vietpii::VERSION.tr(".", "-").sub("0-1-0-pre-rc-5", "0.1.0-rc.5"),
-                 Vietpii.native_version
+    # Bản ổn định viết giống nhau ở gem và lõi; prerelease thì gem viết `0.1.0.pre.rc.5`.
+    assert_equal Vietpii::VERSION, Vietpii.native_version
   end
 
   def test_entity_catalogue

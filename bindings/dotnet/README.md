@@ -10,7 +10,7 @@ Gói **chưa lên NuGet**. Bản dựng sẵn đính kèm ở
 thư viện native cho cả năm RID, nên cài thẳng được:
 
 ```bash
-dotnet add package Vietpii --source /duong/dan/toi/thu-muc-chua-nupkg --prerelease
+dotnet add package Vietpii --source /duong/dan/toi/thu-muc-chua-nupkg
 ```
 
 Hoặc dựng từ kho:

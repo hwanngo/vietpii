@@ -9,7 +9,20 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ## [Chưa phát hành]
 
-### Thêm (nhánh `auto/optimize-2026-12-21`, chưa phát hành)
+## [0.1.0] - 2026-12-22
+
+Bản ổn định đầu tiên. **Ai đang dùng rc.5 nên nâng cấp**: rc.5 để lọt hoàn toàn `+84 912345678`
+và `028 38124477`, và một con số đứng cạnh có thể làm lọt cả số điện thoại.
+
+### Đổi hành vi so với rc.5
+
+- Tỉnh hay thành phố đứng một mình, và `UBND tỉnh …`, không còn là ADDRESS.
+- Tên người nước ngoài (`O'Connor`) không còn được che, trừ khi gắn `NerEngine`.
+- Bí danh **có khóa** của tên và địa chỉ có dấu đổi giá trị. `Hash` không đổi.
+- Số từ 9 chữ số đã nhận ra thì được che ở mọi lần lặp lại.
+- CLI `redact --jsonl` thoát mã 1 khi không dòng nào có trường `--field`.
+
+### Thêm
 
 - **Đọc dòng tiêu đề của CSV, CSV dấu chấm phẩy và TSV.** Trước đây ngày sinh,
   số tài khoản, GPLX và mã BHXH trong một tệp CSV gần như mất sạch.
@@ -72,7 +85,7 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - `VCB`, `TCB`, `ck vào` là nhãn số tài khoản; email có dấu cách cạnh `@` với các
   hộp thư phổ biến.
 
-### Sửa (nhánh `auto/optimize-2026-12-21`, chưa phát hành)
+### Sửa
 
 - **Nhanh hơn khoảng 17%** trên văn xuôi (≈ 60 MB/s một nhân) và 13% trên văn bản dày PII,
   kết quả không đổi.
@@ -121,6 +134,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - Nhận `sinh ngày 15 03 1985` và `hộ chiếu C 1234567` khi có nhãn đứng sát.
 - **Bớt che nhầm bảng số liệu**: một hàng số tình cờ qua được Luhn không còn là số thẻ hay IMEI.
 - Biển số trong tên tệp (`anh_59A-123.45_truoc.jpg`) được che trọn.
+- Số điện thoại viết giãn ngay sau biển số (`BKS 21M-78965 0596 397 722`) được che.
+- Tọa độ viết `vĩ độ 15.8472 kinh độ 109.6315` hay `12.71264N, 108.07739E`, và biển rơ-moóc
+  `12R-004.71`, được nhận.
 
 ## [0.1.0-rc.5]
 

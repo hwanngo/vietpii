@@ -77,7 +77,7 @@ restorable at all). Use `restores_exactly()`, which is the conjunction.
 
 ## Rules alone are already good
 
-Rules-only reaches F1 0.942 for `PERSON` and 0.944 for `ADDRESS` on the
+Rules-only reaches F1 0.956 for `PERSON` and 0.978 for `ADDRESS` on the
 hand-written set, against a design target of 0.80 — and it starts in 0.3 µs,
 loads nothing, runs in WebAssembly and is reproducible. A model source gives up
 that last property. Reach for it when you have spans the rules miss, such as

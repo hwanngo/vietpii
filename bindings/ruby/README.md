@@ -6,16 +6,13 @@ Phát hiện và che dữ liệu cá nhân trong văn bản tiếng Việt.
 
 Ruby bindings over the Rust core through its C ABI. The default engine
 **loads no model and reads no file** — it recognises 20 entity kinds,
-17 of them redacted by default, using rules alone.
+18 of them redacted by default, using rules alone.
 
 ## Install
 
 ```bash
-gem install vietpii --pre
+gem install vietpii
 ```
-
-`--pre` is needed while the only published versions are prereleases: RubyGems
-leaves those out of the default resolution.
 
 Prebuilt gems ship for five platforms — Linux and macOS on both x86-64 and
 arm64, plus Windows x64 — each embedding its own native library. On anything

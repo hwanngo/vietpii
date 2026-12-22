@@ -29,7 +29,7 @@ thư viện PII được dùng rộng rãi nhất — không có bộ nhận di�
 không hiểu số định danh cá nhân, mã số thuế, biển số xe, và nhận tên người Việt
 rất kém.
 
-Trên bộ test tổng hợp 5 000 mẫu, cả ba cấu hình chịu cùng điều kiện
+Trên bộ test tổng hợp 5 000 mẫu (đo ở `0.1.0-rc.5`), cả ba cấu hình chịu cùng điều kiện
 ([`bench/comparison.md`](bench/comparison.md)):
 
 | | Precision | **Recall** | F1 |
@@ -57,7 +57,7 @@ Trên bộ test tổng hợp 5 000 mẫu, cả ba cấu hình chịu cùng đi�
 | `HEALTH_INSURANCE` | thẻ BHYT 15 ký tự: mã đối tượng + mức hưởng + mã tỉnh + mã BHXH; nhận cả khi in cách nhóm | ✓ |
 | `LICENSE_PLATE` | TT 79/2024/TT-BCA, 20 ký hiệu seri + seri đặc biệt; nhận cả biển cũ 3 và 4 số còn lưu thông theo Điều 39 | ✓ |
 | `DRIVER_LICENSE` | GPLX 12 số theo TT 35/2024/TT-BGTVT; **dài đúng bằng CCCD** nên bắt buộc có từ khóa | ✓ |
-| `DATE_OF_BIRTH` | ngày sinh, 4 dạng viết; **bắt buộc có từ khóa** vì ngày tháng tự nó không phải PII | ✓ |
+| `DATE_OF_BIRTH` | ngày sinh, viết bằng số hay bằng chữ; **bắt buộc có từ khóa** vì ngày tháng tự nó không phải PII | ✓ |
 | `DEVICE_ID` | IMEI 15 số (kiểm Luhn); địa chỉ MAC, cả lối `aa:bb:…` lẫn lối Cisco `3c5a.b411.2233` | ✓ |
 | `PERSON` | từ điển họ/đệm/tên + ngữ cảnh; mô hình là tùy chọn | ✓ |
 | `ADDRESS` | tín hiệu cấu trúc + danh mục đơn vị hành chính trước và sau sắp xếp 2025 | ✓ |
@@ -73,8 +73,8 @@ Trên bộ test tổng hợp 5 000 mẫu, cả ba cấu hình chịu cùng đi�
 | `vietpii` (Python) | [PyPI](https://pypi.org/project/vietpii/) | `pip install vietpii` |
 | `vietpii-llm` (Python) | [PyPI](https://pypi.org/project/vietpii-llm/) | `pip install vietpii-llm` |
 | `vietpii-wasm` | [npm](https://www.npmjs.com/package/vietpii-wasm) | `npm install vietpii-wasm` |
-| `vietpii` (gem) | [RubyGems](https://rubygems.org/gems/vietpii) | `gem install vietpii --pre` |
-| Go | theo kho, thẻ `bindings/go/v0.1.0-rc.5` | `go get github.com/hwanngo/vietpii/bindings/go` |
+| `vietpii` (gem) | [RubyGems](https://rubygems.org/gems/vietpii) | `gem install vietpii` |
+| Go | theo kho, thẻ `bindings/go/v0.1.0` | `go get github.com/hwanngo/vietpii/bindings/go` |
 
 Gem có bản dựng sẵn cho năm nền tảng (linux và macOS trên x86-64 lẫn arm64,
 Windows x64); ngoài danh sách đó thì `gem install` lấy bản không nhúng thư viện
@@ -88,33 +88,6 @@ Java và .NET chưa lên chợ nào. Gói NuGet và jar đều đính sẵn ở
 [Releases](https://github.com/hwanngo/vietpii/releases), nên không cần dựng lại
 từ kho; nguồn nằm ở [`bindings/dotnet`](bindings/dotnet) và
 [`bindings/java`](bindings/java).
-
-### Trong lúc còn là bản thử
-
-Phiên bản duy nhất đang công khai là prerelease (`0.1.0-rc.5`). Hầu hết công cụ
-phục vụ prerelease khi chưa có bản ổn định nào, nên các lệnh trên chạy đúng như
-đã ghi — **trừ `cargo install` và `gem install`**, vì cả hai loại prerelease ra
-khỏi phép giải mặc định:
-
-```bash
-cargo install vietpii-cli --version 0.1.0-rc.5
-```
-
-```bash
-gem install vietpii --pre
-```
-
-Trên npm thì `vietpii-wasm@next` trỏ bản mới nhất ngay khi đường ống chạy
-xong, còn thẻ `latest` được **chuyển bằng tay** sau mỗi lần phát hành — nên ngay
-sau một bản mới, `npm install vietpii-wasm` có thể còn lấy bản trước đó. Điều đó
-không tự nhiên mà có: `latest` từng mắc ở `0.1.0-rc.2`, bản chưa chạy được trong
-Node và chưa có kiểu TypeScript thật. Mục Trạng thái ở cuối trang nói vì sao.
-
-Còn `Cargo.toml` thì đừng viết tay `vietpii = "0.1"`: dải đó không khớp một
-prerelease nào. Dùng `cargo add vietpii` và để cargo tự điền.
-
-Hai ngoại lệ ấy tự hết khi `0.1.0` ra mắt: prerelease thôi là lựa chọn duy nhất,
-và lệnh trong bảng chạy nguyên văn.
 
 ## Dùng
 
@@ -142,7 +115,7 @@ assert_eq!(out.restore(), "Gọi 0912345678 cho anh An");
 ### CLI
 
 ```bash
-cargo install vietpii-cli --version 0.1.0-rc.5   # xem mục Cài đặt
+cargo install vietpii-cli
 
 echo "SĐT 0912345678" | vietpii analyze
 vietpii redact --operator pseudonymize --mapping map.json ho-so.txt
@@ -322,14 +295,19 @@ là hai người, hai nhãn. `Hash` thì gộp theo dạng bỏ dấu, nên hai 
 Chỉ dùng luật, **không có mô hình nào**. Hai bộ đo, và con số đáng tin là **bộ
 viết tay**:
 
-| | dữ liệu sinh (46 562 nhãn) | **bộ viết tay** (553 nhãn) |
+| | dữ liệu sinh (46 274 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,976 | **0,948** |
-| micro precision | 0,977 | 0,961 |
-| micro recall | 0,974 | **0,935** |
-| `PERSON` F1 | 0,957 | **0,948** |
-| `ADDRESS` F1 | 0,929 | **0,944** |
+| micro F1 | 0,995 | **0,955** |
+| micro precision | 0,996 | 0,968 |
+| micro recall | 0,995 | **0,942** |
+| `PERSON` F1 | 0,986 | **0,956** |
+| `ADDRESS` F1 | 0,998 | **0,978** |
 | thực thể có cấu trúc | 1,000 | **0,769–1,000** |
+
+**Văn bản chưa từng thấy thì thấp hơn.** Hai bộ mới, 140 văn bản và 326 nhãn, do một model AI
+không được cho xem luật của thư viện soạn: precision **0,923**, recall **0,880** ở lần chạy
+đầu (rc.5: 0,866 và 0,816). Đây là con số gần với dữ liệu của bạn nhất
+([mục 79](docs/verification.md)).
 
 `PERSON` và `ADDRESS` vượt mục tiêu thiết kế 0,80 trên **cả hai** bộ, chưa
 cần mô hình nào.
@@ -515,28 +493,16 @@ thử nghiệm do chính tổ chức thẻ công bố.
 - **Chưa có mô hình NER nào được huấn luyện.** Đường suy luận ONNX và script
   fine-tune đã có ([`docs/ner.md`](docs/ner.md)), mô hình thì chưa. Đường LLM
   thì đã chạy thật ([`crates/vietpii-llm`](crates/vietpii-llm/README.md)).
-- Recall trên bộ viết tay còn **0,935**, chủ yếu ở các thực thể có cấu trúc viết
+- Recall trên bộ viết tay còn **0,942**, chủ yếu ở các thực thể có cấu trúc viết
   theo dạng mẫu không bắt ([`docs/evaluation.md`](docs/evaluation.md)).
 - Một số bảng tra cứu chưa đối chiếu văn bản gốc
   ([`docs/verification.md`](docs/verification.md)).
-- Đã phát hành `0.1.0-rc.5` lên crates.io (`vietpii`, `vietpii-cli`,
-  `vietpii-llm`), PyPI (`vietpii`, `vietpii-llm`) và RubyGems (`vietpii`, năm bản
-  platform cộng một bản chung). **Chưa** lên Maven Central và NuGet; cả hai gói ấy
-  đính kèm ở Releases. NuGet còn chờ một secret `NUGET_USER` cùng một publishing
-  policy cho phép đẩy gói **mới**.
-- Trên npm, đường ống chạy `npm stage publish`, nên mỗi bản dừng ở trạng thái
-  **staged** và chỉ lên chợ sau khi được duyệt bằng 2FA trong giao diện npm — một
-  bước mà CI không làm thay được. `next` nhận bản mới ngay khi duyệt xong, còn
-  `latest` vẫn phải chuyển bằng tay sau đó, nên ngay sau một bản mới
-  `npm install vietpii-wasm` chưa chắc lấy bản mới nhất. Trước rc.4 thì `latest`
-  mắc tận `0.1.0-rc.2` — bản không chạy được trong Node và không có README — vì
-  rc.2 chiếm thẻ ấy từ trước khi đường ống biết rằng một prerelease không nên
-  chiếm `latest`. Job npm gắn `next` đúng như thiết kế; việc chuyển `latest` để
-  tay là có chủ ý. Lý do: npm bắt `latest` phải trỏ đi đâu đó, mà mọi bản đã phát
-  hành đều là prerelease — nên câu hỏi không phải "prerelease hay không" mà là
-  "prerelease nào", và để nó mắc ở bản cũ nhất, hỏng nhất là lựa chọn tệ nhất
-  trong các lựa chọn. Khi `0.1.0` ổn định lên chợ thì job sẽ tự gắn `latest` và
-  chỗ này hết là ngoại lệ.
+- Phát hành trên crates.io (`vietpii`, `vietpii-cli`, `vietpii-llm`), PyPI (`vietpii`,
+  `vietpii-llm`), RubyGems và npm (`vietpii-wasm`). Bản npm chỉ lên chợ sau khi được duyệt
+  bằng 2FA, nên có thể chậm hơn các chợ khác. **Chưa** lên Maven Central và NuGet; cả hai gói
+  ấy đính kèm ở Releases.
+- `MST` không nói rõ của cá nhân hay công ty thì coi là của công ty, và **không được che** khi
+  để mặc định. Ngày sinh đứng trơ trọi, không có nhãn, cũng không được che.
 - Đỉnh bộ nhớ **41,3×** đầu vào. Hướng hạ tiếp theo — nén bảng ánh xạ
   byte-sang-byte của `Normalized` — **chưa đo**, và nó đổi `to_original` từ O(1)
   sang O(log n) ([`docs/performance.md`](docs/performance.md)).
