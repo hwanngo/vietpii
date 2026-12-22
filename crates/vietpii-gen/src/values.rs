@@ -101,13 +101,30 @@ pub fn phone<R: Rng>(rng: &mut R) -> String {
         .map(|_| char::from(b'0' + rng.random_range(0..10u8)))
         .collect();
     let plain = format!("{p}{rest}");
-    match rng.random_range(0..6) {
-        0 => plain,
+    // Nửa đầu là các cách viết gọn; nửa sau là các cách chia nhóm khác người ta vẫn
+    // dùng. Trước 0.1.0 chỉ có nửa đầu, nên `+84 912345678` lọt mà bộ đo không thấy.
+    match rng.random_range(0..16) {
+        0 | 6 => plain,
         1 => format!("{} {} {}", &plain[0..4], &plain[4..7], &plain[7..10]),
         2 => format!("{}.{}.{}", &plain[0..4], &plain[4..7], &plain[7..10]),
         3 => format!("{}-{}-{}", &plain[0..4], &plain[4..7], &plain[7..10]),
         4 => format!("+84{}", &plain[1..]),
-        _ => format!("+84 {} {} {}", &plain[1..4], &plain[4..7], &plain[7..10]),
+        5 => format!("+84 {} {} {}", &plain[1..4], &plain[4..7], &plain[7..10]),
+        7 => format!("+84 {}", &plain[1..]),
+        8 => format!("(+84) {} {} {}", &plain[1..4], &plain[4..7], &plain[7..10]),
+        9 => format!("84{}", &plain[1..]),
+        10 => format!("{} {}", &plain[0..4], &plain[4..10]),
+        11 => format!("{} {} {}", &plain[0..3], &plain[3..6], &plain[6..10]),
+        12 => format!("{} {} {}", &plain[0..3], &plain[3..7], &plain[7..10]),
+        13 => format!(
+            "{} {} {} {}",
+            &plain[0..4],
+            &plain[4..6],
+            &plain[6..8],
+            &plain[8..10]
+        ),
+        14 => format!("{}.{}", &plain[0..4], &plain[4..10]),
+        _ => format!("{} {} {}", &plain[0..2], &plain[2..6], &plain[6..10]),
     }
 }
 
@@ -115,14 +132,19 @@ pub fn phone<R: Rng>(rng: &mut R) -> String {
 pub fn landline<R: Rng>(rng: &mut R) -> String {
     let codes = ["024", "028", "0236", "0225", "0292", "0251", "0256"];
     let code = codes.choose(rng).unwrap();
-    let n = 10 - code.len();
+    // Số thuê bao cố định: bảy chữ số sau mã vùng bốn số, tám chữ số sau mã vùng ba số.
+    let n = 11 - code.len();
     let rest: String = (0..n)
         .map(|_| char::from(b'0' + rng.random_range(0..10u8)))
         .collect();
-    if rng.random_bool(0.5) {
-        format!("{code} {rest}")
-    } else {
-        format!("{code}{rest}")
+    let (a, b) = rest.split_at(n - 4);
+    match rng.random_range(0..6) {
+        0 => format!("{code} {rest}"),
+        1 => format!("{code}{rest}"),
+        2 => format!("{code} {a} {b}"),
+        3 => format!("({code}) {a} {b}"),
+        4 => format!("{code}.{a}.{b}"),
+        _ => format!("+84 {} {a} {b}", &code[1..]),
     }
 }
 
@@ -304,9 +326,19 @@ fn luhn_check_digit(body: &str) -> char {
 /// Số tài khoản ngân hàng.
 pub fn bank_account<R: Rng>(rng: &mut R) -> String {
     let n = rng.random_range(8..=14);
-    (0..n)
+    let plain: String = (0..n)
         .map(|_| char::from(b'0' + rng.random_range(0..10u8)))
-        .collect()
+        .collect();
+    if rng.random_bool(0.2) {
+        plain
+            .as_bytes()
+            .chunks(4)
+            .map(|c| std::str::from_utf8(c).unwrap())
+            .collect::<Vec<_>>()
+            .join(" ")
+    } else {
+        plain
+    }
 }
 
 /// Tên ngân hàng, dùng làm ngữ cảnh cho số tài khoản.
@@ -541,7 +573,10 @@ pub fn date_of_birth<R: Rng>(rng: &mut R) -> String {
             _ => 31,
         },
     );
-    match rng.random_range(0..4u32) {
+    match rng.random_range(0..7u32) {
+        4 => format!("{day:02}.{month:02}.{year}"),
+        5 => format!("{day} tháng {month} năm {year}"),
+        6 => format!("{day:02} {month:02} {year}"),
         0 => format!("{day:02}/{month:02}/{year}"),
         1 => format!("{day}/{month}/{year}"),
         2 => format!("{day:02}-{month:02}-{year}"),
@@ -558,7 +593,17 @@ pub fn device_id<R: Rng>(rng: &mut R) -> String {
             body.push(char::from(b'0' + rng.random_range(0..10u8)));
         }
         body.push(luhn_check_digit(&body));
-        body
+        if rng.random_bool(0.2) {
+            format!(
+                "{} {} {} {}",
+                &body[..2],
+                &body[2..8],
+                &body[8..14],
+                &body[14..]
+            )
+        } else {
+            body
+        }
     } else {
         let upper = rng.random_bool(0.6);
         let hex = |b: u32| {
@@ -711,7 +756,10 @@ mod tests {
         let mut families = std::collections::HashSet::new();
         for _ in 0..500 {
             let d = date_of_birth(&mut rng);
-            let parts: Vec<&str> = d.split(['/', '-']).collect();
+            let parts: Vec<&str> = d
+                .split(|c: char| !c.is_ascii_digit())
+                .filter(|p| !p.is_empty())
+                .collect();
             assert_eq!(parts.len(), 3, "{d}");
             // Mọi giá trị sinh ra phải qua được phép kiểm của thư viện, dù ở
             // dạng nào — nếu không thì nhãn vàng và bộ nhận lệch nhau.
@@ -731,16 +779,22 @@ mod tests {
                 "iso"
             } else if d.contains('-') {
                 "dash"
+            } else if d.contains('.') {
+                "dot"
+            } else if d.contains("tháng") {
+                "words"
+            } else if d.contains(' ') {
+                "space"
             } else if parts[0].len() == 2 && parts[1].len() == 2 {
                 "slash-padded"
             } else {
                 "slash-bare"
             });
         }
-        // Cả bốn nhánh định dạng phải xuất hiện; nhánh nào không sinh ra thì
+        // Cả bảy nhánh định dạng phải xuất hiện; nhánh nào không sinh ra thì
         // nhánh tương ứng của bộ nhận không bao giờ được kiểm — đúng loại lỗi
         // đã làm thẻ ngân hàng 19 số bị bỏ sót trong im lặng.
-        assert_eq!(families.len(), 4, "nhánh sinh ra: {families:?}");
+        assert_eq!(families.len(), 7, "nhánh sinh ra: {families:?}");
     }
 
     #[test]
@@ -757,7 +811,8 @@ mod tests {
                 assert!(vietpii::validate::is_mac_address_cisco(&d), "{d}");
                 cisco += 1;
             } else {
-                assert!(vietpii::validate::is_imei(&d), "{d}");
+                let digits = d.replace(' ', "");
+                assert!(vietpii::validate::is_imei(&digits), "{d}");
                 imei += 1;
             }
         }

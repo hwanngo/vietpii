@@ -28,7 +28,7 @@ use std::collections::{HashMap, HashSet};
 
 /// Cách thay thế một giá trị PII.
 ///
-/// `Debug` được viết tay để **không in khóa HMAC**: xem [`Operator::fmt`].
+/// `Debug` được viết tay để **không in khóa HMAC**: xem `impl fmt::Debug for Operator`.
 #[derive(Clone, PartialEq)]
 pub enum Operator {
     /// Thay bằng nhãn loại: `<PHONE>`.

@@ -41,9 +41,9 @@ WebAssembly.
 
 | | dữ liệu sinh (46 562 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,976 | **0,944** |
-| `PERSON` F1 | 0,957 | **0,948** |
-| `ADDRESS` F1 | 0,929 | **0,944** |
+| micro F1 | 0,995 | **0,955** |
+| `PERSON` F1 | 0,986 | **0,956** |
+| `ADDRESS` F1 | 0,998 | **0,978** |
 
 Lấy bộ viết tay làm mốc; dữ liệu sinh nói tốt hơn thực tế vì bộ sinh dùng chính
 từ điển của bộ nhận. Chi tiết: `docs/evaluation.md`.

@@ -114,9 +114,28 @@ pub const SCENARIOS: &[Scenario] = &[
             "Chuyến {ORDER} kết thúc tại {GEO_LAT}, {GEO_LON}, tài xế {PERSON} {PHONE}.",
         ],
     },
+    // Giá trị đứng sát một con số khác mà không có dấu ngăn: tin nhắn đặt hàng và bảng
+    // chép từ Excel đều viết thế. Đo riêng vì lỗi ở đây là lọt cả giá trị.
+    Scenario {
+        name: "so_dung_canh_nhau",
+        templates: &[
+            "{PERSON} {PHONE} {AGE} cái áo size M",
+            "sđt {PHONE} {AMOUNT} ship chiều nay",
+            "gọi {PHONE} 9h30 nhé, hoặc {PHONE}",
+            "{PERSON}\t{PHONE}\t{DATE}\t{AMOUNT}",
+            "stk {BANK_ACCOUNT} {BANK} {PERSON} {AMOUNT}",
+            "Hotline {LANDLINE} - {PHONE}, gặp {PERSON}",
+            "Bệnh nhân {PERSON} sinh ngày {DATE_OF_BIRTH} {AGE} tuổi, SĐT {PHONE}",
+            "BKS {PLATE} {PHONE} gửi xe ngày {DATE}",
+            "{AGE} xe {PLATE} và {PLATE} đậu sai chỗ",
+            "CCCD {NATIONAL_ID} {DATE} {PERSON}",
+        ],
+    },
     Scenario {
         name: "nhieu_khong_pii",
         templates: &[
+            "Quý {MISC}\t{AMOUNT}\t{AMOUNT}\t{AMOUNT}",
+            "{AMOUNT} {AMOUNT} {AMOUNT}",
             "Tổng doanh thu tháng {MISC} đạt {AMOUNT}, tăng {MISC}% so với cùng kỳ.",
             "Đơn hàng {ORDER} ngày {DATE} gồm {MISC} sản phẩm, trị giá {AMOUNT}.",
             "Theo Quyết định số {MISC}, mức phí là {AMOUNT} kể từ ngày {DATE}.",
@@ -158,7 +177,7 @@ mod tests {
     fn counts_match_the_numbers_in_docs() {
         assert_eq!(
             (SCENARIOS.len(), template_count()),
-            (10, 61),
+            (11, 73),
             "số tình huống hoặc số mẫu đã đổi — cập nhật `docs/evaluation.md` \
              rồi sửa con số trong test này"
         );

@@ -40,6 +40,11 @@ const PLATE_SERIES: &str = "ABCDEFGHKLMNPSTUVXYZ";
 /// Seri đặc biệt: xe doanh nghiệp quân đội, máy chuyên dùng, rơ-moóc, ngoại giao...
 const PLATE_SPECIAL: &str = "NG|NN|QT|CV|CD|RM|HC|KT";
 
+/// Rơ-moóc và sơ-mi rơ-moóc: sê-ri `R`, năm chữ số. Đòi đủ năm số và dấu gạch vì `80R22`
+/// là cỡ lốp.
+static PLATE_TRAILER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(\d{2})(R)-(\d{3}\.?\d{2})(?:\b|_)").unwrap());
+
 static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b[a-z0-9._%+\-]+@[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?)*\.[a-z]{2,24}\b").unwrap()
 });
@@ -211,6 +216,21 @@ const GEO_MIN_FRACTION: usize = 4;
 /// Giới hạn 24 byte giữ cho nó không với qua nửa câu để ghép hai con số chẳng
 /// liên quan.
 fn geo_gap(gap: &str) -> bool {
+    // `12.71264N, 108.07739E`: chữ chỉ hướng dính vào con số, không phải tên khóa.
+    let gap = &gap[compass(gap)..];
+    // Tên khóa tiếng Việt có dấu: `vĩ độ 15.8472 kinh độ 109.6315`.
+    let named = ["kinh độ", "Kinh độ", "vĩ độ", "Vĩ độ"]
+        .iter()
+        .find_map(|k| gap.split_once(k));
+    if let Some((before, after)) = named {
+        let filler = |s: &str| {
+            s.len() <= 4
+                && s.bytes().all(|b| {
+                    b.is_ascii_whitespace() || matches!(b, b',' | b';' | b':' | b'=' | b'-')
+                })
+        };
+        return filler(before) && filler(after);
+    }
     if gap.len() > 24 {
         return false;
     }
@@ -223,6 +243,22 @@ fn geo_gap(gap: &str) -> bool {
         .all(|b| b == b',' || b == b'=' || b.is_ascii_whitespace() || is_geo_key_byte(b));
     let named = gap.bytes().any(|b| b.is_ascii_alphabetic());
     shape_ok && (commas == 1 || named)
+}
+
+/// Độ dài của phần chỉ hướng đứng ngay sau một toạ độ: `°N`, `N`, `° E`, `Đ`.
+fn compass(after: &str) -> usize {
+    let rest = after.strip_prefix('°').unwrap_or(after);
+    let rest = rest.strip_prefix(' ').unwrap_or(rest);
+    let mut chars = rest.chars();
+    match chars.next() {
+        Some(c @ ('N' | 'S' | 'E' | 'W' | 'B' | 'Đ'))
+            if !chars.next().is_some_and(char::is_alphanumeric) =>
+        {
+            after.len() - rest.len() + c.len_utf8()
+        }
+        _ if after.starts_with('°') => '°'.len_utf8(),
+        _ => 0,
+    }
 }
 
 /// Ký tự được phép trong phần tên khóa của dấu ngăn.
@@ -298,7 +334,9 @@ fn geo_locations(doc: &Doc<'_>, out: &mut Vec<Finding>) {
         // Hai đầu của cặp không được giáp chữ hoặc số: `v1.2345, 6.7890` là số
         // phiên bản dính vào tên, không phải một vị trí.
         let left = doc.text[..start].chars().next_back();
-        if left.is_some_and(char::is_alphanumeric) || b.right.is_some_and(char::is_alphanumeric) {
+        if left.is_some_and(char::is_alphanumeric)
+            || b.right.is_some_and(char::is_alphanumeric) && compass(&doc.text[b.end..]) == 0
+        {
             continue;
         }
 
@@ -782,7 +820,11 @@ fn plates(doc: &Doc<'_>, out: &mut Vec<Finding>) {
         let hi = super::scan::floor_boundary(doc.text, run.start + PLATE_WINDOW);
         let cand = &doc.text[run.start..hi];
 
-        for (re, special) in [(&*PLATE, false), (&*PLATE_SPECIAL_RE, true)] {
+        for (re, special) in [
+            (&*PLATE, false),
+            (&*PLATE_SPECIAL_RE, true),
+            (&*PLATE_TRAILER, false),
+        ] {
             let Some(c) = re.captures(cand) else { continue };
             let m = c.get(0).unwrap();
             if m.start() != 0 {

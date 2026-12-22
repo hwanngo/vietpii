@@ -5052,3 +5052,34 @@ trước. Đó là cách bí danh nhất quán vận hành, không phải lỗi 
 
 Hai bộ đo, bảy bộ văn bản, văn bản thật và phép đo báo thừa của mục 77 không đổi. Các gói Python,
 wasm, Ruby, .NET, Go, Java đạt ở bản của mục 77.
+
+## 79. Bộ sinh mở rộng, và hai bộ văn bản do bên khác viết (2026-12-22)
+
+**Bộ sinh.** Các mục 74–76 tìm ra nhiều cách viết số bị lọt mà bộ sinh không có. Nay nó có, cùng
+một nhóm mẫu đặt con số khác sát giá trị (73 mẫu, 11 tình huống). Cùng 20 000 mẫu, seed 42:
+
+| | micro F1 | `PHONE` R | `DATE_OF_BIRTH` R |
+|---|---|---|---|
+| rc.5 | 0,954 | 0,879 | 0,686 |
+| Mục 78 | 0,994 | 0,987 | 1,000 |
+| 0.1.0 | 0,995 | 0,999 | 1,000 |
+
+Nó lộ ngay một lỗi mà các phép dò trước bỏ sót: số điện thoại viết giãn sau biển số
+(`BKS 21M-78965 0596 397 722`). Đã sửa. `eval/baseline.json` là mốc mới, không so với mốc cũ.
+
+**Hai bộ văn bản mới.** 140 văn bản, 326 nhãn, do một model AI khác phiên viết; nó chỉ được đưa
+quy ước nhãn, không được đọc kho này. Số ở lần chạy đầu, trước khi sửa gì theo chúng:
+
+| | Bộ A: P / R | Bộ B: P / R | Gộp: P / R |
+|---|---|---|---|
+| rc.5 | 0,888 / 0,860 | 0,845 / 0,775 | 0,866 / 0,816 |
+| 0.1.0 | 0,936 / 0,930 | 0,910 / 0,834 | 0,923 / 0,880 |
+
+Sau đó hai lỗi được sửa theo bộ B: tọa độ có tên khóa viết dấu (`vĩ độ 15.8472 kinh độ 109.6315`)
+hay có chữ chỉ hướng (`12.71264N`), và biển rơ-moóc sê-ri `R`. Recall bộ B lên 0,864; con số ấy
+không còn độc lập.
+
+**Còn mở**, đều lộ ở hai bộ này: ngày sinh không nhãn trong danh sách; `MST` không rõ của cá nhân;
+tên gõ thường không nhãn; ngày sinh viết hoàn toàn bằng chữ; tài khoản có chữ cái
+(`711A62048375`); `29-X5 2874`; nhà văn, nhân vật lịch sử ra PERSON; `KĐT Văn Khê` ra PERSON;
+`Ông`, `Ưng` là họ.

@@ -293,3 +293,57 @@ fn a_plate_ends_at_an_underscore() {
     }
     assert!(found("mã 12AB-1234_5").is_empty());
 }
+
+/// Đuôi biển số không nhập vào số điện thoại viết giãn đứng sau nó.
+#[test]
+fn a_spaced_phone_number_after_a_plate_is_found() {
+    for (text, plate, phone) in [
+        ("BKS 21M-78965 0596 397 722", "21M-78965", "0596 397 722"),
+        (
+            "BKS 71X9-951.16 0971 484 991",
+            "71X9-951.16",
+            "0971 484 991",
+        ),
+        ("BKS 93Z 70805 097 3437 290", "93Z 70805", "097 3437 290"),
+        ("BKS 29X1-0512 09 2247 5428", "29X1-0512", "09 2247 5428"),
+    ] {
+        has(
+            text,
+            &[(Entity::LicensePlate, plate), (Entity::Phone, phone)],
+        );
+    }
+    has(
+        "STK 78965 0596 397 722",
+        &[(Entity::BankAccount, "78965 0596 397 722")],
+    );
+}
+
+/// Tên khóa có dấu và chữ chỉ hướng không làm mất cặp toạ độ.
+#[test]
+fn coordinates_written_the_vietnamese_way() {
+    for (text, a, b) in [
+        ("vĩ độ 15.8472 kinh độ 109.6315", "15.8472", "109.6315"),
+        ("Vĩ độ: 15.8472, Kinh độ: 109.6315", "15.8472", "109.6315"),
+        ("Kinh độ: 109.6315; Vĩ độ: 15.8472", "109.6315", "15.8472"),
+        ("12.71264N, 108.07739E", "12.71264", "108.07739"),
+        ("12.71264°N, 108.07739°E.", "12.71264", "108.07739"),
+    ] {
+        has(text, &[(Entity::GeoLocation, a), (Entity::GeoLocation, b)]);
+    }
+    for text in ["10.7500 106.2500", "giá 15.8472 trên mỗi độ 109.6315"] {
+        assert!(found(text).is_empty(), "{text:?}: {:?}", found(text));
+    }
+}
+
+/// Rơ-moóc mang sê-ri `R`; cỡ lốp thì không phải biển số.
+#[test]
+fn trailer_plates_use_series_r() {
+    has(
+        "rơ-moóc 12R-004.71",
+        &[(Entity::LicensePlate, "12R-004.71")],
+    );
+    has("mooc 51R-12345", &[(Entity::LicensePlate, "51R-12345")]);
+    for text in ["lốp 295/80R22.5", "lốp 12R-22.5", "lốp 11R 24.5"] {
+        assert!(found(text).is_empty(), "{text:?}: {:?}", found(text));
+    }
+}

@@ -381,6 +381,13 @@ pub(crate) fn digit_runs<'a>(text: &'a str, ctx: &Context) -> Vec<DigitRun<'a>> 
                         || groups.is_empty()
                             && opens_before_another_number(&digits, c, &text[next..])
                             && !labelled_as_another_number(ctx, start, floor)
+                        // `21M-78965 0596 397 722`, `71X9-951.16 0971 484 991`: đuôi biển số,
+                        // rồi một số điện thoại viết giãn.
+                        || c == ' '
+                            && matches!((&groups[..], digits.len()), ([], 4 | 5) | ([3], 5))
+                            && follows_a_plate_series(&text[..start])
+                            && a_spaced_number_follows(c, &text[next..])
+                            && !labelled_as_another_number(ctx, start, floor)
                 } {
                     break;
                 }
@@ -515,11 +522,38 @@ fn is_a_year(s: &str) -> bool {
 /// `3 0912 345 678`, `1985 0912 345 678`: số thứ tự hay năm, rồi một số điện thoại hay số
 /// định danh viết giãn.
 fn opens_before_another_number(digits: &str, gap: char, rest: &str) -> bool {
-    if digits.starts_with('0')
-        || digits == "84"
-        || !(digits.len() <= 3 || is_a_year(digits))
-        || !rest.starts_with('0')
-    {
+    if digits.starts_with('0') || digits == "84" || !(digits.len() <= 3 || is_a_year(digits)) {
+        return false;
+    }
+    a_spaced_number_follows(gap, rest)
+}
+
+/// Ngay trước là mã địa phương và seri của biển số: `21M-`, `71X9-`, `93Z `, `29AB`.
+fn follows_a_plate_series(before: &str) -> bool {
+    let b = before.as_bytes();
+    let b = b.strip_suffix(b"-").or(b.strip_suffix(b" ")).unwrap_or(b);
+    let b = match b {
+        [head @ .., letter, digit] if letter.is_ascii_alphabetic() && digit.is_ascii_digit() => {
+            &b[..head.len() + 1]
+        }
+        _ => b,
+    };
+    let letters = b
+        .iter()
+        .rev()
+        .take_while(|x| x.is_ascii_alphabetic())
+        .count();
+    let digits = b[..b.len() - letters]
+        .iter()
+        .rev()
+        .take_while(|x| x.is_ascii_digit())
+        .count();
+    (1..=2).contains(&letters) && digits == 2
+}
+
+/// Ngay sau là trọn một số điện thoại hay số định danh viết giãn.
+fn a_spaced_number_follows(gap: char, rest: &str) -> bool {
+    if !rest.starts_with('0') {
         return false;
     }
     let mut phone = String::with_capacity(12);
