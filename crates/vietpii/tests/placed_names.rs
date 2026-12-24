@@ -91,3 +91,22 @@ fn other_years_beside_a_name() {
         assert!(found(text, Entity::DateOfBirth).is_empty(), "{text}");
     }
 }
+
+#[test]
+fn surnames_that_are_also_words() {
+    for (text, name) in [
+        ("Tài xế Khuất Tấn Đại không nghe máy", "Khuất Tấn Đại"),
+        ("Người nhận: Nguyễn Viết Cương", "Nguyễn Viết Cương"),
+        ("khách Hải Văn Thức 0974217336", "Hải Văn Thức"),
+    ] {
+        assert_eq!(found(text, Entity::Person), [name], "{text}");
+    }
+    for text in [
+        "số 427 Tỉnh lộ 10, Ba Hàng, Phổ Yên, Thái Nguyên",
+        "Văn Phòng Đại Diện mở cửa 8h",
+        "mã của chị, hình như là 5837221552",
+        "Hàng Hóa Thiết Yếu 0974217336",
+    ] {
+        assert!(found(text, Entity::Person).is_empty(), "{text}");
+    }
+}

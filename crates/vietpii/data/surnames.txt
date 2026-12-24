@@ -1,5 +1,6 @@
 # Họ người Việt phổ biến. Dùng cho recognizer PERSON ở chế độ chỉ-luật.
 # Nguồn: danh sách họ phổ biến, tổng hợp; không chứa dữ liệu cá nhân thật.
+# Họ trùng với từ thường nằm riêng ở `surnames_ambiguous.txt`.
 Bành
 Bạch
 Bùi
@@ -90,3 +91,10 @@ Chử
 Tôn
 Vưu
 Đào
+Khuất
+Lư
+Lường
+Khúc
+Kha
+Giáp
+Thiệu

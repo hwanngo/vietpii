@@ -1,7 +1,7 @@
 {
   "seed": 42,
   "samples": 20000,
-  "bytes": 2415441,
+  "bytes": 2416341,
   "threshold": 0.4,
   "ner": false,
   "analyze_ms": 0.0,
@@ -62,14 +62,14 @@
     {
       "entity": "PHONE",
       "strict": {
-        "tp": 8527,
+        "tp": 8529,
         "fp": 1,
-        "fn_": 5
+        "fn_": 3
       },
       "partial": {
-        "tp": 8527,
+        "tp": 8529,
         "fp": 1,
-        "fn_": 5
+        "fn_": 3
       }
     },
     {
@@ -205,27 +205,27 @@
     {
       "entity": "PERSON",
       "strict": {
-        "tp": 14221,
-        "fp": 197,
-        "fn_": 198
+        "tp": 14251,
+        "fp": 163,
+        "fn_": 168
       },
       "partial": {
-        "tp": 14418,
+        "tp": 14414,
         "fp": 0,
-        "fn_": 1
+        "fn_": 5
       }
     },
     {
       "entity": "ADDRESS",
       "strict": {
-        "tp": 6150,
-        "fp": 7,
-        "fn_": 15
+        "tp": 6153,
+        "fp": 3,
+        "fn_": 12
       },
       "partial": {
-        "tp": 6157,
+        "tp": 6156,
         "fp": 0,
-        "fn_": 8
+        "fn_": 9
       }
     },
     {
@@ -243,15 +243,15 @@
     }
   ],
   "micro_strict": {
-    "tp": 46055,
-    "fp": 205,
-    "fn_": 219
+    "tp": 46090,
+    "fp": 167,
+    "fn_": 184
   },
   "micro_partial": {
-    "tp": 46259,
+    "tp": 46256,
     "fp": 1,
-    "fn_": 15
+    "fn_": 18
   },
-  "macro_f1_strict": 0.9991000498269104,
-  "macro_recall_strict": 0.999028925958
+  "macro_f1_strict": 0.9992613292788326,
+  "macro_recall_strict": 0.9991845713882549
 }

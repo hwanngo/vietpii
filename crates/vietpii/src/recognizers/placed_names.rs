@@ -13,12 +13,6 @@ use crate::finding::Finding;
 use crate::normalize::{accented_key, fold};
 use std::sync::LazyLock;
 
-/// Họ có thật nhưng trùng từ thường, nên không nằm trong từ điển họ chung.
-const RARE_SURNAMES: &[&str] = &[
-    "giáp", "khúc", "quản", "đồng", "văn", "lục", "công", "bế", "bàn", "phàn", "liêu", "chảo",
-    "tẩn", "quảng", "bá", "đàng", "chang", "lò", "lầu", "vàng", "sùng", "giàng", "tráng", "cầm",
-    "đèo", "hà", "nùng", "lường", "cà", "quàng", "thào", "vừ", "má", "mùa", "tòng", "sầm", "la",
-];
 const RARE_SCORE: f32 = 0.50;
 
 /// Từ đứng ngay trước một tên người.
@@ -159,6 +153,14 @@ const PHRASE_HEADS: &[&str] = &[
     "ma thi",
     "mai em",
     "nguyen nhan",
+    "hinh nhu",
+    "can cu",
+    "trang thai",
+    "giao hang",
+    "giao dich",
+    "hang hoa",
+    "thi truong",
+    "chi phi",
 ];
 
 /// Một từ trong các danh sách trên, tính sẵn dạng bỏ dấu để so mà không cấp phát.
@@ -191,7 +193,7 @@ static LEAD_PAIRS: LazyLock<Vec<(Term, Term)>> = LazyLock::new(|| {
 static FIELDS: LazyLock<Vec<Term>> =
     LazyLock::new(|| NEXT_FIELDS.iter().map(|w| term(w)).collect());
 static RARE: LazyLock<Vec<Term>> =
-    LazyLock::new(|| RARE_SURNAMES.iter().map(|w| term(w)).collect());
+    LazyLock::new(|| crate::data::ambiguous_surnames().map(term).collect());
 
 /// Hai chữ cái đầu và độ dài của các từ trong một danh sách. Hỏi trước, để phần lớn từ
 /// thường ra về mà không phải tra từ điển.
@@ -337,7 +339,7 @@ fn name_at(
     if !plain_text
         && head.raw.is_ascii()
         && (rare || surname_confidence_folded(head.folded, head.raw) < 1.0)
-        && !RARE_SURNAMES.contains(&head.raw)
+        && !RARE.iter().any(|t| t.key == accented_key(head.raw))
     {
         return None;
     }
@@ -437,7 +439,9 @@ fn end_of_name(doc: &Doc<'_>, from: usize, mut to: usize, plain: bool) -> usize 
             || last_is(&["số"], plain)
                 && next.is_some_and(|n| FIELDS.iter().any(|f| f.is(n, true)))
             || last_is(&["mã"], plain) && follows(&["số"])
-            || last_is(&["từ", "về", "cho", "là", "ở"], false) && next.is_some() && !number;
+            || last_is(&["từ", "về", "cho", "là", "ở"], false) && next.is_some() && !number
+            // `mình là trần phương hòa từ công ty`.
+            || last_is(&["công"], plain) && follows(&["ty"]);
         if !field {
             break;
         }

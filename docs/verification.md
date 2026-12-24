@@ -5176,3 +5176,28 @@ chậm hơn 0.1.0 khoảng 25%, tài liệu nhiều dấu câu 2 lần, danh sá
 
 **Còn mở:** tên hai chữ không dấu; tên dân tộc thiểu số gõ thường (`bríu thị đim`); họ ít gặp viết
 thường không có số kề bên; địa chỉ và mã BHXH như mục 82.
+
+## 84. Từ điển họ, đệm, tên chia hai bậc (2026-12-24)
+
+Trong bộ 10.000 đoạn, tên có đủ chữ trong từ điển được nhận đúng 91%, tên thiếu họ trong từ điển chỉ 61%.
+Khoảng một nửa số tên còn lộ có ít nhất một chữ ngoài từ điển.
+
+**Nguồn bổ sung**, không lấy chữ nào từ bộ đo: ba bài Wikipedia tiếng Việt về họ người Việt, họ người
+Chăm và họ người Thái (ghi ở đầu `surnames_ambiguous.txt`); và một danh sách tên công khai, từ đó chỉ
+rút âm tiết và số lần gặp ở vị trí đệm, vị trí tên gọi. Ví dụ `Tấn` gặp 136 lần ở vị trí đệm mà từ điển
+chưa có.
+
+**Hai bậc.** Họ không lẫn với từ thường (`Khúc`, `Giáp`, `Khuất`) vào `surnames.txt`. Họ trùng từ thường
+(`Đồng`, `Văn`, `Bàn`) nằm ở `surnames_ambiguous.txt`, chỉ được tin khi đứng ở chỗ của một tên người
+(mục 83).
+
+Recall của tên ở nửa B: 0,864 → 0,874, precision 0,910 → 0,911. Lộ hẳn cả bộ: 1.898 → 1.799.
+
+**Đã thử rồi bỏ:** `Tỉnh` (làm mất 3 địa chỉ có `Tỉnh lộ 10`), `Tình` (`tỉnh` gõ sai dấu), `Hiệu`
+(`HIỆU LỰC TỪ`), `Thạnh`, và các họ `Mã`, `Hàng`, `Đường` (`mã quốc gia`, `hàng hợp lệ`).
+
+`eval/baseline.json` được ghi lại: bộ sinh bốc tên từ chính từ điển, nên văn bản đo đã khác. Không thực
+thể nào tụt recall quá 0,01.
+
+**Từ điển không giải được phần còn lại.** 487 tên lộ ở mục 83 có đủ chữ trong từ điển; chúng lộ vì gõ
+thường hoặc không dấu mà không đứng ở chỗ nào nói rằng đó là tên.

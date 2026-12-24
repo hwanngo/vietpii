@@ -1,4 +1,7 @@
 # Tên đệm phổ biến.
+#
+# Phần từ `Viết` trở xuống: âm tiết gặp từ 3 lần trở lên ở vị trí tên đệm, cùng nguồn và cùng
+# cách làm với `given_names.txt`.
 Anh
 Ất
 Bá
@@ -83,3 +86,16 @@ Vân
 Ái
 Ánh
 Đăng
+Viết
+Tấn
+Thăng
+Đại
+Tự
+Nhất
+Kiến
+Khả
+Tứ
+Vạn
+Cấn
+Thụy
+Tri

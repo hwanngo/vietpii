@@ -1,5 +1,9 @@
 # Tên gọi phổ biến.
 #
+# Phần từ `Thao` trở xuống: âm tiết gặp từ 4 lần trở lên ở vị trí tên gọi trong một danh sách
+# tên công khai cùng kho nói bên dưới. Chỉ giữ âm tiết, không giữ tên của ai. Đã bỏ `Tỉnh`
+# (`Tỉnh lộ 10` thành tên người), `Tình`, `Hiệu` (`hiệu lực`), `Thạnh` (hay ở địa danh).
+#
 # Dữ liệu ngôn ngữ (âm tiết dùng làm tên), không phải dữ liệu cá nhân.
 #
 # Một phần danh sách lấy từ github.com/duyet/vietnamese-namedb, chỉ hai tệp
@@ -498,3 +502,29 @@ Xuyên
 Đích
 Đạo
 Đảm
+Thao
+Thức
+Ân
+Chinh
+Cương
+Dung
+Định
+Hân
+Hóa
+Hổ
+Nghị
+Lân
+Tính
+Đồng
+Trình
+Tưởng
+Hảo
+Âu
+Thiệu
+Hướng
+Phục
+Thống
+Thường
+Dự
+Hưởng
+Luận

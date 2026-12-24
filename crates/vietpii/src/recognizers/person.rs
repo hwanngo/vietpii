@@ -489,7 +489,7 @@ pub(super) fn is_half_a_label(doc: &Doc<'_>, last: usize) -> bool {
 fn opens_a_new_field(rest: &[Word<'_>]) -> bool {
     const LABELS: &[&str] = &[
         "ck", "bks", "sdt", "stk", "cccd", "cmnd", "gplx", "mst", "bhxh", "bhyt", "ns", "imei",
-        "ip", "dob",
+        "ip", "dob", "sbd",
     ];
     LABELS.contains(&rest[0].folded)
         || rest.get(1).is_some_and(|next| {

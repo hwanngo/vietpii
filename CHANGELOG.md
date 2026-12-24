@@ -16,6 +16,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   `Danh sách lớp 6A`.
 - Nhận tên gõ thường, và tên mang họ trùng từ thường (`Đồng`, `Quản`, `Lục`), khi đứng sau từ
   dẫn như `khách`, `tài xế`, hoặc ở đầu một ô mà ô kế tiếp là số giấy tờ, số điện thoại, ngày.
+- Từ điển tên người có thêm các họ như `Khúc`, `Giáp`, `Khuất`, tên đệm như `Tấn`, `Viết`, `Đại`, và một
+  danh sách riêng cho những họ trùng từ thường.
 - Nhận ngày sinh hay năm sinh đứng sau tên khi có giới tính hoặc giấy tờ kề bên.
 - Nhận mã số thuế cá nhân chỉ ghi `MST`, kể cả trong cột của bảng, khi nó bắt đầu bằng 8, có
   dấu hiệu của một người, và quanh đó không nhắc tới tổ chức nào.

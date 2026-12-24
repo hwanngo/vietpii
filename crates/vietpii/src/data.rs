@@ -16,6 +16,7 @@ const PLATE_CODES_CSV: &str = include_str!("../data/plate_codes.csv");
 const ADMIN_UNITS_CSV: &str = include_str!("../data/admin_units.csv");
 const SURNAMES_TXT: &str = include_str!("../data/surnames.txt");
 const ETHNIC_SURNAMES_TXT: &str = include_str!("../data/surnames_ethnic.txt");
+const AMBIGUOUS_SURNAMES_TXT: &str = include_str!("../data/surnames_ambiguous.txt");
 const HONORIFICS_TXT: &str = include_str!("../data/honorifics.txt");
 const ADDRESS_CUES_TXT: &str = include_str!("../data/address_cues.txt");
 const ORG_FILLERS_TXT: &str = include_str!("../data/org_fillers.txt");
@@ -170,6 +171,11 @@ pub static ETHNIC_SURNAMES: LazyLock<HashSet<String>> = LazyLock::new(|| {
         .map(crate::normalize::fold)
         .collect()
 });
+
+/// Họ trùng với một từ thường. Xem `data/surnames_ambiguous.txt`.
+pub(crate) fn ambiguous_surnames() -> impl Iterator<Item = &'static str> {
+    words(AMBIGUOUS_SURNAMES_TXT)
+}
 
 /// Dài trước, để khi khớp hậu tố thì từ khóa cụ thể nhất thắng.
 fn by_len_desc(txt: &'static str) -> Vec<&'static str> {
