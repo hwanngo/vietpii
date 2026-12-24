@@ -5201,3 +5201,30 @@ thể nào tụt recall quá 0,01.
 
 **Từ điển không giải được phần còn lại.** 487 tên lộ ở mục 83 có đủ chữ trong từ điển; chúng lộ vì gõ
 thường hoặc không dấu mà không đứng ở chỗ nào nói rằng đó là tên.
+
+## 85. Địa chỉ bắt đầu và kết thúc đúng chỗ (2026-12-24)
+
+Địa chỉ là loại yếu nhất trong bộ 10.000 đoạn, nhưng phần lớn không phải bị bỏ sót: nó đã được thấy và
+bị khoanh sai biên. Bước nới đi từng từ, nên không biết `Tầng 13, tòa nhà Hoàng Long` là hai vế của địa
+chỉ còn `Huỳnh Bích Hậu` đứng trước `Tổ 14` là một người. `address_edges.rs` xét cả một vế.
+
+| Bộ 10.000 đoạn | 0.1.0 | Mục 84 | Nay |
+|---|---|---|---|
+| Địa chỉ, nửa A (P/R) | 0,720/0,707 | 0,724/0,713 | 0,920/0,906 |
+| Địa chỉ, nửa B (P/R) | 0,747/0,711 | 0,751/0,715 | 0,921/0,878 |
+| F1 cả bộ | 0,878 | 0,917 | 0,937 |
+| Lộ một phần | 676 | 597 | 196 |
+| Lộ hẳn | 3.574 | 1.799 | 1.797 |
+
+Các lỗi được chọn từ nửa A. Danh sách kết quả bị mất và báo thừa mới in ra cả hai nửa, và vài bản sửa
+(`văn phòng`, `P.2408`, `Từ Sơn`) lấy từ ca của nửa B, nên con số nửa B **không còn độc lập hoàn toàn**.
+
+Không kết quả đúng nào của 0.1.0 hay của mục 84 bị mất. Năm chỗ trước được che nhờ khoanh nhầm nay lộ:
+`duong viet - 0760865352` từng nằm trong một địa chỉ sai, và ba địa chỉ trong câu `Dọn nhà từ … qua …` mà
+mỗi nửa chỉ còn một tín hiệu.
+
+**Đã thử rồi bỏ:** lấy thêm vế bên trái mà không xét chữ ở giữa. Nó nuốt `căn nhà tại`, `số nhà của tôi`
+và làm mất 54 kết quả đúng.
+
+**Còn bỏ sót:** địa chỉ chỉ có tên làng, xã, huyện mà không có cấp nào ngoài `thôn`, `xóm`
+(`thôn Đoài, Sài Sơn, Quốc Oai`).

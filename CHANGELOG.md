@@ -16,6 +16,10 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   `Danh sách lớp 6A`.
 - Nhận tên gõ thường, và tên mang họ trùng từ thường (`Đồng`, `Quản`, `Lục`), khi đứng sau từ
   dẫn như `khách`, `tài xế`, hoặc ở đầu một ô mà ô kế tiếp là số giấy tờ, số điện thoại, ngày.
+- Địa chỉ gồm cả số tầng, số căn, lô, tên tòa nhà và chung cư đứng đầu: `Tầng 13, tòa nhà Hoàng Long,
+  242 Trần Hưng Đạo, …`. Số nhà `159bis` cũng thuộc về địa chỉ.
+- Địa chỉ không còn nuốt tên người đứng trước (`Huỳnh Bích Hậu, Tổ 14, …`), số lượng đứng sau
+  (`… Quảng Trị 540kg`) hay câu kế tiếp, và không còn bị cắt ở `Thủ Dầu Một`, `Từ Sơn`.
 - Từ điển tên người có thêm các họ như `Khúc`, `Giáp`, `Khuất`, tên đệm như `Tấn`, `Viết`, `Đại`, và một
   danh sách riêng cho những họ trùng từ thường.
 - Nhận ngày sinh hay năm sinh đứng sau tên khi có giới tính hoặc giấy tờ kề bên.

@@ -218,9 +218,9 @@
     {
       "entity": "ADDRESS",
       "strict": {
-        "tp": 6153,
-        "fp": 3,
-        "fn_": 12
+        "tp": 6155,
+        "fp": 1,
+        "fn_": 10
       },
       "partial": {
         "tp": 6156,
@@ -243,15 +243,15 @@
     }
   ],
   "micro_strict": {
-    "tp": 46090,
-    "fp": 167,
-    "fn_": 184
+    "tp": 46092,
+    "fp": 165,
+    "fn_": 182
   },
   "micro_partial": {
     "tp": 46256,
     "fp": 1,
     "fn_": 18
   },
-  "macro_f1_strict": 0.9992613292788326,
-  "macro_recall_strict": 0.9991845713882549
+  "macro_f1_strict": 0.9992793653329046,
+  "macro_recall_strict": 0.999202594277324
 }

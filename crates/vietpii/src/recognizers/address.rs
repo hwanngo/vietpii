@@ -10,6 +10,7 @@
 //! kết quả: từ khóa cấu trúc đủ để bắt được cụm.
 
 use super::Word;
+use super::address_edges::{grow_left, is_an_amount, is_house_number, skip_a_name};
 use super::{Doc, Recognizer};
 use crate::context::{word_ends_at, word_starts_at};
 use crate::entity::Entity;
@@ -306,6 +307,25 @@ fn reads_as_prose(gap: &str) -> bool {
     {
         return true;
     }
+    // `Hậu Giang qua buôn Triết`, `Lâm Đồng; nơi cư trú: Tổ 16`.
+    if gap.starts_with(" qua ")
+        || gap
+            .rsplit_once(':')
+            .is_some_and(|(label, _)| label.trim_start().contains(' ') && label.contains(';'))
+    {
+        return true;
+    }
+    // `TP. Ho Chi Minh. Nay den o tro tai so nha 130`: hết câu.
+    if gap.split_once(". ").is_some_and(|(_, rest)| {
+        let mut words = rest.split(' ');
+        words.next().is_some_and(|w| {
+            w.starts_with(char::is_uppercase) && w.chars().all(char::is_alphabetic)
+        }) && words
+            .next()
+            .is_some_and(|w| w.starts_with(char::is_lowercase))
+    }) {
+        return true;
+    }
     // `…, TP Nghệ An, người đại diện Pho Phu Thong`: `Pho` là họ, không phải phố.
     if ["đại diện", "dai dien", "liên hệ", "lien he"]
         .iter()
@@ -324,6 +344,12 @@ fn reads_as_prose(gap: &str) -> bool {
         && gap
             .split(|c: char| !c.is_alphabetic())
             .any(|w| FUNCTION_WORDS.contains(&w))
+        // Thành phố Thủ Dầu Một, Từ Sơn, quận Nam Từ Liêm.
+        && !["dầu một", "từ sơn", "từ liêm"].iter().any(|n| gap.contains(n))
+}
+
+fn holds_a_long_number(gap: &str) -> bool {
+    gap.len() >= 9 && gap.bytes().filter(u8::is_ascii_digit).count() >= 9
 }
 
 fn cluster<'a>(doc: &Doc<'_>, sigs: &'a [Sig]) -> Vec<&'a [Sig]> {
@@ -336,6 +362,8 @@ fn cluster<'a>(doc: &Doc<'_>, sigs: &'a [Sig]) -> Vec<&'a [Sig]> {
             || text[sigs[i - 1].end..sigs[i].start].contains(['\n', '\t', '`'])
             // `quốc lộ 1A đoạn qua Bắc Giang` là một đoạn đường, không phải nơi ở.
             || text[sigs[i - 1].end..sigs[i].start].contains("đoạn qua")
+            // `duong viet - 0760865352 - xom chua`: hai trường ở hai bên một số dài.
+            || holds_a_long_number(&text[sigs[i - 1].end..sigs[i].start])
             || reads_as_prose(&text[sigs[i - 1].end..sigs[i].start]);
         if split {
             out.push(&sigs[start..i]);
@@ -477,7 +505,10 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
         }
         // Dấu chấm kết câu (". " rồi chữ hoa) chấm dứt địa chỉ.
         if gap.contains('.') && gap.contains(' ') && w.capitalized && !w.has_digit {
-            let known = is_structural(w) || crate::data::admin_unit_confidence(w.raw) > 0.0;
+            // `TP. HCM`, `TP. Sa Đéc`: dấu chấm của chữ viết tắt.
+            let after_tp = at > 0 && doc.words[at - 1].folded == "tp";
+            let known =
+                after_tp || is_structural(w) || crate::data::admin_unit_confidence(w.raw) > 0.0;
             if !known {
                 break;
             }
@@ -489,7 +520,13 @@ fn extend_right(doc: &Doc<'_>, from: usize) -> usize {
         // 0987654321, 8123456789" ra MỘT span địa chỉ nuốt trọn cả số điện
         // thoại lẫn mã số thuế — hai thực thể biến mất khỏi kết quả, và cái
         // nuốt chúng thì mang nhãn sai.
-        if w.has_digit && w.folded.chars().count() > 5 {
+        if w.has_digit && w.folded.chars().count() > 5 && !is_house_number(w) {
+            break;
+        }
+        // `…, tỉnh Quảng Trị 540kg`, `… TU 26/09/2026`.
+        let dated =
+            matches!(w.raw, "TU" | "TỪ") && doc.words.get(at + 1).is_some_and(|n| n.has_digit);
+        if is_an_amount(w) || dated || starts_a_sentence(doc, at) {
             break;
         }
         // `Q.10, TP.HCM, 0283 868 1122`: số viết thành nhóm ngắn vẫn là một số dài.
@@ -593,7 +630,7 @@ fn opens_inside_a_name(doc: &Doc<'_>, cue: &Sig) -> bool {
                 .is_some_and(|x| !x.has_digit && !is_structural(x))
 }
 
-fn is_a_year(number: &str) -> bool {
+pub(super) fn is_a_year(number: &str) -> bool {
     number.len() == 4
         && (number.starts_with("19") || number.starts_with("20"))
         && number.bytes().all(|b| b.is_ascii_digit())
@@ -794,6 +831,9 @@ fn opens_a_long_number(doc: &Doc<'_>, at: usize) -> bool {
 /// `hẻm 48 Trần Kế Xương`: một tín hiệu, nhưng có cả số lẫn tên đường.
 fn names_an_alley(doc: &Doc<'_>, cluster: &[Sig]) -> bool {
     let [cue] = cluster else { return false };
+    if doc.folded(cue.start..cue.end) == "duong" {
+        return is_a_numbered_street(doc, cue);
+    }
     if !matches!(doc.folded(cue.start..cue.end), "hem" | "ngo" | "ngach") {
         return false;
     }
@@ -812,6 +852,29 @@ fn names_an_alley(doc: &Doc<'_>, cluster: &[Sig]) -> bool {
         })
         .count();
     numbers > 0 && names >= 2
+}
+
+/// `118 đường Lương Thế Vinh, …`: số nhà, chữ `đường`, tên đường, rồi dấu phẩy.
+fn is_a_numbered_street(doc: &Doc<'_>, cue: &Sig) -> bool {
+    let at = doc.words.partition_point(|w| w.start < cue.start);
+    let numbered = at > 0
+        && is_house_number(&doc.words[at - 1])
+        && &doc.text[doc.words[at - 1].end..cue.start] == " ";
+    let name = doc.words[doc.words.len().min(at + 1)..]
+        .iter()
+        .take_while(|w| w.capitalized && !w.has_digit)
+        .take_while({
+            let mut end = cue.end;
+            move |w| {
+                let joined = &doc.text[end..w.start] == " ";
+                end = w.end;
+                joined
+            }
+        })
+        .collect::<Vec<_>>();
+    numbered
+        && (2..=4).contains(&name.len())
+        && doc.text[name[name.len() - 1].end..].starts_with(", ")
 }
 
 /// `Hồ Văn Thuyền144B Ngõ 32`: hai cột ghép mất dấu cách, số nhà dính vào tên.
@@ -961,6 +1024,21 @@ fn trails_off(w: &Word<'_>) -> bool {
                     "nhé" | "ạ" | "giúp" | "với"
                 )
         }
+}
+
+/// `…, Tỉnh Bắc Ninh Chị rảnh …`, `…, Nghệ An Sổ hồng riêng`, `… thanh hóa 2 bình nước`:
+/// tên tỉnh đã trọn, rồi một câu khác, vì chữ thứ hai viết thường.
+fn starts_a_sentence(doc: &Doc<'_>, at: usize) -> bool {
+    let w = &doc.words[at];
+    at >= 2
+        && !is_structural(w)
+        && doc.text[doc.words[at - 1].end..w.start] == *" "
+        && crate::data::admin_unit_confidence(
+            &doc.text[doc.words[at - 2].start..doc.words[at - 1].end],
+        ) > 0.0
+        && doc.text[w.end..]
+            .strip_prefix(' ')
+            .is_some_and(|r| r.starts_with(char::is_lowercase))
 }
 
 /// `12 lê lợi, quận 1`: số nhà rồi tên đường **viết thường**, ngay trước dấu phẩy.
@@ -1120,7 +1198,7 @@ fn extend_left(doc: &Doc<'_>, from: usize) -> usize {
         }
         // Số nhà có 1-4 chữ số. Một dãy dài hơn là số giấy tờ hoặc mã đơn, và
         // nó thuộc về recognizer khác.
-        if w.has_digit && w.folded.chars().count() > 5 {
+        if w.has_digit && w.folded.chars().count() > 5 && !is_house_number(w) {
             break;
         }
         // `+84 912 345 678, 12 Lê Lợi`, `15/03/1985, 12 Lê Lợi`: con số của trường trước.
@@ -1153,7 +1231,11 @@ fn extend_left(doc: &Doc<'_>, from: usize) -> usize {
         {
             break;
         }
-        if leads_in(w) {
+        // `Dạ Tổ 16, …`: lời đáp, không phải `Dạ Trạch`.
+        let answer = matches!(w.raw, "Dạ" | "dạ" | "Vâng")
+            && (doc.text[next_start..].starts_with(|c: char| c.is_ascii_digit())
+                || first_word_is_structural(doc, next_start));
+        if leads_in(w) || answer {
             break;
         }
         let keep = w.has_digit || w.capitalized || w.all_caps || structural || is_left_extra(w);
@@ -1165,6 +1247,13 @@ fn extend_left(doc: &Doc<'_>, from: usize) -> usize {
         next_start = w.start;
     }
     first
+}
+
+fn first_word_is_structural(doc: &Doc<'_>, at: usize) -> bool {
+    let i = doc.words.partition_point(|w| w.start < at);
+    doc.words
+        .get(i)
+        .is_some_and(|w| w.start == at && (is_structural(w) || is_left_extra(w)))
 }
 
 /// Các token nằm trọn trong `span`.
@@ -1230,10 +1319,15 @@ fn trim_trailing_bare_cue(doc: &Doc<'_>, span: Range<usize>, cluster: &[Sig]) ->
     if labels_something {
         return span.end;
     }
-    span.start
+    let trimmed = span.start
         + doc.text[span.start..last.start]
             .trim_end_matches(|c: char| c.is_whitespace() || matches!(c, ',' | '.' | ';' | '-'))
-            .len()
+            .len();
+    // `TPHCM nha em, tới đầu ngõ`: chữ ở giữa từng được giữ chỉ vì có `ngõ` đứng sau.
+    match cluster.iter().rfind(|s| s.end <= trimmed) {
+        Some(before) if before.is_unit => extend_right(doc, before.end).min(trimmed),
+        _ => trimmed,
+    }
 }
 
 fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
@@ -1272,6 +1366,7 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
         start = at;
     }
     start = right_after_its_label(doc, start);
+    start = grow_left(doc, skip_a_name(doc, start)).min(raw_end);
     // Đo từ đầu địa chỉ, không từ tín hiệu đầu tiên: trong `Quê quán: Phước Sơn, Tuy
     // Phước, Bình Định` chỉ có tên tỉnh là tín hiệu, và nó đứng cách nhãn quá xa.
     let (ctx_boost, which) = doc.ctx.boost(
