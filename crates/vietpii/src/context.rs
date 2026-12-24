@@ -427,7 +427,11 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
                 "bank account number",
             ]
         ),
-        kw!(DateOfBirth, 0.45, ["birthday", "birthdate", "birth date"]),
+        kw!(
+            DateOfBirth,
+            0.45,
+            ["birthday", "birthdate", "birth date", "bday"]
+        ),
         kw!(Passport, 0.45, ["passport no", "passport number"]),
         kw!(
             SocialInsurance,

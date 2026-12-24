@@ -5149,3 +5149,30 @@ mất chữ `Căn hộ`. Đã sửa.
 
 **Còn mở, xếp theo số ca lộ:** tên người, nhất là gõ thường hoặc không dấu; ngày sinh không nhãn
 trong danh sách; mã BHXH không có nhãn hoặc nhãn ở xa; địa chỉ mất `270bis`, `Tầng 20, tòa nhà …`.
+
+## 83. Tên nhận ra nhờ chỗ đứng, và ngày sinh cạnh giới tính (2026-12-24)
+
+Tên và ngày sinh chiếm khoảng 80% số còn lộ sau mục 82. Hai nhóm tên bị bỏ sót nhiều nhất là tên gõ
+thường, và tên mang một họ trùng từ thường (`Đồng`, `Quản`, `Lục`). Cả hai nay cần một **chỗ đứng**:
+sau từ dẫn (`khách`, `tài xế`), hoặc đầu một ô mà ô kế tiếp là số giấy tờ, số điện thoại hay ngày.
+Ngày sinh không nhãn nhận thêm bằng chứng giới tính, và chấp nhận chỉ ghi năm.
+
+| Bộ 10.000 đoạn | P | R | F1 | lộ hẳn |
+|---|---|---|---|---|
+| 0.1.0 | 0,922 | 0,838 | 0,878 | 3.574 |
+| Mục 82 | 0,929 | 0,866 | 0,896 | 2.855 |
+| Mục này | 0,931 | 0,898 | 0,914 | 1.898 |
+
+Recall ở nửa B: tên 0,812 → 0,864, ngày sinh 0,753 → 0,822. Không kết quả đúng nào của 0.1.0 bị mất.
+
+**Đo báo thừa** trên 1,47 triệu ký tự văn xuôi (tài liệu, chú thích của kho này và các đoạn không có
+PII), hạ hết về chữ thường: có dấu thì thêm 50 kết quả, hầu hết là tên bịa trong ví dụ; bỏ dấu thì bản
+nháp đầu thêm 154, phần lớn sai (`khong co ho dan dau`), nên tên không dấu mang họ ít gặp phải có số
+giấy tờ kề bên. Còn 32, một phần là sai.
+
+**Tốc độ:** bản nháp đầu chậm 30 lần trên văn xuôi vì so mọi từ với cả danh sách từ dẫn.
+`a_long_table_does_not_recount_lines` bắt được. Nay lọc theo hai chữ cái đầu và độ dài trước; văn xuôi
+chậm hơn 0.1.0 khoảng 25%, tài liệu nhiều dấu câu 2 lần, danh sách dày tên 1,2 đến 3,2 lần.
+
+**Còn mở:** tên hai chữ không dấu; tên dân tộc thiểu số gõ thường (`bríu thị đim`); họ ít gặp viết
+thường không có số kề bên; địa chỉ và mã BHXH như mục 82.

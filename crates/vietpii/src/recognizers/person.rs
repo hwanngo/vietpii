@@ -24,7 +24,7 @@ use std::sync::LazyLock;
 const NAME: &str = "person-rules";
 const LEFT_WINDOW: usize = 32;
 const RIGHT_WINDOW: usize = 8;
-const MAX_TOKENS: usize = 5;
+pub(super) const MAX_TOKENS: usize = 5;
 
 // "nui" (núi), "ho" (hồ). Sau khi bỏ dấu chúng trùng với những từ cực kỳ phổ biến
 // ("cho" là giới từ, "song" là liên từ), nên dùng làm dấu hiệu địa chỉ sẽ chặn
@@ -130,6 +130,7 @@ impl Recognizer for PersonRecognizer {
             }
         }
         lowercase_names(doc, first, out);
+        super::placed_names::add(doc, first, out);
     }
 }
 
@@ -232,7 +233,7 @@ fn is_label_gap(gap: &str) -> bool {
 }
 
 /// Có nhãn chỉ tên người đứng sát trước byte `at` không.
-fn label_gap(doc: &Doc<'_>, at: usize) -> Option<()> {
+pub(super) fn label_gap(doc: &Doc<'_>, at: usize) -> Option<()> {
     let end = doc.ctx.name_label_before(at)?;
     is_label_gap(doc.text.get(end..at)?).then_some(())
 }
@@ -242,7 +243,7 @@ fn accented(w: &[Word<'_>], i: usize) -> bool {
     w[i..w.len().min(i + 3)].iter().any(|x| !x.raw.is_ascii())
 }
 
-fn plain_surname(w: &[Word<'_>], i: usize) -> bool {
+pub(super) fn plain_surname(w: &[Word<'_>], i: usize) -> bool {
     let f = w[i].folded;
     // Họ `Nguyên` có thật nhưng hiếm; `nguyên văn` viết thường thì ở đâu cũng có.
     PLAIN_SURNAMES.contains(&f)
@@ -737,7 +738,7 @@ fn strip_org_fillers(mut before: &str) -> &str {
 /// "bạn Trần Thị Mai Khuyên" và "cơ quan Nguyễn Văn An" đều mất tên, vì bỏ dấu
 /// xong `tờ`, `bạn`, `quan` trùng `tổ`, `bản`, `quán`. Xem mục 42 của
 /// `docs/verification.md`.
-fn preceded_by_address_cue(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<String> {
+pub(super) fn preceded_by_address_cue(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<String> {
     let start = run[0].start;
     // Đủ rộng cho `Công ty TNHH Thương mại Dịch vụ …`, có dấu là 45 byte.
     let window = start.saturating_sub(64)..start;
@@ -768,6 +769,10 @@ fn preceded_by_address_cue(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<String> {
                 .next_back()
                 .is_some_and(|c| c.is_alphanumeric())
             {
+                return false;
+            }
+            // `bỏ xa Lê Diệu Cúc`: không phải xã.
+            if cue == "xa" && head.trim_end().ends_with("bo") {
                 return false;
             }
             // Dấu trong văn bản gốc nói một từ khác thì không chặn.
@@ -1327,7 +1332,7 @@ fn house_number_before(doc: &Doc<'_>, street: usize) -> Option<usize> {
     (known && &doc.text[place.end..start] == " ").then_some(start)
 }
 
-fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
+pub(super) fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
     let span = run[0].start..run[run.len() - 1].end;
     let raw = &doc.text[span.clone()];
     let folded = &doc.norm.text()[run[0].nstart..run[run.len() - 1].nend];

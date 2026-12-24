@@ -1,0 +1,557 @@
+//! Tên người nhận ra nhờ **chỗ đứng**: sau từ dẫn (`khách`, `tài xế`), hay ở đầu một ô mà
+//! ô kế tiếp là số giấy tờ, số điện thoại, ngày sinh.
+//!
+//! Dành cho hai nhóm mà [`super::person`] bỏ qua vì hình dạng chưa đủ làm bằng chứng: tên gõ
+//! thường, và tên mang một họ trùng từ thường (`Đồng`, `Quản`, `Công`, `Văn`). Tên đường và
+//! tên tỉnh cũng có hình dạng ấy, nên không có chỗ đứng thì không nhận.
+
+use super::person::{MAX_TOKENS, plain_surname, preceded_by_address_cue, score_run};
+use super::{Doc, Word, floor_boundary};
+use crate::data::{name_token_confidence_folded, surname_confidence_folded};
+use crate::entity::Entity;
+use crate::finding::Finding;
+use crate::normalize::{accented_key, fold};
+use std::sync::LazyLock;
+
+/// Họ có thật nhưng trùng từ thường, nên không nằm trong từ điển họ chung.
+const RARE_SURNAMES: &[&str] = &[
+    "giáp", "khúc", "quản", "đồng", "văn", "lục", "công", "bế", "bàn", "phàn", "liêu", "chảo",
+    "tẩn", "quảng", "bá", "đàng", "chang", "lò", "lầu", "vàng", "sùng", "giàng", "tráng", "cầm",
+    "đèo", "hà", "nùng", "lường", "cà", "quàng", "thào", "vừ", "má", "mùa", "tòng", "sầm", "la",
+];
+const RARE_SCORE: f32 = 0.50;
+
+/// Từ đứng ngay trước một tên người.
+const INTRODUCERS: &[&str] = &[
+    "tên", "là", "bà", "ông", "em", "anh", "chị", "cô", "chú", "bác", "dì", "cậu", "khách", "của",
+    "gặp", "bé", "hộ", "cháu", "gvcn", "user", "kh", "bn", "guest", "mr", "mrs", "ms", "thợ",
+];
+/// Như trên, nhưng chữ cuối đứng một mình thì chưa đủ (`xe`, `nhà`, `chính`).
+const INTRODUCING_PAIRS: &[(&str, &str)] = &[
+    ("tài", "xế"),
+    ("lái", "xe"),
+    ("chủ", "xe"),
+    ("chủ", "nhà"),
+    ("chủ", "hụi"),
+    ("chủ", "nuôi"),
+    ("người", "lái"),
+    ("người", "nhận"),
+    ("người", "gửi"),
+    ("người", "khai"),
+    ("luật", "sư"),
+    ("bác", "sĩ"),
+    ("bệnh", "nhân"),
+    ("nạn", "nhân"),
+    ("học", "sinh"),
+    ("thí", "sinh"),
+    ("sinh", "viên"),
+    ("hành", "khách"),
+    ("định", "viên"),
+    ("giao", "viên"),
+    ("giáo", "viên"),
+    ("nhân", "viên"),
+    ("địa", "chính"),
+    ("ruột", "thịt"),
+    ("em", "ruột"),
+    ("anh", "ruột"),
+    ("chị", "ruột"),
+    ("ông", "nội"),
+    ("bà", "nội"),
+    ("ông", "ngoại"),
+    ("bà", "ngoại"),
+    ("tham", "chiếu"),
+    ("chứng", "kiến"),
+    ("liên", "hệ"),
+    ("bỏ", "xa"),
+    ("trưởng", "thôn"),
+    ("điều", "dưỡng"),
+    ("bị", "cáo"),
+    ("bị", "can"),
+    ("nguyên", "đơn"),
+    ("bị", "đơn"),
+    ("con", "gái"),
+    ("con", "trai"),
+    ("gia", "sư"),
+    ("cọc", "cho"),
+    ("bưu", "tá"),
+    ("họ", "tên"),
+];
+/// Tên trường đứng ngay sau ô tên.
+const NEXT_FIELDS: &[&str] = &[
+    "nữ", "nu", "sn", "ns", "sđt", "sdt", "đt", "dt", "cccd", "cmnd", "cmt", "mst", "gplx", "stk",
+    "sbd", "bhxh", "bhyt", "tel", "dob",
+];
+/// Hai chữ đầu là một cụm quen, dù từng chữ đều có trong từ điển tên.
+const PHRASE_HEADS: &[&str] = &[
+    "dang ky",
+    "truong phong",
+    "truong ban",
+    "truong hop",
+    "truong hoc",
+    "dinh danh",
+    "dinh vi",
+    "dinh ky",
+    "ma dinh",
+    "cong chung",
+    "to truong",
+    "pham nhan",
+    "ta thanh",
+    "ban an",
+    "son bao",
+    "tong tien",
+    "dinh dang",
+    "dinh co",
+    "ho dan",
+    "duong dan",
+    "le phi",
+    "ma so",
+    "ma bao",
+    "ma nha",
+    "ma hang",
+    "ma khach",
+    "ho chieu",
+    "ho so",
+    "ho kinh",
+    "ho khau",
+    "han su",
+    "lien he",
+    "vi tri",
+    "to khai",
+    "cong ty",
+    "cong an",
+    "cong nhan",
+    "cong tac",
+    "cong trinh",
+    "cong doan",
+    "van phong",
+    "van ban",
+    "van tai",
+    "van don",
+    "van hanh",
+    "quan ly",
+    "quan tri",
+    "quang cao",
+    "ban giao",
+    "ban hang",
+    "ban than",
+    "dong y",
+    "dong phuc",
+    "dong hoc",
+    "dong ho",
+    "dong nai",
+    "dong thap",
+    "lai xe",
+    "luu y",
+    "phan anh",
+    "phan quyen",
+    "phan cong",
+    "ong ba",
+    "cao dang",
+    "cao hon",
+    "tu van",
+    "tra loi",
+    "tra lai",
+    "vo chong",
+    "do di",
+    "do la",
+    "duong day",
+    "ba con",
+    "ma thi",
+    "mai em",
+    "nguyen nhan",
+];
+
+/// Một từ trong các danh sách trên, tính sẵn dạng bỏ dấu để so mà không cấp phát.
+struct Term {
+    folded: String,
+    key: String,
+}
+
+fn term(word: &str) -> Term {
+    Term {
+        folded: fold(word),
+        key: accented_key(word).to_string(),
+    }
+}
+
+impl Term {
+    fn is(&self, word: &Word<'_>, plain: bool) -> bool {
+        self.folded == word.folded
+            && (plain && word.raw.is_ascii() || accented_key(word.raw) == self.key.as_str())
+    }
+}
+
+static LEADS: LazyLock<Vec<Term>> = LazyLock::new(|| INTRODUCERS.iter().map(|w| term(w)).collect());
+static LEAD_PAIRS: LazyLock<Vec<(Term, Term)>> = LazyLock::new(|| {
+    INTRODUCING_PAIRS
+        .iter()
+        .map(|(a, b)| (term(a), term(b)))
+        .collect()
+});
+static FIELDS: LazyLock<Vec<Term>> =
+    LazyLock::new(|| NEXT_FIELDS.iter().map(|w| term(w)).collect());
+static RARE: LazyLock<Vec<Term>> =
+    LazyLock::new(|| RARE_SURNAMES.iter().map(|w| term(w)).collect());
+
+/// Hai chữ cái đầu và độ dài của các từ trong một danh sách. Hỏi trước, để phần lớn từ
+/// thường ra về mà không phải tra từ điển.
+struct Shapes([u32; 26 * 8]);
+
+impl Shapes {
+    fn slot(word: &str) -> Option<(usize, u32)> {
+        match word.as_bytes() {
+            [a @ b'a'..=b'z', b @ b'a'..=b'z', ..] => Some((
+                usize::from(a - b'a') * 8 + word.len().min(7),
+                1 << (b - b'a'),
+            )),
+            _ => None,
+        }
+    }
+
+    fn of<'a>(words: impl Iterator<Item = &'a str>) -> Self {
+        let mut shapes = [0; 26 * 8];
+        for (slot, bit) in words.filter_map(Self::slot) {
+            shapes[slot] |= bit;
+        }
+        Self(shapes)
+    }
+
+    fn fits(&self, word: &str) -> bool {
+        Self::slot(word).is_some_and(|(slot, bit)| self.0[slot] & bit != 0)
+    }
+}
+
+static SURNAME_SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
+    Shapes::of(
+        crate::data::SURNAMES
+            .iter()
+            .map(|s| &**s)
+            .chain(RARE.iter().map(|t| &*t.folded)),
+    )
+});
+static LEAD_SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
+    Shapes::of(
+        LEADS
+            .iter()
+            .chain(LEAD_PAIRS.iter().map(|(_, t)| t))
+            .map(|t| &*t.folded),
+    )
+});
+
+#[derive(Clone, Copy, PartialEq)]
+enum Left {
+    Introduced,
+    Field,
+    /// `Họ tên:` hay đầu dòng.
+    Opening,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Right {
+    /// Một số dài như số giấy tờ hay số điện thoại, hoặc một ngày.
+    Papers,
+    /// Số ngắn hơn, hay tên của trường kế tiếp.
+    Record,
+    Boundary,
+    Word,
+}
+
+pub(super) fn add(doc: &Doc<'_>, first: usize, out: &mut Vec<Finding>) {
+    let known = first..out.len();
+    let (surnames, leads) = (&*SURNAME_SHAPES, &*LEAD_SHAPES);
+    let mut from = 0;
+    while from < doc.words.len() {
+        let next = from + 1;
+        from = match name_at(doc, from, surnames, leads) {
+            Some((to, finding)) => {
+                let covered = out[known.clone()]
+                    .iter()
+                    .skip(out[known.clone()].partition_point(|f| f.end < finding.end))
+                    .take(2)
+                    .any(|f| {
+                        f.start <= finding.start
+                            && f.score >= crate::DEFAULT_THRESHOLD
+                            && f.entity == Entity::Person
+                    });
+                if !covered {
+                    out.push(finding);
+                }
+                to
+            }
+            None => next,
+        };
+    }
+}
+
+fn name_at(
+    doc: &Doc<'_>,
+    from: usize,
+    surnames: &Shapes,
+    leads: &Shapes,
+) -> Option<(usize, Finding)> {
+    let w = doc.words;
+    let head = &w[from];
+    if head.has_digit || !(2..=6).contains(&head.folded.len()) || !surnames.fits(head.folded) {
+        return None;
+    }
+    // Tên cần ít nhất hai chữ liền nhau.
+    let next = w.get(from + 1)?;
+    if next.has_digit || !one_space_between(doc, from + 1) {
+        return None;
+    }
+    // Giữa câu mà chữ trước không phải từ dẫn thì không có chỗ đứng nào cả.
+    if from > 0
+        && !doc.words[from - 1].has_digit
+        && matches!(&doc.text[doc.words[from - 1].end..head.start], " ")
+        && !leads.fits(doc.words[from - 1].folded)
+    {
+        return None;
+    }
+    if name_token_confidence_folded(next.folded, next.raw) < 0.5 {
+        return None;
+    }
+    // Trong câu viết hoa toàn bộ, chữ hoa cũng không chỉ ra chỗ tên bắt đầu.
+    let shouted =
+        head.all_caps && from > 0 && doc.words[from - 1].all_caps && one_space_between(doc, from);
+    let lower = !head.name_shaped() || shouted;
+    let common = plain_surname(w, from);
+    let surname = common || surname_confidence_folded(head.folded, head.raw) >= 0.5;
+    let rare = !surname && is_rare_surname(head);
+    // Tên viết hoa mang họ quen thuộc là việc của `person`.
+    if !rare && (!surname || !lower) {
+        return None;
+    }
+    // Văn bản quanh đó không có dấu nào thì `tran` mới được đọc là `trần`.
+    let near = floor_boundary(doc.text, head.start.saturating_sub(60))
+        ..floor_boundary(doc.text, doc.text.len().min(head.end + 60));
+    let plain_text = doc.text[near].is_ascii();
+    let bar = if plain_text { 0.5 } else { 1.0 };
+    let left = left_of(doc, from, plain_text)?;
+    // `lien he ba pham bich loan`: tên bắt đầu sau từ dẫn, dù `ba` cũng có trong từ điển.
+    if LEADS.iter().any(|t| t.is(head, plain_text))
+        && w.get(from + 1)
+            .is_some_and(|n| surname_confidence_folded(n.folded, n.raw) >= 0.5)
+    {
+        return None;
+    }
+    if !plain_text
+        && head.raw.is_ascii()
+        && (rare || surname_confidence_folded(head.folded, head.raw) < 1.0)
+        && !RARE_SURNAMES.contains(&head.raw)
+    {
+        return None;
+    }
+    // `Công Tằng Tôn Nữ Tú Lành`, `Công Huyền Tôn Nữ Minh Na`: họ tước của hoàng tộc.
+    let royal = head.folded == "cong"
+        && w.get(from + 1)
+            .is_some_and(|n| matches!(n.folded, "tang" | "huyen"));
+    let longest = if royal { MAX_TOKENS + 2 } else { MAX_TOKENS };
+    let mut to = from + 1;
+    while to < w.len()
+        && to - from < longest
+        && !w[to].has_digit
+        && w[to].name_shaped() == head.name_shaped()
+        && one_space_between(doc, to)
+        && name_token_confidence_folded(w[to].folded, w[to].raw) >= bar
+    {
+        to += 1;
+    }
+    to = end_of_name(doc, from, to, plain_text);
+    // Chữ cuối ngoài từ điển, khi sau nó hết ô: `nguyễn thị nhưr,`.
+    if to - from >= 2
+        && to < w.len()
+        && to - from < longest
+        && !w[to].has_digit
+        && w[to].name_shaped() == head.name_shaped()
+        && one_space_between(doc, to)
+        && (plain_text || !w[to].raw.is_ascii())
+        && crate::data::is_viet_syllable(w[to].folded)
+        && matches!(right_of(doc, to + 1), Right::Record | Right::Papers)
+    {
+        to += 1;
+    }
+    to = end_of_name(doc, from, to, plain_text);
+    let (len, right) = (to - from, right_of(doc, to));
+    // `cố định` gõ không dấu.
+    if plain_text && head.folded == "dinh" && from > 0 && w[from - 1].folded == "co" {
+        return None;
+    }
+    let opening = format!("{} {}", head.folded, w.get(from + 1)?.folded);
+    if PHRASE_HEADS.contains(&opening.as_str()) && (plain_text || rare) {
+        return None;
+    }
+    let sure = !plain_text && !rare;
+    let written = !plain_text && !lower;
+    let enough = match (left, right) {
+        // Không dấu và viết thường thì `ho dan`, `la tinh` cũng qua được, nên phải có số.
+        _ if plain_text && lower && !common => right == Right::Papers && len >= 3,
+        (Left::Introduced, Right::Papers | Right::Record) => {
+            len >= 3 || len == 2 && (common || !plain_text)
+        }
+        (Left::Introduced, Right::Boundary) => len >= 3 || len == 2 && written,
+        (Left::Introduced, Right::Word) => len >= 3 && (common || sure || written),
+        (_, Right::Papers | Right::Record) => len >= 3 || len == 2 && common,
+        (Left::Opening, Right::Boundary) => {
+            len >= 3 && common && !plain_text
+                || written && super::person::label_gap(doc, head.start).is_some()
+        }
+        _ => false,
+    };
+    if !enough || !rare && len < 2 {
+        return None;
+    }
+    let run = &w[from..to];
+    let mut finding = if rare {
+        if preceded_by_address_cue(doc, run).is_some() {
+            return None;
+        }
+        let span = head.start..w[to - 1].end;
+        Finding::new(
+            Entity::Person,
+            span.clone(),
+            RARE_SCORE,
+            &doc.text[span],
+            "person-rules",
+        )
+    } else {
+        let mut f = score_run(doc, run).filter(|f| f.entity == Entity::Person)?;
+        f.score = (f.score - 0.10).clamp(0.0, 1.0);
+        f
+    };
+    finding = finding.note("đứng ở chỗ của một tên người: sau từ dẫn hoặc trước ô giấy tờ");
+    Some((to, finding))
+}
+
+/// Bỏ chữ của trường kế tiếp dính ở đuôi: `bùi hà diệu hường sinh 9/4/2025`.
+fn end_of_name(doc: &Doc<'_>, from: usize, mut to: usize, plain: bool) -> usize {
+    let w = doc.words;
+    while to - from > 2 {
+        let last = &w[to - 1];
+        let next = w.get(to).filter(|_| one_space_between(doc, to));
+        let number = next.is_some_and(|n| n.has_digit);
+        let follows = |list: &[&str]| next.is_some_and(|n| list.iter().any(|t| reads(n, t, true)));
+        let last_is = |list: &[&str], plain| list.iter().any(|t| reads(last, t, plain));
+        let field = last_is(&["sinh"], plain) && (number || follows(&["năm", "ngày"]))
+            || last_is(&["năm", "nữ"], plain) && number
+            || last_is(&["nam", "nữ", "năm"], plain) && follows(&["sinh"])
+            || last_is(&["số"], plain)
+                && next.is_some_and(|n| FIELDS.iter().any(|f| f.is(n, true)))
+            || last_is(&["mã"], plain) && follows(&["số"])
+            || last_is(&["từ", "về", "cho", "là", "ở"], false) && next.is_some() && !number;
+        if !field {
+            break;
+        }
+        to -= 1;
+    }
+    to
+}
+
+fn is_rare_surname(w: &Word<'_>) -> bool {
+    RARE.iter().any(|t| t.is(w, true))
+}
+
+fn one_space_between(doc: &Doc<'_>, i: usize) -> bool {
+    matches!(
+        &doc.text[doc.words[i - 1].end..doc.words[i].start],
+        " " | "\u{a0}"
+    )
+}
+
+/// `word` là `want`, hay là cách viết không dấu của nó khi `plain`.
+fn reads(word: &Word<'_>, want: &str, plain: bool) -> bool {
+    word.folded.len() <= want.len()
+        && if plain && word.raw.is_ascii() {
+            word.folded == fold(want)
+        } else {
+            accented_key(word.raw) == accented_key(want)
+        }
+}
+
+fn left_of(doc: &Doc<'_>, i: usize, plain_text: bool) -> Option<Left> {
+    let w = doc.words;
+    let start = w[i].start;
+    if i == 0 {
+        return doc.text[..start].trim().is_empty().then_some(Left::Opening);
+    }
+    let prev = &w[i - 1];
+    let gap = &doc.text[prev.end..start];
+    if matches!(gap, " " | "\u{a0}") {
+        // `1 lê thị thùy thanh`: số thứ tự ở đầu dòng.
+        if prev.has_digit {
+            let before = &doc.text.as_bytes()[..prev.start];
+            let first = matches!(before.last(), None | Some(b'\n'));
+            return (first && prev.raw.len() <= 3).then_some(Left::Field);
+        }
+        if LEADS.iter().any(|t| t.is(prev, plain_text)) {
+            return Some(Left::Introduced);
+        }
+        return (i >= 2
+            && one_space_between(doc, i - 1)
+            && LEAD_PAIRS
+                .iter()
+                .any(|(a, b)| b.is(prev, plain_text) && a.is(&w[i - 2], plain_text)))
+        .then_some(Left::Introduced);
+    }
+    if gap.contains('\n') {
+        return Some(Left::Opening);
+    }
+    if gap.contains([':', '=']) {
+        return Some(Left::Opening);
+    }
+    gap.contains([',', ';', '|', '\t', '-', '–', '—', '(', '.'])
+        .then_some(Left::Field)
+}
+
+fn right_of(doc: &Doc<'_>, to: usize) -> Right {
+    /// Ngắn hơn thì là số lượng hay số nhà, không phải số giấy tờ.
+    const DIGITS: usize = 4;
+    let w = doc.words;
+    let end = w[to - 1].end;
+    let Some(next) = w.get(to) else {
+        return Right::Boundary;
+    };
+    let gap = &doc.text[end..next.start];
+    let spaced = gap.chars().all(|c| matches!(c, ' ' | '\u{a0}'));
+    if gap.len() <= 6 && !gap.contains(['\n', '.']) {
+        let digits = doc.text[next.start..]
+            .bytes()
+            .take(20)
+            .take_while(|b| b.is_ascii_digit() || matches!(b, b'.' | b'/' | b'-' | b' '))
+            .filter(u8::is_ascii_digit)
+            .count();
+        // Số có dấu chấm phần nghìn là số tiền: `tổng tiền 1.930.500`.
+        if digits >= DIGITS && !(gap.contains(':') || is_an_amount(&doc.text[next.start..])) {
+            return if digits >= 6 {
+                Right::Papers
+            } else {
+                Right::Record
+            };
+        }
+        if FIELDS.iter().any(|f| f.is(next, true))
+            || reads(next, "sinh", true)
+                && w.get(to + 1).is_some_and(|n| {
+                    n.has_digit || ["năm", "ngày"].iter().any(|t| reads(n, t, true))
+                })
+            || !spaced && (reads(next, "nam", true) || reads(next, "nữ", true))
+        {
+            return Right::Record;
+        }
+    }
+    if spaced { Right::Word } else { Right::Boundary }
+}
+
+fn is_an_amount(text: &str) -> bool {
+    let number: &str = &text[..text
+        .bytes()
+        .take(20)
+        .take_while(|b| b.is_ascii_digit() || matches!(b, b'.' | b','))
+        .count()];
+    let mut groups = number.trim_end_matches(['.', ',']).split(['.', ',']);
+    let head = groups.next().unwrap_or("");
+    let rest: Vec<&str> = groups.collect();
+    let after = &text[number.len()..];
+    !head.starts_with('0') && !rest.is_empty() && rest.iter().all(|g| g.len() == 3)
+        || ["đ", "d ", "k", "tr", " đ", " dong", " VND", "VND"]
+            .iter()
+            .any(|u| after.starts_with(u))
+}

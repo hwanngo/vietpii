@@ -14,6 +14,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - Nhận ngày sinh không có nhãn khi nó đứng sát sau tên và có thêm bằng chứng: giấy tờ tùy
   thân kề bên, từ chỉ quan hệ gia đình, hoặc danh sách từ ba dòng dưới tiêu đề như
   `Danh sách lớp 6A`.
+- Nhận tên gõ thường, và tên mang họ trùng từ thường (`Đồng`, `Quản`, `Lục`), khi đứng sau từ
+  dẫn như `khách`, `tài xế`, hoặc ở đầu một ô mà ô kế tiếp là số giấy tờ, số điện thoại, ngày.
+- Nhận ngày sinh hay năm sinh đứng sau tên khi có giới tính hoặc giấy tờ kề bên.
 - Nhận mã số thuế cá nhân chỉ ghi `MST`, kể cả trong cột của bảng, khi nó bắt đầu bằng 8, có
   dấu hiệu của một người, và quanh đó không nhắc tới tổ chức nào.
 - Nhận tọa độ viết cho người đọc: độ-phút-giây, dấu phẩy thập phân, và cặp số ngăn bằng dấu

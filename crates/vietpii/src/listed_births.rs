@@ -3,7 +3,7 @@
 //! Tên và ngày **cùng dòng** chưa đủ: `vào viện 05/04/2001`, `ký ngày 02/03/2016` cũng
 //! cùng dòng với một cái tên (mục 46.4 của `docs/verification.md`). Ở đây ngày phải đứng
 //! sát sau tên, không có chữ lạ chen giữa, và có thêm một trong ba bằng chứng: giấy tờ
-//! tùy thân kề bên, từ chỉ quan hệ gia đình, hoặc ít nhất ba dòng liền nhau cùng dạng
+//! tùy thân hay giới tính kề bên, từ chỉ quan hệ gia đình, hoặc ít nhất ba dòng liền nhau cùng dạng
 //! dưới một tiêu đề nói về một nhóm người (`Danh sách lớp 6A`).
 //!
 //! Chạy sau khi giải quyết chồng lấn và chỉ thêm kết quả ở chỗ còn trống.
@@ -176,8 +176,32 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
         at = skip_gap(text, end)?;
     }
 
-    let (len, year) = crate::recognizers::plain_date(&text[at..])?;
+    // `Nữ | 09/12/1988`. `nam 1990` gõ không dấu là `năm 1990`, nên phải có dấu ngăn.
+    if let Some(after) = gender_at(text, at) {
+        vouched = true;
+        at = skip_gap(text, after)?;
+    } else if gender_ends(&text[found[person].start..found[person].end]) {
+        vouched = true;
+    }
+    if let Some(after) = birth_label_at(text, at) {
+        vouched = true;
+        at = after;
+    }
+
+    let (len, year) = match crate::recognizers::plain_date(&text[at..]) {
+        Some(date) => date,
+        None => (4, bare_year(&text[at..])?),
+    };
     let end = at + len;
+    // `bà PHẠM LAN DIỆU LỆ (1999)`. Không có xưng hô thì có thể là năm xuất bản.
+    if len == 4
+        && text[..at].ends_with(" (")
+        && text[end..].starts_with(')')
+        && at - found[person].end == 2
+        && after_an_honorific(text, found[person].start)
+    {
+        vouched = true;
+    }
     if found.get(next).is_some_and(|f| f.start < end) {
         return None;
     }
@@ -192,6 +216,9 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
     }
     if !vouched {
         vouched = skip_gap(text, end).is_some_and(|at| {
+            if gender_at(text, at).is_some() {
+                return true;
+            }
             let (word, after) = word_at(text, at);
             let at = if PAPER_LABELS.contains(&fold(word).as_str()) {
                 skip_gap(text, after).unwrap_or(at)
@@ -225,6 +252,58 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
         bare_row,
         recent: year + 1 >= crate::validate::current_year(),
     })
+}
+
+/// Chữ `Nam`/`Nữ` đứng trọn một ô ở `at`; trả về chỗ kết thúc.
+fn gender_at(text: &str, at: usize) -> Option<usize> {
+    let (word, after) = word_at(text, at);
+    let word = nfc_lower(word);
+    let alone = !text[after..].starts_with(' ')
+        || text[after..]
+            .trim_start()
+            .starts_with(['-', '|', '–', ',', ';']);
+    (matches!(word.as_str(), "nữ" | "nu") || word == "nam" && alone).then_some(after)
+}
+
+/// `Duong Truc Uyen Nu`: giới tính gõ không dấu dính vào cuối tên.
+fn gender_ends(name: &str) -> bool {
+    name.is_ascii() && (name.ends_with(" Nu") || name.ends_with(" NU") || name.ends_with(" nu"))
+}
+
+/// `NS: 1985`, `SN 1985`.
+fn birth_label_at(text: &str, at: usize) -> Option<usize> {
+    let (word, after) = word_at(text, at);
+    if !matches!(word.to_ascii_lowercase().as_str(), "ns" | "sn") {
+        return None;
+    }
+    let rest = text[after..].trim_start_matches([' ', ':', '.']);
+    Some(text.len() - rest.len())
+}
+
+/// Bốn chữ số đứng riêng, đọc được là năm sinh.
+fn bare_year(text: &str) -> Option<u32> {
+    let b = text.as_bytes();
+    let year: u32 = text.get(..4)?.parse().ok()?;
+    let apart = match b.get(4..) {
+        Some([c, ..]) if c.is_ascii_alphanumeric() => false,
+        // Còn nối tiếp chữ số: số tiền, số điện thoại, dãy năm.
+        Some([b'.' | b',' | b'-' | b'/', c, ..]) if c.is_ascii_digit() => false,
+        _ => true,
+    };
+    (apart && b[0] != b'+' && (1915..crate::validate::current_year()).contains(&year))
+        .then_some(year)
+}
+
+fn after_an_honorific(text: &str, at: usize) -> bool {
+    let word = text[..at]
+        .trim_end()
+        .rsplit(|c: char| !c.is_alphabetic())
+        .next()
+        .unwrap_or("");
+    let word = nfc_lower(word);
+    ["ông", "bà", "anh", "chị", "em", "cháu", "bé", "cô", "chú"]
+        .iter()
+        .any(|h| is_word(&word, h))
 }
 
 /// Bỏ qua dấu ngăn giữa hai trường; `None` khi gặp hết dòng.

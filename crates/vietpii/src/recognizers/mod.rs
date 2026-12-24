@@ -14,6 +14,7 @@ mod numeric;
 pub(crate) use numeric::{header_names, plain_date};
 pub(crate) mod pattern;
 mod person;
+mod placed_names;
 pub(crate) mod scan;
 
 use crate::context::Context;
