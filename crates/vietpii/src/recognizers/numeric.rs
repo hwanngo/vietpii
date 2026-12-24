@@ -1313,6 +1313,27 @@ fn full_year(y: u32) -> u32 {
     }
 }
 
+/// Độ dài và năm của ngày viết bằng số ở ngay đầu `text`, nếu có thể là ngày sinh.
+pub(crate) fn plain_date(text: &str) -> Option<(usize, u32)> {
+    let head = text.bytes().take(5).take_while(u8::is_ascii_digit).count();
+    if !matches!(head, 1 | 2 | 4) {
+        return None;
+    }
+    let win = &text[..super::scan::floor_boundary(text, DATE_WINDOW.min(text.len()))];
+    let (c, day, year) = if head == 4 {
+        (YMD.captures(win)?, 3, 1)
+    } else {
+        (DMY.captures(win)?, 1, 5)
+    };
+    if head != 4 && c[2] != c[4] {
+        return None;
+    }
+    let g = |i: usize| c[i].parse::<u32>().ok();
+    let month = if head == 4 { 2 } else { 3 };
+    let date = crate::validate::check_dob(g(day)?, g(month)?, full_year(g(year)?))?;
+    Some((c.get(day.max(year))?.end(), date.year))
+}
+
 /// Dòng trên chỉ gồm đúng nhãn ngày sinh, không dấu hai chấm: văn bản chép từ PDF và
 /// biểu mẫu hai dòng.
 fn is_only_a_birth_label(doc: &Doc<'_>, prev: &str) -> bool {

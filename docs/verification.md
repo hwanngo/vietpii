@@ -5083,3 +5083,26 @@ không còn độc lập.
 tên gõ thường không nhãn; ngày sinh viết hoàn toàn bằng chữ; tài khoản có chữ cái
 (`711A62048375`); `29-X5 2874`; nhà văn, nhân vật lịch sử ra PERSON; `KĐT Văn Khê` ra PERSON;
 `Ông`, `Ưng` là họ.
+
+## 80. Ngày sinh không nhãn trong danh sách (2026-12-24)
+
+Trong 13 ngày sinh 0.1.0 còn để lộ ở chín bộ văn bản, 11 ngày đứng sau tên trong một danh sách
+không có nhãn. Mục 46.4 đã thử nhận mọi ngày cùng dòng với tên và phải gỡ. Lần này điều kiện
+chặt hơn: ngày đứng **sát** sau tên, và có giấy tờ tùy thân kề bên, có từ chỉ quan hệ
+(`- con -`), hoặc nằm trong ít nhất ba dòng cùng dạng dưới tiêu đề nói về một nhóm người.
+
+| | 0.1.0 | nay |
+|---|---|---|
+| Ngày sinh bị lộ | 13/73 | 3/73 |
+| Báo thừa, mọi loại | 27 | 27 |
+| Bộ sinh và bộ viết tay | — | không đổi |
+
+Các ca này là thứ dẫn tới bản sửa, nên con số không độc lập. So từng kết quả với 0.1.0 trên bộ
+sinh, bộ viết tay và văn bản hỏng ngẫu nhiên: không mất, không đổi kết quả nào.
+
+**Đã thử và bỏ:** nhận mọi danh sách từ ba dòng trừ khi tiêu đề có chữ như `ký`, `cấp`. Tiêu đề
+`Bảo hành`, `Danh sách kết nạp`, `Người mượn sách` đều lọt qua, nên đổi thành chỉ nhận khi tiêu
+đề là lớp, học sinh, thí sinh, trẻ, cháu, đoàn khách.
+
+**Còn bỏ sót:** danh sách trơn không có tiêu đề như trên; danh sách trơn có ngày trong năm nay
+hay năm ngoái. **Có thể báo thừa:** ngày cấp không nhãn đứng sau số căn cước.

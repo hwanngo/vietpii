@@ -9,6 +9,12 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- Nhận ngày sinh không có nhãn khi nó đứng sát sau tên và có thêm bằng chứng: giấy tờ tùy
+  thân kề bên, từ chỉ quan hệ gia đình, hoặc danh sách từ ba dòng dưới tiêu đề như
+  `Danh sách lớp 6A`.
+
 ## [0.1.0] - 2026-12-22
 
 Bản ổn định đầu tiên. **Ai đang dùng rc.5 nên nâng cấp**: rc.5 để lọt hoàn toàn `+84 912345678`

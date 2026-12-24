@@ -309,6 +309,11 @@ impl Engine {
         self.allow.drop_allowed(&mut raw);
         let mut resolved = resolve_overlaps(raw);
         repeat_known_numbers(&runs, &mut resolved);
+        if self.entities.contains(&Entity::DateOfBirth) {
+            let bar = self.threshold_for(Entity::DateOfBirth);
+            crate::listed_births::add(text, &mut resolved, bar);
+            self.allow.drop_allowed(&mut resolved);
+        }
         resolved.retain(|f| self.entities.contains(&f.entity));
         resolved
     }

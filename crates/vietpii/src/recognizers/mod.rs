@@ -11,6 +11,7 @@
 
 mod address;
 mod numeric;
+pub(crate) use numeric::plain_date;
 pub(crate) mod pattern;
 mod person;
 pub(crate) mod scan;
