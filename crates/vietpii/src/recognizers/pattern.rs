@@ -150,6 +150,7 @@ impl Recognizer for PatternRecognizer {
         plates(doc, out);
         ipv6_addresses(doc, out);
         geo_locations(doc, out);
+        written_coordinates(doc, out);
 
         // Năm mẫu còn lại đều bắt đầu bằng "soi từng token", nên chúng đi **một
         // lượt** chung thay vì năm lượt nối nhau.
@@ -302,9 +303,8 @@ fn geo_number(run: &DigitRun<'_>) -> Option<(f64, usize)> {
 ///
 /// # Chưa nhận
 ///
-/// Dạng độ-phút-giây (`21°01'42.6"N 105°48'17.3"E`) chưa nhận: nó hầu như chỉ
-/// xuất hiện trong văn bản cho người đọc, không phải trong log hay payload —
-/// tức không phải nơi thư viện này làm việc.
+/// Một con số lẻ không có con số kia bên cạnh. Các cách viết cho người đọc, kể cả
+/// độ-phút-giây, do [`written_coordinates`] lo.
 fn geo_locations(doc: &Doc<'_>, out: &mut Vec<Finding>) {
     for pair in doc.runs.windows(2) {
         let (a, b) = (&pair[0], &pair[1]);
@@ -385,6 +385,137 @@ fn geo_locations(doc: &Doc<'_>, out: &mut Vec<Finding>) {
                 NAME,
             )
             .note(note);
+            if let Some(n) = which.clone() {
+                f = f.note(n);
+            }
+            out.push(f);
+        }
+    }
+}
+
+/// Một tọa độ ở ngay đầu chuỗi: `10.7298`, `10,7298`, `21°02'09.7"N`.
+static COORDINATE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"^(?:(\d{1,3})[.,](\d{4,9})|(\d{1,3}) ?° ?(\d{1,2}) ?['’′] ?(\d{1,2}(?:[.,]\d{1,4})?) ?(?:"|”|″|''|’’)?(?: ?[NEBĐnebđ]\b)?)"#,
+    )
+    .unwrap()
+});
+
+/// Phần giữa hai con số: dấu ngăn, chữ chỉ hướng, tên khóa.
+static BETWEEN_COORDINATES: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^(?i:[\s,;:/|()=.-]|°|\b(?:độ|do|vĩ|vi|kinh|bắc|bac|đông|dong|lat|lon|lng|long|latitude|longitude|n|e|b|đ|l|x|y)\b){1,40}",
+    )
+    .unwrap()
+});
+
+fn coordinate_at(text: &str) -> Option<(f64, usize)> {
+    let mut to = text.len().min(40);
+    while !text.is_char_boundary(to) {
+        to -= 1;
+    }
+    let c = COORDINATE.captures(&text[..to])?;
+    let len = c.get(0)?.end();
+    let after = &text.as_bytes()[len..];
+    if after.first().is_some_and(u8::is_ascii_digit)
+        || matches!(after, [b'.', b'0'..=b'9', ..])
+        || c.get(1).is_none() && after.first().is_some_and(u8::is_ascii_alphanumeric)
+    {
+        return None;
+    }
+    let g = |i: usize| c.get(i)?.as_str().replace(',', ".").parse::<f64>().ok();
+    let value = match c.get(2) {
+        Some(f) => format!("{}.{}", &c[1], f.as_str()).parse().ok()?,
+        None => {
+            let (minutes, seconds) = (g(4)?, g(5)?);
+            if minutes >= 60.0 || seconds >= 60.0 {
+                return None;
+            }
+            g(3)? + minutes / 60.0 + seconds / 3600.0
+        }
+    };
+    Some((value, len))
+}
+
+/// Trong 48 byte đứng trước `at` có chữ chỉ một vị trí.
+fn speaks_of_a_place(doc: &Doc<'_>, at: usize) -> bool {
+    const PLACES: &[&str] = &[
+        "toa do", "vi tri", "dinh vi", "diem", "ghim", "gps", "ban do", "map", "vi do", "km",
+        "location",
+    ];
+    let from = super::floor_boundary(doc.text, at.saturating_sub(48));
+    let left = doc.folded(from..at);
+    PLACES.iter().any(|w| left.contains(w))
+}
+
+/// Cặp tọa độ viết cho người đọc: `vĩ độ 10,7107; kinh độ 106,7120`, `10.82 / 106.70` đủ
+/// bốn chữ số lẻ, `21°02'09.7"N, 105°54'29.1"E`.
+///
+/// Dấu ngăn thì tự do, nên bằng chứng nằm ở chính cặp số: vĩ độ trước, kinh độ sau, cả hai
+/// trong khung Việt Nam. Cặp nào [`geo_locations`] đã nhận thì thôi.
+fn written_coordinates(doc: &Doc<'_>, out: &mut Vec<Finding>) {
+    let text = doc.text;
+    let known: Vec<usize> = out
+        .iter()
+        .filter(|f| f.entity == Entity::GeoLocation)
+        .map(|f| f.start)
+        .collect();
+    let mut done = 0;
+    for run in doc.runs {
+        let b = &text.as_bytes()[run.start..];
+        let head = b.iter().take(4).take_while(|c| c.is_ascii_digit()).count();
+        // Vĩ độ Việt Nam có một hay hai chữ số, rồi dấu lẻ hoặc dấu độ.
+        if run.start < done
+            || !matches!(head, 1 | 2)
+            || !matches!(b.get(head), Some(b'.' | b',' | b' ' | 0xC2))
+            || run
+                .left
+                .is_some_and(|c| c.is_alphanumeric() || "-.,".contains(c))
+            || known.binary_search(&run.start).is_ok()
+        {
+            continue;
+        }
+        let Some((x, len)) = coordinate_at(&text[run.start..]) else {
+            continue;
+        };
+        let first = run.start..run.start + len;
+        let mut to = text.len().min(first.end + 60);
+        while !text.is_char_boundary(to) {
+            to -= 1;
+        }
+        let Some(gap) = BETWEEN_COORDINATES.find(&text[first.end..to]) else {
+            continue;
+        };
+        let at = first.end + gap.end();
+        if gap.as_str().matches('\n').count() > 1 {
+            continue;
+        }
+        let Some((y, len)) = coordinate_at(&text[at..]) else {
+            continue;
+        };
+        if !VN_LAT.contains(&x) || !VN_LON.contains(&y) {
+            continue;
+        }
+        let second = at..at + len;
+        // Hai ô cạnh nhau trong một bảng trông y hệt, nên cần một chữ chỉ vị trí.
+        let cells = gap
+            .as_str()
+            .chars()
+            .all(|c| c.is_whitespace() || matches!(c, '|' | '/'));
+        if cells && !text[first.clone()].contains('°') && !speaks_of_a_place(doc, first.start) {
+            continue;
+        }
+        done = second.end;
+        let (boost, which) = kw(doc, Entity::GeoLocation, first.start..second.end);
+        for span in [first, second] {
+            let mut f = Finding::new(
+                Entity::GeoLocation,
+                span.clone(),
+                0.55 + boost,
+                &text[span],
+                NAME,
+            )
+            .note("cặp vĩ độ/kinh độ nằm trong khung Việt Nam");
             if let Some(n) = which.clone() {
                 f = f.note(n);
             }
@@ -995,7 +1126,7 @@ fn loosely_grouped_card(text: &str, w: &Word<'_>) -> Option<(String, std::ops::R
             .as_bytes()
             .get(..2)?
             .iter()
-            .all(u8::is_ascii_uppercase)
+            .all(u8::is_ascii_alphabetic)
     {
         return None;
     }
@@ -1011,7 +1142,14 @@ fn loosely_grouped_card(text: &str, w: &Word<'_>) -> Option<(String, std::ops::R
 }
 
 fn health_card_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
-    if !w.has_digit && !(w.all_caps && w.raw.len() == 2) {
+    // `dn 4 79 …`: hai chữ cái đứng riêng thì ngay sau phải là chữ số.
+    let detached = w.raw.len() == 2
+        && doc
+            .text
+            .as_bytes()
+            .get(w.end + 1)
+            .is_some_and(u8::is_ascii_digit);
+    if !w.has_digit && !detached {
         return;
     }
     let Some((compact, span)) = health_card_span(doc.text, w).or_else(|| {
@@ -1019,7 +1157,26 @@ fn health_card_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
         let loose = loosely_grouped_card(doc.text, w)?;
         doc.ctx
             .has_before(Entity::HealthInsurance, loose.1.clone(), LEFT_WINDOW)
-            .then_some(loose)
+            .then_some(())
+            .or_else(|| {
+                // `có thẻ CN 3 37 3724258290`: chữ `thẻ` trơn thì mã đối tượng phải có thật.
+                let label = doc
+                    .folded(super::floor_boundary(doc.text, w.start.saturating_sub(16))..w.start);
+                let label = format!(" {}", label.trim_end_matches([' ', ':']));
+                let labelled = [
+                    " the",
+                    " the cu",
+                    " the moi",
+                    " the bh",
+                    " the so",
+                    " the dang la",
+                ]
+                .iter()
+                .any(|l| label.ends_with(l));
+                (labelled && crate::validate::inspect_health_card(&loose.0)?.group_known)
+                    .then_some(())
+            })
+            .map(|()| loose)
     }) else {
         return;
     };

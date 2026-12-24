@@ -369,7 +369,7 @@ pub(super) fn boost_in(
 
 /// Tiêu đề cột có gọi tên thực thể này không. Cửa sổ từ khóa chỉ với tới vài hàng đầu
 /// của bảng; tiêu đề thì áp cho mọi hàng.
-pub(super) fn header_names(doc: &Doc<'_>, entity: Entity, span: std::ops::Range<usize>) -> bool {
+pub(crate) fn header_names(doc: &Doc<'_>, entity: Entity, span: std::ops::Range<usize>) -> bool {
     doc.ctx
         .table_context(doc.text, entity, span)
         .and_then(|t| t.header)

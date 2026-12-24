@@ -70,6 +70,7 @@ mod disguise;
 mod engine;
 mod finding;
 mod listed_births;
+mod named_codes;
 mod recognizers;
 
 pub mod data;

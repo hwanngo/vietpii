@@ -1,0 +1,196 @@
+//! Mười chữ số có nhãn quá chung để tự nói mình là gì: `MST` trơn, và `mã số`.
+//!
+//! **`MST`** không nói mã ấy của ai, và mã doanh nghiệp thì không che. Nên ở đây cần đủ:
+//! nhãn sát ngay trước số (hoặc tên cột của bảng), dấu hiệu của một người, không có chữ chỉ
+//! tổ chức quanh đó, và số bắt đầu bằng 8. Điều cuối chỉ là thói quen cấp mã, không có văn
+//! bản nào xác nhận, nên nó chỉ dùng để loại bớt chứ không tự làm bằng chứng.
+//!
+//! **`mã số`** đứng sau tên một người là mã BHXH khi phần trên của văn bản nói về bảo hiểm.
+
+use crate::entity::Entity;
+use crate::finding::Finding;
+use crate::recognizers::{DigitRun, Doc, floor_boundary, header_names};
+
+/// Ngang điểm một giấy tờ được nâng nhờ đồng hiện diện.
+const SCORE: f32 = 0.43;
+/// Tầm nhìn về bên trái, theo byte.
+const REACH: usize = 120;
+/// Tầm tìm chủ đề của văn bản phía trên, theo byte.
+const TOPIC_REACH: usize = 600;
+const LABELS: &[&str] = &["mst", "ma so thue", "tax code", "tax id"];
+/// Chữ ngay sau số cho biết bản ghi là của một người.
+const PERSONAL_FIELDS: &[&str] = &["ngay sinh", "cmnd", "cccd", "can cuoc"];
+const INSURANCE_TOPICS: &[&str] = &[
+    "bhxh",
+    "bhyt",
+    "bao hiem xa hoi",
+    "bao hiem y te",
+    "chot so",
+];
+const ORGANISATIONS: &[&str] = &[
+    "cong ty",
+    "cty",
+    "tnhh",
+    "doanh nghiep",
+    "dntn",
+    "tap doan",
+    "chi nhanh",
+    "van phong",
+    "hop tac xa",
+    "cua hang",
+    "ho kinh doanh",
+    "hkd",
+    "ngan hang",
+    "co quan",
+    "don vi",
+    "to chuc",
+    "truong",
+    "benh vien",
+    "ben ban",
+    "ben mua",
+    "company",
+    "co., ltd",
+    "jsc",
+];
+
+pub(crate) fn add(
+    doc: &Doc<'_>,
+    runs: &[DigitRun<'_>],
+    found: &mut Vec<Finding>,
+    threshold: impl Fn(Entity) -> Option<f32>,
+) {
+    let wanted = |e: Entity| threshold(e).is_some_and(|bar| bar <= SCORE);
+    let (tax, insurance) = (
+        wanted(Entity::PersonalTaxId),
+        wanted(Entity::SocialInsurance),
+    );
+    if !tax && !insurance {
+        return;
+    }
+    let mut new = Vec::new();
+    for run in runs {
+        if run.digits.len() != 10 || run.raw.len() > 13 {
+            continue;
+        }
+        let next = found.partition_point(|f| f.end <= run.start);
+        let taken = found.get(next).filter(|f| f.start < run.end);
+        let entity = if tax
+            && run.digits.starts_with('8')
+            && is_a_personal_tax_code(doc, run, found, next)
+        {
+            Entity::PersonalTaxId
+        } else if insurance && taken.is_none() && is_an_insurance_code(doc, run, found, next) {
+            Entity::SocialInsurance
+        } else {
+            continue;
+        };
+        let finding = Finding::new(entity, run.start..run.end, SCORE, run.raw, "named-code")
+            .note("nhãn không nói rõ, nhưng nó thuộc về một người trong cùng bản ghi");
+        match taken {
+            None => new.push(finding),
+            // `mst: 8504369961` rồi `bhxh: …`: nhãn sát số thắng nhãn ở xa.
+            Some(f)
+                if (f.start, f.end) == (run.start, run.end)
+                    && matches!(f.entity, Entity::BankAccount | Entity::SocialInsurance) =>
+            {
+                let score = f.score;
+                found[next] = finding;
+                found[next].score = score;
+            }
+            Some(_) => {}
+        }
+    }
+    if !new.is_empty() {
+        found.append(&mut new);
+        found.sort_by_key(|f| (f.start, f.end));
+    }
+}
+
+/// Phần đứng trước `run` trên cùng dòng, trong tầm [`REACH`].
+fn line_before(doc: &Doc<'_>, run: &DigitRun<'_>) -> usize {
+    let from = floor_boundary(doc.text, run.start.saturating_sub(REACH));
+    doc.text[from..run.start]
+        .rfind('\n')
+        .map_or(from, |i| from + i + 1)
+}
+
+fn a_person_since(found: &[Finding], next: usize, from: usize) -> bool {
+    found[..next]
+        .iter()
+        .rev()
+        .take_while(|f| f.start >= from)
+        .any(|f| f.entity == Entity::Person)
+}
+
+fn is_a_personal_tax_code(
+    doc: &Doc<'_>,
+    run: &DigitRun<'_>,
+    found: &[Finding],
+    next: usize,
+) -> bool {
+    let line = line_before(doc, run);
+    let left = doc.folded(line..run.start).replace('_', " ");
+    let label = left.trim_end_matches(|c: char| !c.is_alphanumeric());
+    let of_an_organisation = |text: &str| ORGANISATIONS.iter().any(|o| text.contains(o));
+    if of_an_organisation(&left) {
+        return false;
+    }
+    let Some(before) = LABELS.iter().find_map(|l| label.strip_suffix(l)) else {
+        return a_person_since(found, next, line)
+            && header_names(doc, Entity::PersonalTaxId, run.start..run.end);
+    };
+    let to = floor_boundary(doc.text, doc.text.len().min(run.end + 40));
+    let right = doc.folded(run.end..to);
+    let right = right.split('\n').next().unwrap_or(right);
+    if a_person_since(found, next, line)
+        || PERSONAL_FIELDS.iter().any(|w| right.contains(w))
+        // Đã được nhận là số tài khoản hay mã BHXH vì một nhãn ở xa hơn.
+        || found.get(next).is_some_and(|f| f.start == run.start)
+    {
+        return true;
+    }
+    // `Nguyễn Vũ Bích Đào⏎MST: 8296516644`: dòng ngay trên là một cái tên.
+    if before.contains(char::is_alphanumeric) || line == 0 {
+        return false;
+    }
+    let above = floor_boundary(doc.text, line.saturating_sub(REACH));
+    let above = doc.text[above..line - 1]
+        .rfind('\n')
+        .map_or(above, |i| above + i + 1);
+    let name_only = found[..next]
+        .iter()
+        .rev()
+        .take_while(|f| f.start >= above)
+        .any(|f| f.entity == Entity::Person && doc.text[f.end..line].trim().is_empty());
+    name_only && !of_an_organisation(doc.folded(above..line))
+}
+
+/// `Thu BHYT hộ gia đình⏎+ Chu Minh Vĩ, mã số 7083773058`.
+fn is_an_insurance_code(doc: &Doc<'_>, run: &DigitRun<'_>, found: &[Finding], next: usize) -> bool {
+    let line = line_before(doc, run);
+    let left = doc.folded(line..run.start);
+    let Some(before) = left.trim_end_matches([' ', ':']).strip_suffix("ma so") else {
+        return false;
+    };
+    let Some(person) = found[..next]
+        .last()
+        .filter(|f| f.entity == Entity::Person && f.start >= line)
+    else {
+        return false;
+    };
+    // Chỉ có dấu ngăn giữa tên và nhãn.
+    if doc.folded(person.end..run.start).contains(char::is_numeric)
+        || !before.ends_with([' ', '-', ',', '|'])
+        || doc
+            .folded(person.end..run.start)
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .count()
+            != 2
+    {
+        return false;
+    }
+    let from = floor_boundary(doc.text, line.saturating_sub(TOPIC_REACH));
+    let topic = doc.folded(from..line);
+    INSURANCE_TOPICS.iter().any(|t| topic.contains(t))
+}

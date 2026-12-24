@@ -97,6 +97,7 @@ const STRUCTURAL: &[Cue] = &[
     cue!(level "tinh", ["tỉnh"], 0.08),
     cue!("chung cu", ["chung cư"], 0.05),
     cue!(level "khu do thi", ["khu đô thị"], 0.06),
+    cue!(level "kdt", ["kđt"], 0.06),
     cue!("toa nha", ["tòa nhà", "toà nhà"], 0.05),
     cue!("khu cong nghiep", ["khu công nghiệp"], 0.06),
     cue!("kcn", ["kcn"], 0.05),
@@ -550,7 +551,7 @@ fn is_left_extra(w: &Word<'_>) -> bool {
             && w.raw.len() <= 6
             && matches!(
                 crate::normalize::nfc_lower(w.raw).as_str(),
-                "số" | "lô" | "lộ" | "thửa" | "tổ" | "khối"
+                "số" | "lô" | "lộ" | "thửa" | "tổ" | "khối" | "tòa" | "toà" | "tầng" | "lầu"
             )
 }
 
@@ -657,7 +658,8 @@ fn right_after_its_label(doc: &Doc<'_>, start: usize) -> usize {
     let first = doc.folded(at..start);
     let place_only = PLACE_ONLY.iter().any(|l| label.ends_with(l));
     if at < start
-        && (between.contains(',') || place_only)
+        // `Căn hộ 2118, tòa R2`: chữ mở đầu đứng ngay trước chỗ địa chỉ bắt đầu.
+        && (between.contains(',') || place_only || OPENERS.contains(&first.trim_end()))
         && !between.contains(['\n', ';', '|', '('])
         && !between.contains(" - ")
         && (place_only || LABELS.iter().any(|l| label.ends_with(l)))
@@ -1303,6 +1305,16 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
         && cluster[1].is_unit
         && cluster[1].start - cluster[0].end <= 1
         && !words_in(doc, &(start..end)).iter().any(|w| w.has_digit)
+        && !doc.text[start..end].contains(',')
+    {
+        return None;
+    }
+
+    // `Dự án KĐT Hòa Bình 2`: tên một dự án, không phải chỗ ở.
+    if ctx_boost == 0.0
+        && hits == 2
+        && doc.folded(cluster[0].start..cluster[0].end) == "kdt"
+        && start == raw_start
         && !doc.text[start..end].contains(',')
     {
         return None;

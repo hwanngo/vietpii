@@ -312,8 +312,11 @@ impl Engine {
         if self.entities.contains(&Entity::DateOfBirth) {
             let bar = self.threshold_for(Entity::DateOfBirth);
             crate::listed_births::add(text, &mut resolved, bar);
-            self.allow.drop_allowed(&mut resolved);
         }
+        crate::named_codes::add(&doc, &runs, &mut resolved, |e| {
+            self.entities.contains(&e).then(|| self.threshold_for(e))
+        });
+        self.allow.drop_allowed(&mut resolved);
         resolved.retain(|f| self.entities.contains(&f.entity));
         resolved
     }

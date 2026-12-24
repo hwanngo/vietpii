@@ -11,7 +11,7 @@
 
 mod address;
 mod numeric;
-pub(crate) use numeric::plain_date;
+pub(crate) use numeric::{header_names, plain_date};
 pub(crate) mod pattern;
 mod person;
 pub(crate) mod scan;
@@ -21,7 +21,7 @@ use crate::entity::Entity;
 use crate::finding::Finding;
 use crate::normalize::Normalized;
 
-pub(crate) use scan::{DigitRun, Word, digit_runs, words};
+pub(crate) use scan::{DigitRun, Word, digit_runs, floor_boundary, words};
 
 /// Một văn bản đã được tiền xử lý, dùng chung cho mọi recognizer.
 pub(crate) struct Doc<'a> {

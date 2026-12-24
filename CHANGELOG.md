@@ -14,6 +14,19 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - Nhận ngày sinh không có nhãn khi nó đứng sát sau tên và có thêm bằng chứng: giấy tờ tùy
   thân kề bên, từ chỉ quan hệ gia đình, hoặc danh sách từ ba dòng dưới tiêu đề như
   `Danh sách lớp 6A`.
+- Nhận mã số thuế cá nhân chỉ ghi `MST`, kể cả trong cột của bảng, khi nó bắt đầu bằng 8, có
+  dấu hiệu của một người, và quanh đó không nhắc tới tổ chức nào.
+- Nhận tọa độ viết cho người đọc: độ-phút-giây, dấu phẩy thập phân, và cặp số ngăn bằng dấu
+  cách, `|`, `/`, `;`.
+- Nhận mã BHXH chỉ ghi `mã số` sau tên người, khi phần trên nói về bảo hiểm.
+- Nhận thẻ BHYT viết thường hoặc ngắt nhóm khi chỉ có chữ `thẻ` đứng trước.
+- `KĐT` (khu đô thị) là phần của địa chỉ.
+
+### Sửa
+
+- `KĐT Văn Khê, La Khê, Hà Đông` không còn bị nhận là tên người.
+- Số căn hộ đứng trước `toà`, `tầng` (`P1204 toà CT2 …`) không còn lộ ra ngoài địa chỉ.
+- `mst: …` đứng gần nhãn tài khoản hay BHXH không còn mang nhãn của trường kia.
 
 ## [0.1.0] - 2026-12-22
 

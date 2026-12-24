@@ -5106,3 +5106,46 @@ sinh, bộ viết tay và văn bản hỏng ngẫu nhiên: không mất, không 
 
 **Còn bỏ sót:** danh sách trơn không có tiêu đề như trên; danh sách trơn có ngày trong năm nay
 hay năm ngoái. **Có thể báo thừa:** ngày cấp không nhãn đứng sau số căn cước.
+
+## 81. `MST` trơn của một người, và khu đô thị (2026-12-24)
+
+**`MST` trơn.** Các mục trước để nguyên vì chữ ấy không nói mã của ai. Nay nhận khi có đủ: nhãn
+sát trước số, tên người đứng trước trên cùng dòng (mục 82 nới thêm), không có chữ chỉ tổ chức trong 120 byte bên
+trái, và số bắt đầu bằng 8. Điều cuối **không có văn bản nào xác nhận**; tra cứu chỉ thấy một
+blog nói mã cá nhân "thường" bắt đầu bằng 8. Vì vậy nó chỉ dùng để loại bớt, không làm bằng chứng.
+Vẫn bỏ sót mã cá nhân không bắt đầu bằng 8, và mã không có tên người cùng dòng.
+
+**Khu đô thị.** `KĐT Văn Khê` trong địa chỉ từng ra PERSON, và `P1204` đứng trước chữ `toà` bị lộ. Nay `KĐT` là
+tín hiệu địa chỉ, và `toà`, `tầng`, `lầu` không chặn việc nới về bên trái. **Đã thử và bỏ:**
+`khu dân cư`, `KDC`, vì `Dự án Khu dân cư Hòa Bình 2` thành địa chỉ.
+
+| Chín bộ văn bản | Sau mục 80 | Nay |
+|---|---|---|
+| Mã số thuế cá nhân đúng | 6/11 | 8/11 |
+| Địa chỉ đúng trọn vẹn | 58/70 | 60/70 |
+
+Hai thay đổi này dựa trên chính các ca ở đó, nên con số không độc lập. Bộ sinh và bộ viết tay
+không đổi.
+
+**Còn bỏ sót:** `Tầng 5, Tòa nhà Viettel, 285 Cách Mạng Tháng 8`: phần trước số nhà vẫn nằm ngoài.
+`KCN Văn Phú`, `THPT Nguyễn Văn Cừ`, và `KĐT Văn Phú` không kèm phần địa chỉ nào vẫn ra PERSON.
+
+## 82. Mười nghìn đoạn do bên khác sinh, và số liệu có nhãn (2026-12-24)
+
+Một agent khác phiên viết tay 524 khuôn (102 khuôn không có PII) mà không đọc kho này, rồi sinh
+10.000 đoạn với 30.115 nhãn. Bộ này **không nằm trong kho**. Chấm khớp đúng loại và đúng biên:
+
+| | P | R | F1 | lộ hẳn |
+|---|---|---|---|---|
+| 0.1.0 | 0,922 | 0,838 | 0,878 | 3.574 |
+| Sau mục này | 0,929 | 0,866 | 0,896 | 2.855 |
+
+Khuôn được chia đôi, chỉ nửa A được soi khi sửa. Recall ở nửa B: tọa độ 0,470 → 0,968, thẻ BHYT
+0,736 → 0,987, MST cá nhân 0,431 → 0,734, BHXH 0,607 → 0,745. Nửa B không hoàn toàn kín: danh sách
+lỗi chung của cả bộ đã được xem một lần trước khi chia. Không kết quả đúng nào của 0.1.0 bị mất.
+
+Bộ này còn bắt được một lỗi của mục 81 mà các phép so trước bỏ sót: `Địa chỉ: Căn hộ 2118, tòa R2`
+mất chữ `Căn hộ`. Đã sửa.
+
+**Còn mở, xếp theo số ca lộ:** tên người, nhất là gõ thường hoặc không dấu; ngày sinh không nhãn
+trong danh sách; mã BHXH không có nhãn hoặc nhãn ở xa; địa chỉ mất `270bis`, `Tầng 20, tòa nhà …`.
