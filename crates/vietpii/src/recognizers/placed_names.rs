@@ -76,7 +76,7 @@ const NEXT_FIELDS: &[&str] = &[
     "sbd", "bhxh", "bhyt", "tel", "dob",
 ];
 /// Hai chữ đầu là một cụm quen, dù từng chữ đều có trong từ điển tên.
-const PHRASE_HEADS: &[&str] = &[
+pub(super) const PHRASE_HEADS: &[&str] = &[
     "dang ky",
     "truong phong",
     "truong ban",
@@ -197,7 +197,7 @@ static RARE: LazyLock<Vec<Term>> =
 
 /// Hai chữ cái đầu và độ dài của các từ trong một danh sách. Hỏi trước, để phần lớn từ
 /// thường ra về mà không phải tra từ điển.
-struct Shapes([u32; 26 * 8]);
+pub(super) struct Shapes([u32; 26 * 8]);
 
 impl Shapes {
     fn slot(word: &str) -> Option<(usize, u32)> {
@@ -210,7 +210,7 @@ impl Shapes {
         }
     }
 
-    fn of<'a>(words: impl Iterator<Item = &'a str>) -> Self {
+    pub(super) fn of<'a>(words: impl Iterator<Item = &'a str>) -> Self {
         let mut shapes = [0; 26 * 8];
         for (slot, bit) in words.filter_map(Self::slot) {
             shapes[slot] |= bit;
@@ -218,7 +218,15 @@ impl Shapes {
         Self(shapes)
     }
 
-    fn fits(&self, word: &str) -> bool {
+    /// Khớp một trong hai danh sách.
+    pub(super) fn and(mut self, other: &Self) -> Self {
+        for (mine, theirs) in self.0.iter_mut().zip(other.0) {
+            *mine |= theirs;
+        }
+        self
+    }
+
+    pub(super) fn fits(&self, word: &str) -> bool {
         Self::slot(word).is_some_and(|(slot, bit)| self.0[slot] & bit != 0)
     }
 }
@@ -231,7 +239,7 @@ static SURNAME_SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
             .chain(RARE.iter().map(|t| &*t.folded)),
     )
 });
-static LEAD_SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
+pub(super) static LEAD_SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
     Shapes::of(
         LEADS
             .iter()
@@ -241,7 +249,7 @@ static LEAD_SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
 });
 
 #[derive(Clone, Copy, PartialEq)]
-enum Left {
+pub(super) enum Left {
     Introduced,
     Field,
     /// `Họ tên:` hay đầu dòng.
@@ -249,7 +257,7 @@ enum Left {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Right {
+pub(super) enum Right {
     /// Một số dài như số giấy tờ hay số điện thoại, hoặc một ngày.
     Papers,
     /// Số ngắn hơn, hay tên của trường kế tiếp.
@@ -264,8 +272,11 @@ pub(super) fn add(doc: &Doc<'_>, first: usize, out: &mut Vec<Finding>) {
     let mut from = 0;
     while from < doc.words.len() {
         let next = from + 1;
-        from = match name_at(doc, from, surnames, leads) {
+        let found = name_at(doc, from, surnames, leads)
+            .or_else(|| super::anchored_names::name_at(doc, from));
+        from = match found {
             Some((to, finding)) => {
+                // Đã có một kết quả bao trọn chỗ này thì thôi.
                 let covered = out[known.clone()]
                     .iter()
                     .skip(out[known.clone()].partition_point(|f| f.end < finding.end))
@@ -425,7 +436,7 @@ fn name_at(
 }
 
 /// Bỏ chữ của trường kế tiếp dính ở đuôi: `bùi hà diệu hường sinh 9/4/2025`.
-fn end_of_name(doc: &Doc<'_>, from: usize, mut to: usize, plain: bool) -> usize {
+pub(super) fn end_of_name(doc: &Doc<'_>, from: usize, mut to: usize, plain: bool) -> usize {
     let w = doc.words;
     while to - from > 2 {
         let last = &w[to - 1];
@@ -440,6 +451,9 @@ fn end_of_name(doc: &Doc<'_>, from: usize, mut to: usize, plain: bool) -> usize 
                 && next.is_some_and(|n| FIELDS.iter().any(|f| f.is(n, true)))
             || last_is(&["mã"], plain) && follows(&["số"])
             || last_is(&["từ", "về", "cho", "là", "ở"], false) && next.is_some() && !number
+            // `nd: thao thi say chuyen tien`.
+            || last_is(&["tiền", "khoản"], true) && to - from > 3 && reads(&w[to - 2], "chuyển", true)
+            || last_is(&["chuyển"], true) && follows(&["tiền", "khoản"])
             // `mình là trần phương hòa từ công ty`.
             || last_is(&["công"], plain) && follows(&["ty"]);
         if !field {
@@ -450,8 +464,9 @@ fn end_of_name(doc: &Doc<'_>, from: usize, mut to: usize, plain: bool) -> usize 
     to
 }
 
-fn is_rare_surname(w: &Word<'_>) -> bool {
-    RARE.iter().any(|t| t.is(w, true))
+pub(super) fn is_rare_surname(w: &Word<'_>) -> bool {
+    // Họ một chữ cái (`Ê`) không có dạng để lọc.
+    (w.folded.len() < 2 || SURNAME_SHAPES.fits(w.folded)) && RARE.iter().any(|t| t.is(w, true))
 }
 
 fn one_space_between(doc: &Doc<'_>, i: usize) -> bool {
@@ -462,7 +477,7 @@ fn one_space_between(doc: &Doc<'_>, i: usize) -> bool {
 }
 
 /// `word` là `want`, hay là cách viết không dấu của nó khi `plain`.
-fn reads(word: &Word<'_>, want: &str, plain: bool) -> bool {
+pub(super) fn reads(word: &Word<'_>, want: &str, plain: bool) -> bool {
     word.folded.len() <= want.len()
         && if plain && word.raw.is_ascii() {
             word.folded == fold(want)
@@ -471,7 +486,7 @@ fn reads(word: &Word<'_>, want: &str, plain: bool) -> bool {
         }
 }
 
-fn left_of(doc: &Doc<'_>, i: usize, plain_text: bool) -> Option<Left> {
+pub(super) fn left_of(doc: &Doc<'_>, i: usize, plain_text: bool) -> Option<Left> {
     let w = doc.words;
     let start = w[i].start;
     if i == 0 {
@@ -506,7 +521,7 @@ fn left_of(doc: &Doc<'_>, i: usize, plain_text: bool) -> Option<Left> {
         .then_some(Left::Field)
 }
 
-fn right_of(doc: &Doc<'_>, to: usize) -> Right {
+pub(super) fn right_of(doc: &Doc<'_>, to: usize) -> Right {
     /// Ngắn hơn thì là số lượng hay số nhà, không phải số giấy tờ.
     const DIGITS: usize = 4;
     let w = doc.words;
@@ -537,6 +552,15 @@ fn right_of(doc: &Doc<'_>, to: usize) -> Right {
                     n.has_digit || ["năm", "ngày"].iter().any(|t| reads(n, t, true))
                 })
             || !spaced && (reads(next, "nam", true) || reads(next, "nữ", true))
+            // `quách mạnh triều, 48 tuổi`, `số tk`, `mã số`, `chuyển tiền`.
+            || next.has_digit && w.get(to + 1).is_some_and(|n| reads(n, "tuổi", true))
+            || w.get(to + 1).is_some_and(|n| {
+                (reads(next, "số", true) || reads(next, "mã", true))
+                    && (FIELDS.iter().any(|f| f.is(n, true))
+                        || ["tk", "số", "định", "đăng"].iter().any(|t| reads(n, t, true)))
+                    || reads(next, "chuyển", true)
+                        && ["tiền", "khoản"].iter().any(|t| reads(n, t, true))
+            })
         {
             return Right::Record;
         }

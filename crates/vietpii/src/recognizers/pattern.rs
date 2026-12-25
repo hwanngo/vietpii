@@ -84,7 +84,7 @@ static PLATE_SPECIAL_RE: LazyLock<Regex> = LazyLock::new(|| {
 /// Chỉ chữ hoa, và phải có dấu ngăn trước dãy số: `12-a1 2024` là một mã phòng.
 static PLATE_MOTORBIKE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"^(\d{{2}})[ \-‐‑–]([{s}]\d)[\s\-‐‑–](\d{{3}}\.\d{{2}}|\d{{4,5}})\b",
+        r"^(\d{{2}})[ \-‐‑–]([{s}]\d|(?i:[{s}]{{2}}|[{s}]\d))[\s\-‐‑–](\d{{3}}\.\d{{2}}|\d{{4,5}})\b",
         s = PLATE_SERIES
     ))
     .unwrap()
@@ -787,16 +787,19 @@ fn urls(doc: &Doc<'_>, out: &mut Vec<Finding>) {
 fn ips(doc: &Doc<'_>, out: &mut Vec<Finding>) {
     for run in doc.runs {
         // `digit_runs` gộp qua dấu `.`, nên "192.168.1.1" đã là một dãy 4 nhóm.
-        if run.groups.len() != 4 {
+        if run.groups.len() < 4 {
             continue;
         }
+        // `arp 192.168.100.228 3C-05-…`: chữ số của trường sau dính vào dãy qua dấu cách.
+        let raw = run.raw.split(' ').next().unwrap_or(run.raw);
+        let cut = raw.len() < run.raw.len();
         // `\b` của regex cũ: hai đầu không được là chữ/số.
         if run.left.is_some_and(|c| c.is_alphanumeric())
-            || run.right.is_some_and(|c| c.is_alphanumeric())
+            || !cut && run.right.is_some_and(|c| c.is_alphanumeric())
         {
             continue;
         }
-        let parts: Vec<&str> = run.raw.split('.').collect();
+        let parts: Vec<&str> = raw.split('.').collect();
         if parts.len() != 4
             || !parts
                 .iter()
@@ -810,8 +813,8 @@ fn ips(doc: &Doc<'_>, out: &mut Vec<Finding>) {
         }
         let m = Span {
             start: run.start,
-            end: run.end,
-            text: run.raw,
+            end: run.start + raw.len(),
+            text: raw,
         };
         // "phiên bản 1.2.3.4" trông y hệt một địa chỉ IP; chỉ số nhỏ thì để điểm thấp.
         let looks_like_version = octets.iter().all(|o| *o < 10);
@@ -912,7 +915,7 @@ fn motorbike_plate_at(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>)
     if !next
         .next()
         .is_some_and(|c| c == ' ' || c == '-' || super::scan::is_dash(c))
-        || !next.next().is_some_and(|c| c.is_ascii_uppercase())
+        || !next.next().is_some_and(|c| c.is_ascii_alphabetic())
         || run.left.is_some_and(|c| c.is_alphanumeric())
     {
         return;
@@ -929,10 +932,40 @@ fn motorbike_plate_at(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>)
         .ctx
         .has_before(Entity::LicensePlate, span.clone(), LEFT_WINDOW)
         || super::numeric::header_names(doc, Entity::LicensePlate, span.clone());
-    if !crate::data::PLATE_CODES.contains_key(g(1)) || !(g(3).contains('.') || labelled) {
+    let hyphen = !rest.starts_with(' ');
+    let usual = g(2).as_bytes()[0].is_ascii_uppercase() && g(2).as_bytes()[1].is_ascii_digit();
+    // `29-B1` là cách viết trên biển; hai chữ cái hay chữ thường thì phải có thêm gạch nối.
+    if !(usual || hyphen) {
+        return;
+    }
+    let vouched = labelled
+        || hyphen
+            && (beside_a_vehicle(doc, &span)
+                || out
+                    .iter()
+                    .rev()
+                    .take(8)
+                    .any(|f| f.entity == Entity::LicensePlate));
+    if !crate::data::PLATE_CODES.contains_key(g(1)) || !(g(3).contains('.') || vouched) {
         return;
     }
     out.push(plate_finding(doc, span, g(1), g(2), g(3), false));
+}
+
+/// `xe Honda Lead 38-D5 7535`, `20-B2 2177 màu trắng`.
+fn beside_a_vehicle(doc: &Doc<'_>, span: &std::ops::Range<usize>) -> bool {
+    let lo = super::floor_boundary(doc.text, span.start.saturating_sub(40));
+    let hi = super::floor_boundary(doc.text, doc.text.len().min(span.end + 16));
+    let has = |text: &str, words: &[&str]| {
+        text.split(|c: char| !c.is_alphanumeric())
+            .any(|w| words.contains(&w))
+    };
+    has(
+        doc.folded(lo..span.start),
+        &[
+            "xe", "honda", "yamaha", "suzuki", "vinfast", "sym", "piaggio",
+        ],
+    ) || doc.folded(span.end..hi).trim_start().starts_with("mau ")
 }
 
 fn plates(doc: &Doc<'_>, out: &mut Vec<Finding>) {

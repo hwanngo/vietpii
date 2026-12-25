@@ -34,6 +34,7 @@ Rơ Ô
 Rơ Mah
 Rơma
 Rơmah
+Rmah
 Rơ Châm
 Rơ Chăm
 Rchom
@@ -132,6 +133,43 @@ Khum
 # của file này.
 #
 # `U` bị loại vì chỉ một ký tự; `Hản` vì chính tả chưa kiểm chứng được.
+
+# ---- Nhóm 5: Cơ Tu ----
+# Độ tin cậy: TRUNG BÌNH. Nguồn: Văn Nghệ Đà Nẵng, "Truyền thuyết về dòng họ của người
+# Cơ Tu", đối chiếu với vovanhoe.com, "Tộc người Cơ Tu huyện Tây Giang có bao nhiêu dòng
+# họ" (xem ngày 2026-12-25). Chính tả chưa thống nhất: B'riu / Bh'riu / Bríu, Z'râm / Zơrâm.
+# Bỏ những họ mà bỏ dấu thì trùng từ thường (Hiêng, Cêr).
+Alăng
+Palăng
+Arất
+Arâl
+Avô
+Aghiêng
+Bríu
+Bhriu
+Bhnướch
+Bhling
+Bhliing
+Riah
+Zơrâm
+Zrâm
+Abiing
+Atiing
+Ating
+Coor
+Hôih
+Pơloong
+Pôlong
+
+# ---- Nhóm 6: Cơ Ho ----
+# Độ tin cậy: TRUNG BÌNH. Nguồn: Wikipedia tiếng Anh, "Koho people", dẫn Ngọc (2010), các
+# dòng họ ở một xã huyện Lạc Dương (xem ngày 2026-12-25).
+Cil
+Krajan
+Kơ Să
+Bon Dơng
+Bon Niêng
+Liêng Hót
 
 # Họ kép gốc Hoa.
 Âu Dương

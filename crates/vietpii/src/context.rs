@@ -107,6 +107,7 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
                 "so chung minh",
                 "giay chung minh",
                 "cmtnd",
+                "so giay to",
             ]
         ),
         kw!(

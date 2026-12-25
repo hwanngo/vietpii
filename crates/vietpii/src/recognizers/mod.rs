@@ -11,6 +11,8 @@
 
 mod address;
 mod address_edges;
+mod address_hamlets;
+mod anchored_names;
 mod numeric;
 pub(crate) use numeric::{header_names, plain_date};
 pub(crate) mod pattern;

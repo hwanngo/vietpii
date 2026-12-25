@@ -103,7 +103,8 @@ pub(crate) fn add(text: &str, found: &mut Vec<Finding>, threshold: f32) {
             }
             read = row.line;
         }
-        if keep && !other {
+        // `Khám đoàn … Nữ, 1963`: tiêu đề nói về một ngày khác, nhưng đây chỉ là một năm.
+        if keep && (!other || row.end - row.start == 4 && row.vouched) {
             found.push(
                 Finding::new(
                     Entity::DateOfBirth,
@@ -219,6 +220,10 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
             if gender_at(text, at).is_some() {
                 return true;
             }
+            // `Lại Thiện; 1953; 3497148402`: năm đứng giữa tên và một số giấy tờ.
+            if len == 4 && a_ten_digit_number(&text[at..]) {
+                return true;
+            }
             let (word, after) = word_at(text, at);
             let at = if PAPER_LABELS.contains(&fold(word).as_str()) {
                 skip_gap(text, after).unwrap_or(at)
@@ -292,6 +297,15 @@ fn bare_year(text: &str) -> Option<u32> {
     };
     (apart && b[0] != b'+' && (1915..crate::validate::current_year()).contains(&year))
         .then_some(year)
+}
+
+/// Mười hay mười hai chữ số, có thể tách nhóm bằng dấu cách hay dấu chấm.
+fn a_ten_digit_number(text: &str) -> bool {
+    let body = text
+        .find(|c: char| !(c.is_ascii_digit() || matches!(c, ' ' | '.')))
+        .map_or(text, |end| &text[..end]);
+    let digits = body.bytes().filter(u8::is_ascii_digit).count();
+    body.len() <= 16 && matches!(digits, 10 | 12)
 }
 
 fn after_an_honorific(text: &str, at: usize) -> bool {

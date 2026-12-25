@@ -5228,3 +5228,44 @@ và làm mất 54 kết quả đúng.
 
 **Còn bỏ sót:** địa chỉ chỉ có tên làng, xã, huyện mà không có cấp nào ngoài `thôn`, `xóm`
 (`thôn Đoài, Sài Sơn, Quốc Oai`).
+
+## 86. PII lộ hẳn: tên ngoài từ điển và số không nhãn (2026-12-25)
+
+Xét 1.797 nhãn còn lộ hẳn sau mục 85. Ba nguyên nhân lớn, theo các ca của nửa A: tên có chữ ngoài từ điển bị
+loại dù đứng ngay sau `Họ tên:`; tên gõ thường không dấu chỉ được nhận khi kề số giấy tờ; và năm sinh, mã
+BHXH, mã số thuế không nhãn bị lộ theo vì chúng dựa vào cái tên ở cạnh.
+
+`anchored_names.rs` đọc tên theo chỗ đứng khi `placed_names.rs` không nhận. Sau nhãn chỉ người thì cả ô là
+tên, nếu ô khép kín. Ở đầu ô thì phải có số giấy tờ ngay sau. `address_hamlets.rs` nhận địa chỉ chỉ có một
+tín hiệu nhưng đúng hình dạng.
+
+| Bộ 10.000 đoạn | 0.1.0 | Mục 85 | Nay |
+|---|---|---|---|
+| Precision / recall | 0,922/0,838 | 0,952/0,923 | 0,954/0,946 |
+| F1 cả bộ | 0,878 | 0,937 | 0,950 |
+| Lộ hẳn | 3.574 | 1.797 | 1.121 |
+| Lộ hẳn, nửa A | 1.682 | 736 | 228 |
+| Lộ hẳn, nửa B | 1.892 | 1.061 | 893 |
+| Lộ một phần | 676 | 196 | 167 |
+| Đoạn sạch bị báo thừa (trên 1.944) | 271 | 271 | 273 |
+
+**Nửa B mới là con số đáng tin.** Nội dung ca lộ chỉ được đọc ở nửa A, và ở đó mức giảm là 69%; ở nửa B chỉ
+16%. Phần chênh là luật viết theo đúng các khuôn đã thấy. Nửa B cũng không độc lập hoàn toàn: danh sách báo
+thừa mới in ra cả hai nửa.
+
+Không kết quả đúng nào của 0.1.0 hay của mục 85 trong bộ này bị mất. Trên 559 nghìn ký tự văn xuôi Wikipedia,
+báo thừa thêm 1 đến 2 kết quả khi giữ dấu, 4 khi bỏ dấu, 10 khi vừa bỏ dấu vừa viết thường.
+
+**Lỗi của mục 85 tìm ra ở đây:** `Thẻ căn cước mang số 001 234 567 890 do Hà Nội cấp` bị nhận là địa chỉ thay vì
+số căn cước. Bộ 10.000 đoạn không có ca này; `eval/external` có. Bước lấy thêm vế bên trái nay dừng ở mọi
+dãy từ tám chữ số.
+
+**Nguồn họ.** Họ Cơ Tu: vannghedanang.org.vn (`truyen-thuyet-ve-dong-ho-cua-nguoi-co-tu-8931`) và
+vovanhoe.com (tộc người Cơ Tu huyện Tây Giang). Họ Cơ Ho: en.wikipedia.org/wiki/Koho_people. Không họ nào lấy
+từ bộ đo.
+
+**Tốc độ:** bản nháp chậm gấp năm lần mục 85 trên văn xuôi, vì dò danh sách họ hiếm trước khi xét chỗ đứng.
+Sau khi đảo thứ tự, 2 MB văn xuôi mất 0,20 giây (mục 85: 0,10; 0.1.0: 0,08), bảng 0,23 giây (0,15; 0,13).
+Thời gian vẫn tăng tuyến tính theo độ dài.
+
+**Còn lộ, theo nửa B:** 418 tên, 243 ngày sinh, 68 mã số thuế cá nhân, 65 số tài khoản, 30 địa chỉ, 26 mã BHXH.

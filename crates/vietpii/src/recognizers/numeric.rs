@@ -1015,6 +1015,35 @@ fn is_a_date_or_year_range(run: &DigitRun<'_>) -> bool {
     }
 }
 
+/// `tài khoản số 743 037 494`, `chuyển vào TK 895.215.779.820 - VIB`: tách ba số như số
+/// tiền, nhưng nhãn đứng sát nói rõ là số tài khoản.
+fn is_a_grouped_account(doc: &Doc<'_>, run: &DigitRun<'_>) -> bool {
+    if run.digits.ends_with("000") {
+        return false;
+    }
+    let left = left_context(doc, run, 24);
+    let left = left.trim_end_matches([' ', ':']);
+    let ends = |labels: &[&str]| {
+        labels.iter().any(|l| {
+            left.strip_suffix(l)
+                .is_some_and(|rest| !rest.ends_with(|c: char| c.is_alphanumeric()))
+        })
+    };
+    if ends(&["stk", "so tk", "so tai khoan", "tai khoan so"]) {
+        return true;
+    }
+    // Nhãn `TK` trơn thì phải có tên ngân hàng ngay sau.
+    let hi = super::floor_boundary(doc.text, doc.text.len().min(run.end + 24));
+    let right = doc
+        .folded(run.end..hi)
+        .trim_start_matches([' ', '-', ',', '(', ';']);
+    ends(&["tk", "tai khoan"])
+        && right
+            .split(|c: char| !c.is_alphanumeric())
+            .next()
+            .is_some_and(|w| super::anchored_names::BANKS.contains(&w))
+}
+
 fn bank_account(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     // `VCB.2026122112345`: tên ngân hàng, dấu chấm, rồi số dính liền là mã giao
     // dịch trong nội dung chuyển khoản. Số tài khoản không viết sau dấu chấm ấy,
@@ -1033,7 +1062,9 @@ fn bank_account(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     if !(8..=16).contains(&n) {
         return;
     }
-    if run.looks_like_grouped_amount() || followed_by_currency(doc, run) {
+    if followed_by_currency(doc, run)
+        || run.looks_like_grouped_amount() && !is_a_grouped_account(doc, run)
+    {
         return;
     }
     // Một dãy 16 số qua được Luhn là số thẻ, không phải số tài khoản. Nếu không
@@ -1104,6 +1135,23 @@ fn social_insurance(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     emit(out, f);
 }
 
+fn followed_by_a_licence_class(doc: &Doc<'_>, at: usize) -> bool {
+    let hi = super::floor_boundary(doc.text, doc.text.len().min(at + 16));
+    let rest = doc
+        .folded(at..hi)
+        .trim_start_matches([' ', ',', '-', '(', ';']);
+    let Some(class) = rest.strip_prefix("hang ") else {
+        return false;
+    };
+    let b = class.as_bytes();
+    matches!(b.first(), Some(b'a'..=b'f'))
+        && match b.get(1) {
+            Some(b'0'..=b'9' | b'e') => b.get(2).is_none_or(|c| !c.is_ascii_alphanumeric()),
+            Some(c) => !c.is_ascii_alphanumeric(),
+            None => true,
+        }
+}
+
 /// Số giấy phép lái xe: 12 chữ số, **bắt buộc có từ khóa**.
 ///
 /// Nguồn: TT 35/2024/TT-BGTVT. ⚠️ chưa đối chiếu bản gốc — xem
@@ -1117,7 +1165,11 @@ fn driver_license(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     let Some(info) = crate::validate::inspect_driver_license(&run.digits) else {
         return;
     };
-    let (b, note) = boost(doc, Entity::DriverLicense, run);
+    let (mut b, note) = boost(doc, Entity::DriverLicense, run);
+    // `bằng VN số 121111716751 hạng B2`: hạng xe đứng ngay sau số.
+    if b == 0.0 && followed_by_a_licence_class(doc, run.end) {
+        b = 0.20;
+    }
     if b == 0.0 {
         return;
     }

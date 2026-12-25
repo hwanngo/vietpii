@@ -65,7 +65,7 @@ const GENDER_PREFIXES: &[&str] = &["y", "ka"];
 /// Trước dấu nháy là một hay hai phụ âm. Nhờ vậy sở hữu cách và rút gọn của tiếng Anh
 /// (`Women's`, `We're`), mạo từ tiếng Pháp (`L'Oréal`) và họ Ireland (`O'Connor`) ở
 /// ngoài: trên tin tức và Wikipedia, chúng từng là đa số của nhóm này.
-fn has_apostrophe(w: &Word<'_>) -> bool {
+pub(super) fn has_apostrophe(w: &Word<'_>) -> bool {
     let Some((head, tail)) = w.raw.split_once(['\'', '\u{2019}']) else {
         return false;
     };
@@ -318,7 +318,7 @@ fn only_spaces_between(text: &str, a: &Word<'_>, b: &Word<'_>) -> bool {
 ///
 /// Họ của nhiều dân tộc có hai âm tiết — `Rơ Châm`, `Rơ Lan`, `Buôn Krông`,
 /// `Niê Kdăm` — nên tra từng token là không bao giờ khớp.
-fn two_token_surname(w: &[Word<'_>], i: usize) -> bool {
+pub(super) fn two_token_surname(w: &[Word<'_>], i: usize) -> bool {
     // Chốt rẻ trước: phần lớn token không mở đầu họ nhiều âm tiết nào, nên
     // thoát ở đây và khỏi nối chuỗi.
     if !crate::data::starts_multiword_surname(w[i].folded) {

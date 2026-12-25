@@ -26,6 +26,8 @@ const INSURANCE_TOPICS: &[&str] = &[
     "bao hiem xa hoi",
     "bao hiem y te",
     "chot so",
+    "tro cap",
+    "luong huu",
 ];
 const ORGANISATIONS: &[&str] = &[
     "cong ty",
@@ -64,9 +66,6 @@ pub(crate) fn add(
         wanted(Entity::PersonalTaxId),
         wanted(Entity::SocialInsurance),
     );
-    if !tax && !insurance {
-        return;
-    }
     let mut new = Vec::new();
     for run in runs {
         if run.digits.len() != 10 || run.raw.len() > 13 {
@@ -100,6 +99,9 @@ pub(crate) fn add(
             Some(_) => {}
         }
     }
+    if wanted(Entity::Passport) {
+        new.extend(renewed_passports(doc, found));
+    }
     if !new.is_empty() {
         found.append(&mut new);
         found.sort_by_key(|f| (f.start, f.end));
@@ -110,6 +112,51 @@ pub(crate) fn add(
 fn line_before(doc: &Doc<'_>, run: &DigitRun<'_>) -> usize {
     let from = floor_boundary(doc.text, run.start.saturating_sub(REACH));
     doc.text[from..run.start]
+        .rfind('\n')
+        .map_or(from, |i| from + i + 1)
+}
+
+/// `số cũ K5525210, số mới Q9605749`: đã nhận ra một số hộ chiếu, số kia cùng dạng.
+fn renewed_passports(doc: &Doc<'_>, found: &[Finding]) -> Vec<Finding> {
+    /// Hai số cách nhau không quá chừng này byte.
+    const APART: usize = 60;
+    let shape = |s: &str| {
+        let b = s.as_bytes();
+        b.len() == 8 && b[0].is_ascii_alphabetic() && b[1..].iter().all(u8::is_ascii_digit)
+    };
+    let mut out = Vec::new();
+    for f in found
+        .iter()
+        .filter(|f| f.entity == Entity::Passport && shape(&f.text))
+    {
+        let lo = doc.words.partition_point(|w| w.end + APART < f.start);
+        for w in doc.words[lo..]
+            .iter()
+            .take_while(|w| w.start <= f.end + APART)
+            .filter(|w| shape(w.raw))
+        {
+            let before = doc.folded(line_start(doc, w.start)..w.start);
+            let before = before.trim_end_matches([' ', ':']);
+            if (before.ends_with(" moi") || before.ends_with(" cu"))
+                && !found
+                    .iter()
+                    .chain(&out)
+                    .any(|g| g.start < w.end && w.start < g.end)
+            {
+                out.push(
+                    Finding::new(Entity::Passport, w.start..w.end, SCORE, w.raw, "named-code")
+                        .note("số cũ hoặc số mới của một hộ chiếu đã nhận ra ở cạnh"),
+                );
+            }
+        }
+    }
+    out
+}
+
+/// Đầu dòng, trong tầm mười sáu byte bên trái `at`.
+fn line_start(doc: &Doc<'_>, at: usize) -> usize {
+    let from = floor_boundary(doc.text, at.saturating_sub(16));
+    doc.text[from..at]
         .rfind('\n')
         .map_or(from, |i| from + i + 1)
 }
@@ -135,7 +182,17 @@ fn is_a_personal_tax_code(
     if of_an_organisation(&left) {
         return false;
     }
-    let Some(before) = LABELS.iter().find_map(|l| label.strip_suffix(l)) else {
+    // `2 mã số thuế: mã 8310598497 theo CMND cũ và mã …`.
+    let again = || {
+        label
+            .strip_suffix(" ma")
+            .filter(|rest| LABELS.iter().any(|l| rest.contains(l)))
+    };
+    let Some(before) = LABELS
+        .iter()
+        .find_map(|l| label.strip_suffix(l))
+        .or_else(again)
+    else {
         return a_person_since(found, next, line)
             && header_names(doc, Entity::PersonalTaxId, run.start..run.end);
     };
@@ -169,6 +226,11 @@ fn is_a_personal_tax_code(
 fn is_an_insurance_code(doc: &Doc<'_>, run: &DigitRun<'_>, found: &[Finding], next: usize) -> bool {
     let line = line_before(doc, run);
     let left = doc.folded(line..run.start);
+    if asked_for_earlier(left) && a_person_since(found, next, line)
+        || in_the_cell_after_a_birth_year(doc, run, found, next, line)
+    {
+        return true;
+    }
     let Some(before) = left.trim_end_matches([' ', ':']).strip_suffix("ma so") else {
         return false;
     };
@@ -188,6 +250,37 @@ fn is_an_insurance_code(doc: &Doc<'_>, run: &DigitRun<'_>, found: &[Finding], ne
             .count()
             != 2
     {
+        return false;
+    }
+    let from = floor_boundary(doc.text, line.saturating_sub(TOPIC_REACH));
+    let topic = doc.folded(from..line);
+    INSURANCE_TOPICS.iter().any(|t| topic.contains(t))
+}
+
+/// `tra giùm mã BHXH của Lê Phương Vui, năm sinh 1998, hình như là 5837221552`: giữa nhãn và
+/// số không có số nào khác dài hơn một năm.
+fn asked_for_earlier(left: &str) -> bool {
+    ["ma bhxh", "ma so bhxh", "so bhxh", "so so bhxh"]
+        .iter()
+        .filter_map(|l| left.rfind(l).map(|at| &left[at + l.len()..]))
+        .any(|rest| rest.bytes().filter(u8::is_ascii_digit).count() <= 4 && !rest.contains("sdt"))
+}
+
+/// `Lại Thiện; 1953; 3497148402` dưới một tiêu đề nói về trợ cấp hay bảo hiểm.
+fn in_the_cell_after_a_birth_year(
+    doc: &Doc<'_>,
+    run: &DigitRun<'_>,
+    found: &[Finding],
+    next: usize,
+    line: usize,
+) -> bool {
+    let Some(year) = found[..next]
+        .last()
+        .filter(|f| f.entity == Entity::DateOfBirth && f.start >= line)
+    else {
+        return false;
+    };
+    if !matches!(doc.text[year.end..run.start].trim(), ";" | "," | "|" | "-") {
         return false;
     }
     let from = floor_boundary(doc.text, line.saturating_sub(TOPIC_REACH));

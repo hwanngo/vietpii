@@ -116,6 +116,14 @@ pub(super) fn grow_left(doc: &Doc<'_>, start: usize) -> usize {
     doc.words[at].start
 }
 
+/// `số 001 234 567 890 do Hà Nội`: số giấy tờ viết tách nhóm, không phải số nhà.
+fn holds_a_long_run(doc: &Doc<'_>, span: std::ops::Range<usize>) -> bool {
+    doc.runs[doc.runs.partition_point(|r| r.start < span.start)..]
+        .iter()
+        .take_while(|r| r.start < span.end)
+        .any(|r| r.digits.len() >= 8)
+}
+
 fn part_before(doc: &Doc<'_>, at: usize) -> Option<usize> {
     let w = doc.words;
     let last = at.checked_sub(1)?;
@@ -143,6 +151,7 @@ fn part_before(doc: &Doc<'_>, at: usize) -> Option<usize> {
                     || (x.all_caps || !x.capitalized) && PROSE.iter().any(|p| reads(x, p))
             });
             if crosses
+                || holds_a_long_run(doc, w[i].start..w[at].start)
                 || i > 0
                     && reads(&w[i], "phòng")
                     && reads(&w[i - 1], "văn")

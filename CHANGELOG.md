@@ -30,10 +30,19 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - Nhận mã BHXH chỉ ghi `mã số` sau tên người, khi phần trên nói về bảo hiểm.
 - Nhận thẻ BHYT viết thường hoặc ngắt nhóm khi chỉ có chữ `thẻ` đứng trước.
 - `KĐT` (khu đô thị) là phần của địa chỉ.
+- Nhận tên có chữ ngoài từ điển, kể cả gõ thường, khi nó đứng sau nhãn chỉ người (`Người bị kiện:`,
+  `họ tên bé:`) hoặc ngay trước số giấy tờ. Từ điển họ có thêm các họ Cơ Tu và Cơ Ho.
+- Nhận địa chỉ kiểu `ấp Chợ, Long Bình Điền, Chợ Gạo`: thôn xóm hoặc số nhà, rồi ít nhất hai địa danh
+  cách nhau bằng dấu phẩy.
+- Nhận số tài khoản tách nhóm ba số khi có nhãn đứng sát, biển xe máy viết thường hoặc có hai chữ cái,
+  bằng lái đứng trước `hạng B2`, và số hộ chiếu mới đứng cạnh số cũ.
+- Nhận năm sinh nằm giữa tên và số giấy tờ (`Lại Văn Thiện; 1953; 3497…`), và mã BHXH, mã số thuế đã
+  được gọi tên ở phần trước của câu.
 
 ### Sửa
 
 - `KĐT Văn Khê, La Khê, Hà Đông` không còn bị nhận là tên người.
+- Địa chỉ IP đứng ngay trước địa chỉ MAC không còn bị bỏ sót.
 - Số căn hộ đứng trước `toà`, `tầng` (`P1204 toà CT2 …`) không còn lộ ra ngoài địa chỉ.
 - `mst: …` đứng gần nhãn tài khoản hay BHXH không còn mang nhãn của trường kia.
 

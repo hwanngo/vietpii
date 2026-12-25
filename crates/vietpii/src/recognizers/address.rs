@@ -174,15 +174,13 @@ impl Recognizer for AddressRecognizer {
     }
 
     fn recognize(&self, doc: &Doc<'_>, out: &mut Vec<Finding>) {
-        let sigs = find_signals(doc);
-        if sigs.is_empty() {
-            return;
-        }
-        for cluster in cluster(doc, &sigs) {
+        let first = out.len();
+        for cluster in cluster(doc, &find_signals(doc)) {
             if let Some(f) = build(doc, cluster) {
                 out.push(f);
             }
         }
+        super::address_hamlets::add(doc, first, out);
     }
 }
 
@@ -356,6 +354,9 @@ fn cluster<'a>(doc: &Doc<'_>, sigs: &'a [Sig]) -> Vec<&'a [Sig]> {
     let text = doc.text;
     let mut out = Vec::new();
     let mut start = 0;
+    if sigs.is_empty() {
+        return out;
+    }
     for i in 1..=sigs.len() {
         let split = i == sigs.len()
             || sigs[i].start.saturating_sub(sigs[i - 1].end) > CLUSTER_GAP
