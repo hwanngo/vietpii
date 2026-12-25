@@ -5,7 +5,8 @@
 //! `Cil Víp`, `Chảo Dào Lở`, `than thi diep`. Chỗ đứng càng chắc thì càng ít đòi từ điển.
 
 use super::person::{
-    has_apostrophe, label_gap, plain_surname, preceded_by_address_cue, two_token_surname,
+    has_apostrophe, label_gap, plain_surname, preceded_by_a_landmark, preceded_by_address_cue,
+    two_token_surname,
 };
 use std::sync::LazyLock;
 
@@ -110,6 +111,8 @@ const LEADS: &[&str] = &[
     "cháu là",
     "bé là",
     "stk",
+    "tài",
+    "đến",
     "của",
     "họ",
     "tên",
@@ -128,7 +131,7 @@ static LEAD_SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
 /// `châu`. Gõ không dấu thì một mình chúng chưa phải chỗ đứng.
 const COMMON_WHEN_PLAIN: &[&str] = &[
     "co", "chi", "chau", "chu", "ba", "ong", "anh", "em", "bac", "di", "cau", "ho", "la", "ten",
-    "sinh", "vien", "khach", "cua", "be", "nhan", "cho", "ve", "he",
+    "sinh", "vien", "khach", "cua", "be", "nhan", "cho", "ve", "he", "tai", "den",
 ];
 /// Ngân hàng đứng ngay trước tên chủ tài khoản: `1635 7318 299 - vcb - huynh dang doan`.
 pub(super) const BANKS: &[&str] = &[
@@ -255,7 +258,152 @@ enum Anchor {
     Cell,
 }
 
+/// Họ viết đủ dấu mà gần như không là một từ nào khác.
+const UNMISTAKABLE: &[&str] = &[
+    "nguyễn", "phạm", "trần", "huỳnh", "trịnh", "đặng", "bùi", "vũ", "võ",
+];
+/// Từ ghép mở đầu bằng một họ ở trên.
+const COMPOUNDS: &[&str] = &[
+    "phạm vi",
+    "phạm nhân",
+    "phạm luật",
+    "phạm tội",
+    "phạm quy",
+    "phạm pháp",
+    "phạm trù",
+    "phạm lỗi",
+    "trần nhà",
+    "trần thạch",
+    "trần gỗ",
+    "trần nhôm",
+    "trần gian",
+    "trần thế",
+    "trần tục",
+    "trần tình",
+    "trần thuật",
+    "trần trụi",
+    "trần ai",
+    "bùi ngùi",
+    "bùi nhùi",
+    "vũ trang",
+    "vũ khí",
+    "vũ trụ",
+    "vũ đạo",
+    "vũ nữ",
+    "vũ lực",
+    "vũ công",
+    "vũ hội",
+    "vũ trường",
+    "vũ điệu",
+    "vũ phu",
+    "vũ đài",
+    "võ sinh",
+    "võ sĩ",
+    "võ thuật",
+    "võ sư",
+    "võ lâm",
+    "võ công",
+    "võ đạo",
+    "võ đường",
+    "võ phục",
+    "võ trang",
+];
+
+/// Họ gõ thường, đủ dấu, theo sau là những chữ đều có trong từ điển tên.
+fn spelled_out(doc: &Doc<'_>, from: usize) -> Option<usize> {
+    let w = doc.words;
+    let head = &w[from];
+    if head.raw.is_ascii()
+        || head.name_shaped()
+        // Lọc nhanh bằng dạng bỏ dấu, trước khi phải dựng dạng chữ thường.
+        || !matches!(
+            head.folded,
+            "nguyen" | "pham" | "tran" | "huynh" | "trinh" | "dang" | "bui" | "vu" | "vo"
+        )
+        || !UNMISTAKABLE.contains(&nfc_lower(head.raw).as_str())
+    {
+        return None;
+    }
+    let mut to = from + 1;
+    while to < w.len()
+        && to - from < MAX - 1
+        && !w[to].has_digit
+        && !w[to].name_shaped()
+        && one_space(doc, to)
+        && name_token_confidence_folded(w[to].folded, w[to].raw) >= 1.0
+    {
+        to += 1;
+    }
+    to = end_of_name(doc, from, to, false);
+    let opening = nfc_lower(doc.text.get(head.start..w.get(from + 1)?.end)?);
+    (to - from >= 2 && !COMPOUNDS.contains(&opening.as_str())).then_some(to)
+}
+
+fn head_is(w: &Word<'_>, want: &str) -> bool {
+    nfc_lower(w.raw) == want
+}
+
+/// `nữ, phạm ngọc yến về nhất`, `- trịnh toàn: 2 thùng bia`, `em là trần mẫn bên …`.
+fn lowercase_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
+    const TITLES: &[&str] = &[
+        "em là",
+        "mình là",
+        "tôi là",
+        "ông",
+        "bà",
+        "nhân viên",
+        "tài xế",
+        "chủ xe",
+        "bệnh nhân",
+        "đơn của anh",
+        "đơn của chị",
+    ];
+    let to = spelled_out(doc, from)?;
+    let w = doc.words;
+    let (start, end) = (w[from].start, w[to - 1].end);
+    if to - from == 2 {
+        let lo = floor_boundary(doc.text, start.saturating_sub(24));
+        let before = nfc_lower(doc.text[lo..start].trim_end());
+        let titled = TITLES.iter().any(|t| ends_with_word(&before, t));
+        let item = before.ends_with(['-', '•', '+']) && doc.text[end..].starts_with([':', '(']);
+        if !(titled || item) {
+            return None;
+        }
+    }
+    // `12 nguyễn thái học`, `ở nguyễn thái học`: tên đường gõ thường.
+    if from > 0
+        && matches!(&doc.text[w[from - 1].end..start], " " | "/")
+        && (w[from - 1].has_digit && w[from - 1].raw.len() > 2
+            || matches!(
+                nfc_lower(w[from - 1].raw).as_str(),
+                "ở" | "tại" | "qua" | "đến" | "sn"
+            )
+            || w[from - 1].has_digit && !(from > 1 && nfc_lower(w[from - 2].raw) == "kỳ"))
+        // `vi phạm giao thông`, `quy phạm nghi lễ`.
+        || from > 0
+            && head_is(&w[from], "phạm")
+            && matches!(w[from - 1].folded, "vi" | "quy" | "sai" | "xam" | "mo" | "toi" | "su")
+        || preceded_by_address_cue(doc, &w[from..to]).is_some()
+        || preceded_by_a_landmark(doc, &w[from..to])
+    {
+        return None;
+    }
+    let f = Finding::new(
+        Entity::Person,
+        start..end,
+        SCORE,
+        &doc.text[start..end],
+        "person-rules",
+    )
+    .note("gõ thường nhưng đủ dấu, mở đầu bằng một họ không trùng từ nào khác");
+    Some((to, f))
+}
+
 pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
+    introduced_name_at(doc, from).or_else(|| lowercase_name_at(doc, from))
+}
+
+fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     let w = doc.words;
     let head = &w[from];
     if head.has_digit || !is_letters(head) || w.get(from + 1)?.has_digit {
@@ -305,7 +453,11 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         return None;
     }
     // `Kính gửi: Ông Đặng Gia Chiến`, `chau be la khong manh sang`: tên bắt đầu ở chữ sau.
-    if (HEADS_OF_A_CALL.contains(&head.folded))
+    // `hồ bá tuấn`: viết đủ dấu thì đã rõ là một cái họ.
+    let spelled_head =
+        !head.raw.is_ascii() && surname_confidence_folded(head.folded, head.raw) >= 1.0;
+    if HEADS_OF_A_CALL.contains(&head.folded)
+        && !spelled_head
         && (surname_confidence_folded(w[from + 1].folded, w[from + 1].raw) >= 0.5
             || is_rare_surname(&w[from + 1])
             || HEADS_OF_A_CALL.contains(&w[from + 1].folded))
@@ -334,12 +486,15 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
             && !opens_a_paper_label(w, to)
             && w[to].name_shaped() == head.name_shaped()
             // `Lưu Đăng Khanh GPLX 380…`: chữ viết tắt mở đầu trường sau.
-            && (head.all_caps || !cased || !w[to].all_caps || w[to].raw.chars().count() < 2)
+            && (head.all_caps || hyphen || !cased || !w[to].all_caps || w[to].raw.chars().count() < 2)
             && (one_space(doc, to) || hyphen && to == from + 1)
             && (by_shape
                 || name_token_confidence_folded(w[to].folded, w[to].raw) >= 0.5
                 || is_rare_surname(&w[to])
                 || has_apostrophe(&w[to])
+                || to == from + 1 && two_token_surname(w, from)
+                // `h'wơn kđoh`: chữ không phải âm tiết tiếng Việt thì không phải từ của câu.
+                || has_apostrophe(head) && !is_viet_syllable(w[to].folded)
                 // Sau `thị`, `văn` luôn còn một chữ nữa: `hồ thị hrê`, `vì văn pâng`.
                 || to - from >= 2 && is_middle_marker(&w[to - 1]))
         {
@@ -412,6 +567,8 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         run.iter().all(reads)
     };
     let papers = matches!(right, Right::Papers | Right::Record);
+    let apostrophe = run.iter().any(has_apostrophe);
+    let foreign = known && run[1..].iter().any(|x| !is_viet_syllable(x.folded));
     // Ở đầu ô thì một năm hay một số lượng chưa nói lên điều gì: `Mexico (2007)`, `ca mắc mới
     // 5808`. Phải là số giấy tờ, hoặc tên của trường giấy tờ.
     let counted = from > 0 && w[from - 1].has_digit && one_space(doc, from);
@@ -437,6 +594,13 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     if before == "cua" && !papers {
         return None;
     }
+    // `đến`, `tại` đứng trước một nơi thường hơn một người.
+    if before == "den" && (!papers || rare || opens_a_paper_label(w, to))
+        // `| tài lâm thanh tiến | gplx …`: ô ghi tài xế.
+        || before == "tai" && !(papers && doc.text[..w[from - 1].start].trim_end().ends_with('|'))
+    {
+        return None;
+    }
     // `trong họ đào kim nương`: họ thực vật, dòng họ. Trên vé máy bay thì viết hoa.
     if before == "ho" && anchor == Anchor::Lead && !cased {
         return None;
@@ -452,17 +616,24 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         Anchor::LooseLabel => {
             closed && known && syllables && (cased || !rare || papers) && (len >= 3 || all)
         }
-        Anchor::Lead if cased => known && syllables && (closed || len >= 3 || !rare),
+        Anchor::Lead if cased => {
+            let called = w.get(to).is_some_and(|n| nfc_lower(n.raw) == "ơi");
+            known && syllables && (closed || len >= 3 || !rare || called)
+        }
         // Gõ thường: không có gì ngoài từ điển để nói chữ nào thuộc về tên.
-        Anchor::Lead if papers => known && (len >= 3 || all && !rare || spelled),
+        Anchor::Lead if papers => known && (len >= 3 || all && !rare || spelled || foreign),
         Anchor::Lead => {
             known
                 && (len >= 3
                     && (all || marker || closed || is_middle_marker(&run[1]))
                     && (closed || !rare || is_middle_marker(&run[1]) && !plain)
-                    || closed && spelled)
+                    || closed && spelled
+                    || apostrophe)
         }
-        Anchor::Cell if cased => known && recorded && syllables,
+        Anchor::Cell if apostrophe && closed => true,
+        Anchor::Cell if cased => {
+            known && recorded && (syllables || right == Right::Papers && !head.raw.is_ascii())
+        }
         Anchor::Cell => {
             known && recorded && syllables && (all && (len >= 3 || surname) || marker || spelled)
         }
@@ -544,6 +715,28 @@ fn side(doc: &Doc<'_>, to: usize) -> Right {
     if gap > 0 && to < doc.words.len() && opens_a_paper_label(doc.words, to) {
         return Right::Papers;
     }
+    // `Chang A Páo, 1981, 066 081 535 373`: năm sinh rồi mới tới số giấy tờ.
+    if (2..=4).contains(&gap)
+        && matches!(next.as_bytes(), [b'1', b'9', b'0'..=b'9', b'0'..=b'9', b, ..] | [b'2', b'0', b'0'..=b'9', b'0'..=b'9', b, ..] if matches!(b, b',' | b';' | b'|' | b'\t'))
+        && next[5..]
+            .trim_start()
+            .bytes()
+            .take(16)
+            .filter(u8::is_ascii_digit)
+            .count()
+            >= 9
+    {
+        return Right::Papers;
+    }
+    // `anh nguyễn khoát số cũ 0876…`, `nhan vien vu minh ma 478`, `guest … card no 5454`.
+    if gap == 1
+        && let Some([a, b, ..]) = doc.words.get(to..)
+        && (a.folded == "so" && matches!(b.folded, "cu" | "moi" | "dien")
+            || a.folded == "ma" && b.has_digit
+            || a.folded == "card" && b.folded == "no")
+    {
+        return Right::Papers;
+    }
     let right = right_of(doc, to);
     // Khoảng trống rộng là ranh giới cột.
     if right == Right::Word && rest.starts_with("  ") {
@@ -594,6 +787,10 @@ fn anchor_of(doc: &Doc<'_>, from: usize, plain: bool) -> Option<Anchor> {
         if label_gap(doc, start).is_some() || LABELS.iter().any(|l| ends_with_word(label, l)) {
             return Some(Anchor::Label);
         }
+        // `Email nội bộ: …`: không phải `Bố:`.
+        if prev.folded == "bo" && !matches!(nfc_lower(prev.raw).as_str(), "bo" | "bố") {
+            return None;
+        }
         return LOOSE_LABELS
             .iter()
             .any(|l| ends_with_word(label, l))
@@ -601,7 +798,10 @@ fn anchor_of(doc: &Doc<'_>, from: usize, plain: bool) -> Option<Anchor> {
     }
     if matches!(gap, " " | "\u{a0}" | " (") {
         if super::placed_names::left_of(doc, from, plain) == Some(Left::Introduced)
-            && !matches!(doc.words[from - 1].folded, "la" | "cua" | "ho" | "em")
+            && (!matches!(doc.words[from - 1].folded, "la" | "cua" | "ho" | "em")
+                || doc.words[from].name_shaped()
+                    && !doc.words[from].all_caps
+                    && matches!(doc.words[from - 1].folded, "ho" | "em"))
         {
             return Some(Anchor::Lead);
         }

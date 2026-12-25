@@ -450,6 +450,10 @@ pub(super) fn end_of_name(doc: &Doc<'_>, from: usize, mut to: usize, plain: bool
             || last_is(&["số"], plain)
                 && next.is_some_and(|n| FIELDS.iter().any(|f| f.is(n, true)))
             || last_is(&["mã"], plain) && follows(&["số"])
+            // `nguyễn phú khoát từ trần`.
+            || last_is(&["trần"], false) && to - from > 3 && reads(&w[to - 2], "từ", false)
+            // `chủ hụi võ kim phấn kỳ 9`.
+            || last_is(&["kỳ"], plain) && next.is_some_and(|n| n.has_digit && n.raw.len() <= 2)
             || last_is(&["từ", "về", "cho", "là", "ở"], false) && next.is_some() && !number
             // `nd: thao thi say chuyen tien`.
             || last_is(&["tiền", "khoản"], true) && to - from > 3 && reads(&w[to - 2], "chuyển", true)

@@ -981,6 +981,10 @@ fn plates(doc: &Doc<'_>, out: &mut Vec<Finding>) {
         if run.left.is_some_and(|c| c.is_alphanumeric()) {
             continue;
         }
+        // `thép phi 17a139`: đường kính và khoảng cách cốt thép.
+        if doc.text[..run.start].ends_with("phi ") {
+            continue;
+        }
         let hi = super::scan::floor_boundary(doc.text, run.start + PLATE_WINDOW);
         let cand = &doc.text[run.start..hi];
 

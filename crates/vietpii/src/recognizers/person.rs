@@ -1124,6 +1124,40 @@ fn spells(run: &[Word<'_>], phrase: &str) -> bool {
             .all(|(w, p)| spelled_as(w, p))
 }
 
+/// Tiêu đề và nhãn viết hoa: `DANH SÁCH LỚP`, `Ma OTP`, `HỒ SƠ GỒM`, `NXB VĂN HỌC`.
+static HEADINGS: LazyLock<Phrases> = LazyLock::new(|| {
+    phrases(&[
+        "danh sách",
+        "mã otp",
+        "nxb",
+        "hồ sơ",
+        "lái xe",
+        "vị trí",
+        "từ chối",
+        "bảo hiểm",
+        "không phải",
+        "không khớp",
+        "đại học",
+        "viện đại học",
+        "vận động viên",
+    ])
+});
+
+fn is_a_heading(doc: &Doc<'_>, folded: &str, run: &[Word<'_>]) -> bool {
+    // `Danh` là một họ Khmer: `Danh Sách Tươi` viết hoa từng chữ là người.
+    let title_case = !run[0].all_caps && run.len() >= 3 && run.iter().all(|w| w.capitalized);
+    HEADINGS.iter().any(|(f, p)| {
+        folded
+            .strip_prefix(f.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+            && spells(run, p)
+            && !(title_case && f == "danh sach")
+    }) || folded == "chanh van"
+        // `Chánh Văn phòng`: chữ sau viết thường nên dãy đứt ở giữa chức danh.
+        && doc.folded(run[1].end..super::floor_boundary(doc.text, doc.text.len().min(run[1].end + 8)))
+            .starts_with(" phong")
+}
+
 /// `Chu Kỳ Anh`, `Chu Toàn Thắng`: đủ ba chữ, viết có dấu, chữ cuối là tên gọi.
 fn ends_like_a_name(run: &[Word<'_>]) -> bool {
     run.len() == 3
@@ -1204,10 +1238,33 @@ fn is_a_job_title_or_faculty(run: &[Word<'_>]) -> bool {
 ///
 /// Chỉ so dạng **có dấu**: gõ không dấu thì `chua`, `den`, `song` là từ thường.
 /// Không có `đình`, vì `gia đình` đứng trước tên người thật; `cầu` thì chừa `yêu cầu`.
-fn preceded_by_a_landmark(doc: &Doc<'_>, run: &[Word<'_>]) -> bool {
+pub(super) fn preceded_by_a_landmark(doc: &Doc<'_>, run: &[Word<'_>]) -> bool {
     const LANDMARKS: &[&str] = &[
-        "sông", "núi", "chùa", "đền", "đèo", "cảng", "vịnh", "ngã ba", "ngã tư", "Sông", "Núi",
-        "Chùa", "Đền", "Đèo", "Cảng", "Vịnh", "miếu", "Miếu", "lăng", "Lăng",
+        "sông",
+        "núi",
+        "chùa",
+        "đền",
+        "đèo",
+        "cảng",
+        "vịnh",
+        "ngã ba",
+        "ngã tư",
+        "Sông",
+        "Núi",
+        "Chùa",
+        "Đền",
+        "Đèo",
+        "Cảng",
+        "Vịnh",
+        "miếu",
+        "Miếu",
+        "lăng",
+        "Lăng",
+        "nút",
+        "ATM ở",
+        "ATM o",
+        "ATM tại",
+        "ra hướng",
     ];
     let Some(before) = doc.text[..run[0].start].strip_suffix(' ') else {
         return false;
@@ -1301,6 +1358,29 @@ fn names_a_junction(doc: &Doc<'_>, span: &std::ops::Range<usize>) -> bool {
         && !after.starts_with(|c: char| c.is_ascii_digit())
 }
 
+/// `các tuyến Hai Bà Trưng, Yên Ninh, Lê Thanh Nghị`: tên đường trong một danh sách.
+///
+/// Chỉ nhận dạng số nhiều. `trên tuyến Trần Văn Khoát` vẫn có thể là một người.
+fn is_one_of_several_streets(doc: &Doc<'_>, start: usize) -> bool {
+    let before = doc.text[..start].trim_end_matches(' ');
+    if !before.ends_with([',', '-', '–']) && !before.ends_with("và") && !before.ends_with("tuyến")
+    {
+        return false;
+    }
+    let from = super::floor_boundary(doc.text, start.saturating_sub(96));
+    let left = &doc.text[from..start];
+    let left = &left[left.rfind(['\n', '.', ';', ':', '(']).map_or(0, |i| i + 1)..];
+    ["ác tuyến ", "ác tuyến đường ", "ác tuyến phố "]
+        .iter()
+        .filter_map(|c| left.rfind(c).map(|at| &left[at + c.len()..]))
+        .min_by_key(|list| list.len())
+        .is_some_and(|list| {
+            // Giữa đó chỉ có những cái tên khác.
+            list.split([' ', ',', '-', '–'])
+                .all(|w| w.is_empty() || w == "và" || w.starts_with(char::is_uppercase))
+        })
+}
+
 /// `ra số 7 Trần Cao Vân`, `ở 15 Lý Tự Trọng`: chỗ mở đầu của số nhà.
 ///
 /// Phải có từ chỉ nơi chốn đứng trước: `cầu thủ số 7 Nguyễn Văn Quyết` là người.
@@ -1347,6 +1427,7 @@ pub(super) fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
         || folded.ends_with("ghi chu")
         || is_a_job_title_or_faculty(run)
         || opens_with_any(folded, run, &SURELY_COMPOUNDS)
+        || is_a_heading(doc, folded, run)
     {
         return None;
     }
@@ -1380,7 +1461,7 @@ pub(super) fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
 
     let ev = Evidence::gather(run);
     let (base, why) = ev.base(run)?;
-    if names_a_junction(doc, &span) {
+    if names_a_junction(doc, &span) || is_one_of_several_streets(doc, span.start) {
         return None;
     }
     if let Some(start) = house_number_before(doc, span.start) {

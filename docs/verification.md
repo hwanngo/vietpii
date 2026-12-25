@@ -5269,3 +5269,34 @@ Sau khi đảo thứ tự, 2 MB văn xuôi mất 0,20 giây (mục 85: 0,10; 0.1
 Thời gian vẫn tăng tuyến tính theo độ dài.
 
 **Còn lộ, theo nửa B:** 418 tên, 243 ngày sinh, 68 mã số thuế cá nhân, 65 số tài khoản, 30 địa chỉ, 26 mã BHXH.
+
+## 87. Báo thừa và tên gõ thường (2026-12-25)
+
+Số kết quả báo thừa gần như không đổi từ 0.1.0 tới mục 86 (888 và 911 kết quả không chạm nhãn nào), nên lần
+này xét cả hai phía cùng lúc.
+
+| Bộ 10.000 đoạn | Mục 86 | Nay |
+|---|---|---|
+| Precision / recall | 0,954/0,946 | 0,965/0,949 |
+| F1 cả bộ | 0,950 | 0,957 |
+| Đoạn sạch bị báo thừa (trên 1.944) | 273 | 139 |
+| Lộ hẳn | 1.121 | 1.032 |
+| Lộ hẳn, nửa A | 228 | 191 |
+| Lộ hẳn, nửa B | 893 | 841 |
+| Tên lộ hẳn, nửa A / nửa B | 151/418 | 116/368 |
+
+**Báo thừa.** Tiêu đề viết hoa, tên trường, tượng đài và danh sách `các tuyến …` không còn là người. Hai địa danh
+kẹp một tỉ số, hay cách nhau bằng dấu hết câu, không còn là một địa chỉ.
+
+**Tên.** `anchored_names.rs` nhận họ tên gõ thường ở bất cứ đâu nếu họ viết đủ dấu và gần như không trùng từ
+khác (`nguyễn`, `phạm`, `trịnh`…), và từ ba chữ trở lên. Hai chữ thì phải có từ dẫn. Từ ghép như `vi phạm`,
+`phạm vi`, `võ thuật`, `trần thạch cao` được liệt kê riêng.
+
+Không kết quả đúng nào của mục 86 trong bộ này bị mất. Trên Wikipedia viết thường có thêm 51 kết quả, phần lớn là
+họ tên thật; một số ít dính thêm một chữ ở đuôi.
+
+**Nửa B không còn sạch hẳn:** `trần thạch cao` được thêm sau khi thấy nó trong danh sách báo thừa của nửa B. Lần đo
+sau nên dùng một bộ mới.
+
+**Cố ý để nguyên:** `Hiệu trưởng THPT Nguyễn Văn An` vẫn được che, dù có thể là tên trường, vì cũng có thể là tên
+hiệu trưởng. Tên đường và nhân vật lịch sử đứng một mình cũng vậy.

@@ -331,6 +331,10 @@ fn reads_as_prose(gap: &str) -> bool {
     {
         return true;
     }
+    // `còn 34 tỉnh, thành phố, không còn cấp huyện. Bà Rịa - Vũng Tàu`.
+    if gap.contains("không còn") {
+        return true;
+    }
     const FUNCTION_WORDS: &[&str] = &[
         "đã", "là", "để", "với", "những", "được", "về", "trong", "tại", "như", "này", "sẽ", "có",
         "nằm", "cách", "từ", "đến", "một", "bao", "của", "trên", "gồm", "ở", "đang", "phải",
@@ -350,6 +354,18 @@ fn holds_a_long_number(gap: &str) -> bool {
     gap.len() >= 9 && gap.bytes().filter(u8::is_ascii_digit).count() >= 9
 }
 
+/// `Hà Nội FC 4-0 Hải Phòng`: tỉ số giữa hai địa danh, không có dấu phẩy nào.
+fn holds_a_score(gap: &str) -> bool {
+    !gap.contains(',')
+        && gap.split(' ').any(|w| {
+            w.split_once('-').is_some_and(|(a, b)| {
+                [a, b]
+                    .iter()
+                    .all(|n| (1..=2).contains(&n.len()) && n.bytes().all(|c| c.is_ascii_digit()))
+            })
+        })
+}
+
 fn cluster<'a>(doc: &Doc<'_>, sigs: &'a [Sig]) -> Vec<&'a [Sig]> {
     let text = doc.text;
     let mut out = Vec::new();
@@ -365,6 +381,13 @@ fn cluster<'a>(doc: &Doc<'_>, sigs: &'a [Sig]) -> Vec<&'a [Sig]> {
             || text[sigs[i - 1].end..sigs[i].start].contains("đoạn qua")
             // `duong viet - 0760865352 - xom chua`: hai trường ở hai bên một số dài.
             || holds_a_long_number(&text[sigs[i - 1].end..sigs[i].start])
+            || sigs[i - 1].is_unit
+                && sigs[i].is_unit
+                && holds_a_score(&text[sigs[i - 1].end..sigs[i].start])
+            // `cấp huyện. Bà Rịa`: hết câu. Chữ viết tắt (`TP. Huế`) thì không có dấu.
+            || text[sigs[i - 1].end..].starts_with(". ")
+                && !sigs[i - 1].is_unit
+                && !text[sigs[i - 1].start..sigs[i - 1].end].is_ascii()
             || reads_as_prose(&text[sigs[i - 1].end..sigs[i].start]);
         if split {
             out.push(&sigs[start..i]);
@@ -442,6 +465,7 @@ fn is_half_of_a_common_word(doc: &Doc<'_>, start: usize, end: usize) -> bool {
             &["cơ", "trực", "khách", "chủ", "liên", "tham", "hải"],
         ),
         ("vinh", &["tôn", "quang", "hiển"]),
+        ("đường", &["quãng", "chặng"]),
         // `Trưởng thôn Siu Bhơk` là một người, `Hợp tác xã Tân Phú` là một tổ chức.
         ("xã", &["tác", "trưởng"]),
         ("thôn", &["trưởng"]),
@@ -1433,6 +1457,11 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
         return None;
     }
 
+    // `4-0 Hải Phòng, Nam Định 4-0 Bình Dương`: kết quả các trận đấu.
+    if ctx_boost == 0.0 && units == hits && holds_a_score(&doc.text[start..end].replace(',', "")) {
+        return None;
+    }
+
     // `Hà Nội, Nam Định, Thanh Hóa`: kể tên nhiều nơi, không phải chỗ ở của ai.
     if ctx_boost == 0.0
         && units >= 3
@@ -1467,6 +1496,14 @@ fn build(doc: &Doc<'_>, cluster: &[Sig]) -> Option<Finding> {
     // vì chỉ cách hai byte.
     let end = trim_trailing_bare_cue(doc, start..end, cluster);
     if end <= start {
+        return None;
+    }
+
+    // `cả nước còn 34 tỉnh`: đếm số tỉnh.
+    if let [count, level] = words_in(doc, &(start..end))
+        && count.has_digit
+        && matches!(level.folded, "tinh" | "huyen" | "xa")
+    {
         return None;
     }
 

@@ -1432,6 +1432,11 @@ fn belongs_to_another_event(doc: &Doc<'_>, start: usize, line_left: usize) -> bo
         ("ket", "kết"),
         ("tham", "tham"),
         ("tao", "tạo"),
+        ("expiry", "expiry"),
+        ("expires", "expires"),
+        ("expiration", "expiration"),
+        ("issue", "issue"),
+        ("issued", "issued"),
     ];
     let from = start.saturating_sub(LEFT_WINDOW.min(line_left));
     let end = doc.words.partition_point(|w| w.end <= start);
@@ -1640,6 +1645,14 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         ),
         // `Mùa Giáng sinh năm 2017`.
         None if at_christmas(doc, run.start) => {
+            return;
+        }
+        // `học sinh năm học 2024`, `thu BHYT sinh viên khóa 2023`.
+        None if ["nam hoc ", "nien khoa "].iter().any(|k| {
+            doc.folded(run.start.saturating_sub(16)..run.start)
+                .ends_with(k)
+        }) =>
+        {
             return;
         }
         // Năm sinh đứng một mình: "sinh năm 1985".

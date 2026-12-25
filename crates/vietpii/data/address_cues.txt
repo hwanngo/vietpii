@@ -96,3 +96,12 @@ chi nhánh
 hợp tác xã
 thcs
 thpt
+
+# Trường học, công trình và cửa hàng hay mang tên một nhân vật.
+tiểu học
+trung học
+đại học
+cao đẳng
+mầm non
+điện máy
+tượng đài

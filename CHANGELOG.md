@@ -38,9 +38,15 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   bằng lái đứng trước `hạng B2`, và số hộ chiếu mới đứng cạnh số cũ.
 - Nhận năm sinh nằm giữa tên và số giấy tờ (`Lại Văn Thiện; 1953; 3497…`), và mã BHXH, mã số thuế đã
   được gọi tên ở phần trước của câu.
+- Nhận họ tên gõ thường ở giữa câu khi mở đầu bằng một họ viết đủ dấu, không trùng từ khác:
+  `nội dung 800m nữ, phạm ngọc yến về nhất`.
 
 ### Sửa
 
+- Không còn nhận nhầm tiêu đề và nhãn (`DANH SÁCH LỚP`, `Ma OTP`, `Chánh Văn phòng`), tên trường đại học,
+  tiểu học, tượng đài và danh sách tuyến đường thành tên người.
+- Không còn nhận nhầm tỉ số bóng đá, giờ tàu và câu `34 tỉnh, thành phố` thành địa chỉ, ngày hết hạn và năm
+  học thành ngày sinh, cốt thép `phi 17a139` thành biển số xe.
 - `KĐT Văn Khê, La Khê, Hà Đông` không còn bị nhận là tên người.
 - Địa chỉ IP đứng ngay trước địa chỉ MAC không còn bị bỏ sót.
 - Số căn hộ đứng trước `toà`, `tầng` (`P1204 toà CT2 …`) không còn lộ ra ngoài địa chỉ.
