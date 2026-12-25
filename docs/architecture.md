@@ -153,4 +153,5 @@ Xem [`performance.md`](performance.md). Tóm tắt: bốn lỗi `O(n²)` đã s�
 và **≈ 50 MB/s** ở mật độ thực tế, một nhân — sát vạch mục tiêu. Chuẩn hóa
 và tách token nay là một lượt, năm mẫu của `pattern.rs` dùng chung một lượt
 token, và hai lượt quét toàn văn bản không cần tồn tại đã bị bỏ. Trên văn bản dày
-thì khâu đắt nhất vẫn là recognizer tên người (24,2%).
+thì khâu đắt nhất vẫn là recognizer tên người (42%). Các luật thêm sau 0.1.0 đã kéo
+thông lượng xuống ≈ 36 MB/s ở mật độ thực tế.

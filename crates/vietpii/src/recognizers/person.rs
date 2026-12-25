@@ -760,7 +760,9 @@ pub(super) fn preceded_by_address_cue(doc: &Doc<'_>, run: &[Word<'_>]) -> Option
     ADDRESS_CUE_FORMS
         .iter()
         .find(|(cue, accented)| {
-            if !before.ends_with(cue.as_str()) {
+            // So chữ cuối trước: gần hết từ khóa ra về ở đây.
+            if before.as_bytes().last() != cue.as_bytes().last() || !before.ends_with(cue.as_str())
+            {
                 return false;
             }
             let head = &before[..before.len() - cue.len()];

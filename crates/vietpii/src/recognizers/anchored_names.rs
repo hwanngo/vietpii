@@ -11,7 +11,7 @@ use super::person::{
 use std::sync::LazyLock;
 
 use super::placed_names::{
-    Left, PHRASE_HEADS, Right, Shapes, end_of_name, is_rare_surname, right_of,
+    Left, PHRASE_HEADS, Right, WordList, end_of_name, is_rare_surname, right_of,
 };
 use super::{Doc, Word, floor_boundary};
 use crate::data::{
@@ -117,15 +117,25 @@ const LEADS: &[&str] = &[
     "họ",
     "tên",
 ];
-/// Lọc nhanh chữ cuối của mọi từ dẫn, của mô-đun này lẫn của [`super::placed_names`].
-static LEAD_SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
-    let last: Vec<String> = LEADS
+/// Một từ dẫn: chữ cuối bỏ dấu để dò nhanh, cách viết đủ dấu, cách viết bỏ dấu.
+static LEAD_FORMS: LazyLock<Vec<(String, &str, String)>> = LazyLock::new(|| {
+    LEADS
         .iter()
-        .filter_map(|l| l.split(' ').next_back())
-        .map(fold)
-        .collect();
-    let own = Shapes::of(last.iter().map(String::as_str));
-    own.and(&super::placed_names::LEAD_SHAPES)
+        .map(|lead| {
+            let plain = fold(lead);
+            let last = plain.rsplit(' ').next().unwrap_or_default().to_string();
+            (last, *lead, plain)
+        })
+        .collect()
+});
+/// Chữ cuối của mọi từ dẫn, của mô-đun này lẫn của [`super::placed_names`].
+static LEAD_WORDS: LazyLock<WordList> = LazyLock::new(|| {
+    WordList::of(
+        LEAD_FORMS
+            .iter()
+            .map(|(last, ..)| last.clone())
+            .chain(super::placed_names::LEAD_WORDS.words().cloned()),
+    )
 });
 /// Từ dẫn mà bỏ dấu, hay ngay cả có dấu, cũng là một từ rất thường: `có`, `chỉ`, `tại`,
 /// `châu`. Gõ không dấu thì một mình chúng chưa phải chỗ đứng.
@@ -406,7 +416,7 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
 fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     let w = doc.words;
     let head = &w[from];
-    if head.has_digit || !is_letters(head) || w.get(from + 1)?.has_digit {
+    if head.has_digit || w.get(from + 1)?.has_digit {
         return None;
     }
     // Giữa câu mà chữ trước không phải từ dẫn thì không có chỗ đứng nào cả. Xét trước hết,
@@ -414,10 +424,11 @@ fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     if from > 0
         && !w[from - 1].has_digit
         && matches!(&doc.text[w[from - 1].end..head.start], " " | "\u{a0}")
-        // `gặp a …`, `thuyền a …`: chữ một ký tự không có dạng để lọc.
-        && w[from - 1].folded.len() > 1
-        && !LEAD_SHAPES.fits(w[from - 1].folded)
+        && !LEAD_WORDS.may_hold(w[from - 1].folded)
     {
+        return None;
+    }
+    if !is_letters(head) {
         return None;
     }
     // `A-rất Víp`: họ viết tách bằng gạch nối.
@@ -437,6 +448,12 @@ fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         || y
         || w[from + 1].folded == "a" && w.get(from + 2).is_some_and(|x| !x.has_digit);
     let known = surname || rare || marker;
+    // Chữ đầu không phải họ thì chỉ còn chỗ đứng sau một nhãn, tức sau `:`, `=` hay ` - `.
+    if !known
+        && (from == 0 || !doc.text[w[from - 1].end..head.start].contains([':', '=', '-', '–']))
+    {
+        return None;
+    }
     let near = floor_boundary(doc.text, head.start.saturating_sub(60))
         ..floor_boundary(doc.text, doc.text.len().min(head.end + 60));
     let plain = doc.text[near].is_ascii();
@@ -759,8 +776,10 @@ fn one_space(doc: &Doc<'_>, i: usize) -> bool {
 }
 
 fn ends_with_word(text: &str, word: &str) -> bool {
-    text.strip_suffix(word)
-        .is_some_and(|rest| !rest.ends_with(char::is_alphanumeric))
+    text.as_bytes().last() == word.as_bytes().last()
+        && text
+            .strip_suffix(word)
+            .is_some_and(|rest| !rest.ends_with(char::is_alphanumeric))
 }
 
 fn anchor_of(doc: &Doc<'_>, from: usize, plain: bool) -> Option<Anchor> {
@@ -805,11 +824,17 @@ fn anchor_of(doc: &Doc<'_>, from: usize, plain: bool) -> Option<Anchor> {
         {
             return Some(Anchor::Lead);
         }
+        let mut leads = LEAD_FORMS
+            .iter()
+            .filter(|(last, ..)| last == prev.folded)
+            .peekable();
+        leads.peek()?;
         let lo = floor_boundary(doc.text, start.saturating_sub(24));
         let before = nfc_lower(doc.text[lo..start].trim_end_matches([' ', '(', '\u{a0}']));
-        return LEADS
-            .iter()
-            .any(|l| ends_with_word(&before, l) || plain && ends_with_word(&before, &fold(l)))
+        return leads
+            .any(|(_, lead, bare)| {
+                ends_with_word(&before, lead) || plain && ends_with_word(&before, bare)
+            })
             .then_some(Anchor::Lead);
     }
     (gap.contains(['\n', '|', '\t', ';', ',', '(', '-', '–', '.', '"'])).then_some(Anchor::Cell)

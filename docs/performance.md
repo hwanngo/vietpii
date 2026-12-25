@@ -11,18 +11,17 @@ cargo test -p vietpii --release profile_stages -- --ignored --nocapture
 MacBook Pro M1 Max, **một nhân**, chế độ chỉ-luật. Criterion báo theo MiB/s; cột
 dưới đã đổi sang MB/s.
 
-| Phép đo (2026-12-22) | MiB/s | MB/s | bản trước |
+| Phép đo (2026-12-25) | MiB/s | MB/s | 0.1.0 (MB/s) |
 |---|---:|---:|---:|
-| `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 57,2 | **≈ 60** | 49,8 |
-| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 17,0 | 17,8 | 15,5 |
-| `redact` + bí danh | 15,0 | 15,7 | 13,1 |
-| chuẩn hóa cộng tách token | 165,9 | 174,0 | 123,5 |
-| chỉ khâu bỏ dấu | 444,8 | 466,4 | 285,4 |
-| dựng engine | — | 0,48 µs (đo trước đó) | 0,48 µs |
+| `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 34,6 | **≈ 36** | ≈ 60 |
+| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 10,4 | 11,0 | 17,8 |
+| `redact` + bí danh | 9,3 | 9,8 | 15,7 |
+| chuẩn hóa cộng tách token | 159,1 | 166,8 | 174,0 |
+| chỉ khâu bỏ dấu | 440,7 | 462,1 | 466,4 |
+| dựng engine | — | 0,45 µs | 0,48 µs |
 
-Mục tiêu thiết kế là **≥ 50 MB/s mỗi nhân**. Nay vượt khoảng 20% trên máy này; trên máy
-khác hay với ngữ liệu khác thì con số sẽ khác. Xem mục cuối trang về bốn thay đổi đã đưa nó
-từ 49,8 lên 60.
+Mục tiêu thiết kế là **≥ 50 MB/s mỗi nhân**. 0.1.0 đạt; bản hiện tại **không còn đạt**, vì
+các luật tên và địa chỉ thêm sau đó phải xét nhiều từ hơn. Xem mục cuối trang.
 
 ```bash
 cargo bench -p vietpii --bench throughput
@@ -34,24 +33,24 @@ cargo test --release -p vietpii --test scaling -- --ignored --nocapture
 
 ## Thời gian đi đâu
 
-2,00 MB văn bản dày PII → 45 434 ứng viên, 42 240 kết quả, 48 107 lượt khớp từ
-khóa, 71 533 dãy số, 358 245 token:
+2,00 MB văn bản dày PII → 47 440 ứng viên, 43 469 kết quả, 47 428 lượt khớp từ
+khóa, 73 606 dãy số, 359 698 token (2026-12-25):
 
-| Khâu | ms | MB/s | % | trước |
+| Khâu | ms | MB/s | % | 0.1.0 (ms) |
 |---|---:|---:|---:|---:|
-| chuẩn hóa **+ tách token** | 18,5 | 108 | 13,4% | 13,0 + 22,4 |
-| quét từ khóa (Aho–Corasick) | 10,0 | 199 | 7,3% | 10,0 |
-| tách dãy chữ số | 6,1 | 330 | 4,4% | 6,2 |
-| dựng danh sách token | 2,4 | 828 | 1,7% | — |
-| recognizer số | 22,6 | 89 | 16,3% | 23,1 |
-| recognizer mẫu | 8,3 | 241 | 6,0% | 16,0 |
-| **recognizer tên người** | **33,5** | 60 | **24,2%** | 35,1 |
-| recognizer địa chỉ | 20,6 | 97 | 14,9% | 24,6 |
-| giải quyết chồng lấn | 16,1 | 124 | 11,7% | 15,9 |
-| **tổng** | **138,2** | **14,5** | | 166,4 |
+| chuẩn hóa **+ tách token** | 16,9 | 118 | 8,6% | 18,5 |
+| quét từ khóa (Aho–Corasick) | 13,3 | 151 | 6,7% | 10,0 |
+| tách dãy chữ số | 7,8 | 255 | 4,0% | 6,1 |
+| dựng danh sách token | 2,5 | 810 | 1,3% | 2,4 |
+| recognizer số | 30,8 | 65 | 15,6% | 22,6 |
+| recognizer mẫu | 12,5 | 160 | 6,3% | 8,3 |
+| **recognizer tên người** | **83,0** | 24 | **42,1%** | 33,5 |
+| recognizer địa chỉ | 28,0 | 71 | 14,2% | 20,6 |
+| giải quyết chồng lấn | 2,2 | 897 | 1,1% | 16,1 |
+| **tổng** | **197,0** | **10,2** | | 138,2 |
 
-Vẫn không khâu nào là nút thắt, và khâu đắt nhất vẫn là recognizer tên người
-(24,2%) — trên văn bản **dày** thì nó phải làm thật, không có đường tắt nào.
+Khâu đắt nhất là recognizer tên người. Bên trong nó không còn dòng nào chiếm quá vài phần
+trăm: chi phí nằm rải ở số luật phải hỏi cho mỗi từ.
 
 Bảng này là văn bản **dày PII**, nơi phần lớn thời gian nằm ở các recognizer. Mục
 tiêu 50 MB/s đo trên văn xuôi mật độ thực tế, nơi phân bố khác hẳn: ở đó các
@@ -428,3 +427,31 @@ Số tốt nhất của mỗi lần chạy, 2 MiB. Criterion xác nhận: thưa 
 **Kết quả không đổi một byte nào**: đầu ra JSON, gồm cả điểm và lời giải thích, giống hệt
 bản trước trên 55 MB (văn bản thật, bộ viết tay, bộ sinh, và văn bản bị làm hỏng ngẫu nhiên),
 hơn 1,2 triệu kết quả. Bảng tra được test đối chiếu với cách tính cũ trên toàn bộ Unicode.
+
+## Lấy lại một phần tốc độ sau các luật mới (2026-12-25)
+
+Các luật thêm sau 0.1.0 (mục 85–87 của `verification.md`) làm chậm khoảng hai đến gần bốn lần. Lấy mẫu
+CPU cho thấy phần lớn là làm lại một việc cho mỗi từ, không phải bản thân luật:
+
+- hạ chữ thường và chuẩn hóa NFC một từ rồi mới so, dù dạng bỏ dấu có sẵn đã đủ để loại;
+- dò cả danh sách từ dẫn và họ hiếm cho mỗi từ, nay hỏi một bảng bit trước;
+- đọc nhãn bên trái cho cả những từ không phải họ và không đứng sau dấu nào;
+- tách cột một dòng không có dấu ngăn nào; xét mọi dòng phía trên trong khi chỉ cần dòng cuối;
+- tìm số hộ chiếu cũ và mới bằng cách duyệt mọi kết quả, nay tìm nhị phân.
+
+Đo bằng CLI, một nhân, gồm cả khởi động (khoảng 5 ms), số tốt nhất của năm lần:
+
+| Đầu vào | 0.1.0 | Trước | Sau |
+|---|---:|---:|---:|
+| Văn xuôi không có PII, 2,5 MB | 58,6 ms | 183,7 | **86,8** |
+| Wikipedia, 0,74 MB | 34,9 | 114,4 | **48,6** |
+| Wikipedia viết thường, 0,74 MB | 29,6 | 113,4 | **44,5** |
+| Bộ 10.000 đoạn, 2,1 MB | 153,7 | 373,1 | **227,5** |
+| Bảng tên, năm sinh, số giấy tờ, 1,1 MB | 110,1 | 227,0 | **162,0** |
+
+**Kết quả không đổi:** đầu ra JSON, gồm điểm và lời giải thích, giống hệt bản trước trên 8.140 văn bản
+(15,9 triệu ký tự; có bản viết thường, viết hoa, bỏ dấu, tách dấu, và bị làm hỏng ngẫu nhiên), ở cả ngưỡng
+mặc định lẫn ngưỡng 0,1.
+
+**Vẫn chậm hơn 0.1.0** khoảng 1,4–1,5 lần theo bảng này, 1,6 lần theo Criterion. Phần còn lại là việc thật của các luật mới; muốn nhanh hơn nữa
+thì phải bỏ bớt luật.

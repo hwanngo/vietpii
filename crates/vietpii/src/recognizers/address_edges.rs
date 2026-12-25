@@ -68,11 +68,8 @@ const MAX_WORDS: usize = 7;
 const MAX_PARTS: usize = 5;
 
 fn reads(w: &Word<'_>, want: &str) -> bool {
-    if w.raw.is_ascii() {
-        w.folded == crate::normalize::fold(want)
-    } else {
-        crate::normalize::nfc_lower(w.raw) == want
-    }
+    crate::normalize::folds_to(want, w.folded)
+        && (w.raw.is_ascii() || crate::normalize::nfc_lower(w.raw) == want)
 }
 
 fn gap<'t>(doc: &Doc<'t>, i: usize) -> &'t str {

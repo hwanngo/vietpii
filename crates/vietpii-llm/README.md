@@ -209,5 +209,5 @@ tuân thủ; phần luật mới tái lập được.
 
 ## Thông lượng
 
-Phần luật chạy ~68 MB/s mười nhân. Một LLM chậm hơn bốn đến năm bậc. Đây là
+Phần luật chạy ~50 MB/s mười nhân. Một LLM chậm hơn bốn đến năm bậc. Đây là
 đường cho những văn bản bạn chọn, không phải đường mặc định.

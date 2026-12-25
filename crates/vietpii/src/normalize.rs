@@ -572,7 +572,11 @@ impl Normalized {
 /// trùng với "ngõ" (đường), "Xa" trùng "xã", "Tô" trùng "tổ" — nếu chỉ so khớp
 /// bản đã bỏ dấu thì một cái tên biến thành một phần địa chỉ.
 pub fn nfc_lower(s: &str) -> String {
-    s.to_lowercase().nfc().collect()
+    if is_plain_latin(s) {
+        s.to_lowercase()
+    } else {
+        s.to_lowercase().nfc().collect()
+    }
 }
 
 /// Mức độ khớp giữa một đoạn văn bản gốc và các cách viết có dấu được chấp nhận.
@@ -653,6 +657,11 @@ fn lower_nfc(s: &str) -> impl Iterator<Item = char> + '_ {
 /// Dùng khi chỉ cần so khớp (tra từ điển, gộp bí danh), không cần vị trí.
 pub fn fold(s: &str) -> String {
     s.chars().filter_map(strip_char).collect()
+}
+
+/// `fold(s) == folded`, không cấp phát. Dùng để loại nhanh trước khi so có dấu.
+pub(crate) fn folds_to(s: &str, folded: &str) -> bool {
+    s.chars().filter_map(strip_char).eq(folded.chars())
 }
 
 /// Chữ thường, bỏ khoảng trắng và dấu câu, **giữ dấu** nhưng không kể chỗ đặt dấu
@@ -769,6 +778,16 @@ mod tests {
             }
         }
         assert!(!is_plain_latin("Ho\u{0300}a"));
+    }
+
+    #[test]
+    fn plain_latin_needs_no_nfc() {
+        for c in ('\0'..'\u{300}').chain('\u{1e00}'..='\u{1eff}') {
+            for s in [format!("{c}"), format!("a{c}e")] {
+                let slow: String = s.to_lowercase().nfc().collect();
+                assert_eq!(nfc_lower(&s), slow, "{c:?}");
+            }
+        }
     }
 
     #[test]

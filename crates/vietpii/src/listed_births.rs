@@ -96,10 +96,12 @@ pub(crate) fn add(text: &str, found: &mut Vec<Finding>, threshold: f32) {
     let before = found.len();
     for (row, keep) in rows.iter().zip(keep) {
         if row.line > read {
-            for line in text[read..row.line].lines() {
-                if !line.trim().is_empty() && !line.bytes().any(|b| b.is_ascii_digit()) {
-                    other = names_another_date(line);
-                }
+            let heading = text[read..row.line]
+                .lines()
+                .rev()
+                .find(|line| !line.trim().is_empty() && !line.bytes().any(|b| b.is_ascii_digit()));
+            if let Some(line) = heading {
+                other = names_another_date(line);
             }
             read = row.line;
         }

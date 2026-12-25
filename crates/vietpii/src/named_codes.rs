@@ -124,7 +124,7 @@ fn renewed_passports(doc: &Doc<'_>, found: &[Finding]) -> Vec<Finding> {
         let b = s.as_bytes();
         b.len() == 8 && b[0].is_ascii_alphabetic() && b[1..].iter().all(u8::is_ascii_digit)
     };
-    let mut out = Vec::new();
+    let mut out: Vec<Finding> = Vec::new();
     for f in found
         .iter()
         .filter(|f| f.entity == Entity::Passport && shape(&f.text))
@@ -139,9 +139,9 @@ fn renewed_passports(doc: &Doc<'_>, found: &[Finding]) -> Vec<Finding> {
             let before = before.trim_end_matches([' ', ':']);
             if (before.ends_with(" moi") || before.ends_with(" cu"))
                 && !found
-                    .iter()
-                    .chain(&out)
-                    .any(|g| g.start < w.end && w.start < g.end)
+                    .get(found.partition_point(|g| g.end <= w.start))
+                    .is_some_and(|g| g.start < w.end)
+                && !out.iter().any(|g| g.start < w.end && w.start < g.end)
             {
                 out.push(
                     Finding::new(Entity::Passport, w.start..w.end, SCORE, w.raw, "named-code")

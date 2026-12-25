@@ -10,7 +10,7 @@ use super::{Doc, Word, floor_boundary};
 use crate::data::{name_token_confidence_folded, surname_confidence_folded};
 use crate::entity::Entity;
 use crate::finding::Finding;
-use crate::normalize::{accented_key, fold};
+use crate::normalize::{accented_key, fold, folds_to};
 use std::sync::LazyLock;
 
 const RARE_SCORE: f32 = 0.50;
@@ -192,8 +192,15 @@ static LEAD_PAIRS: LazyLock<Vec<(Term, Term)>> = LazyLock::new(|| {
 });
 static FIELDS: LazyLock<Vec<Term>> =
     LazyLock::new(|| NEXT_FIELDS.iter().map(|w| term(w)).collect());
-static RARE: LazyLock<Vec<Term>> =
-    LazyLock::new(|| crate::data::ambiguous_surnames().map(term).collect());
+/// Sắp theo dạng bỏ dấu.
+static RARE: LazyLock<Vec<Term>> = LazyLock::new(|| {
+    let mut rare: Vec<Term> = crate::data::ambiguous_surnames().map(term).collect();
+    rare.sort_by(|a, b| a.folded.cmp(&b.folded));
+    rare
+});
+
+static RARE_WORDS: LazyLock<WordList> =
+    LazyLock::new(|| WordList::of(RARE.iter().map(|t| t.folded.clone())));
 
 /// Hai chữ cái đầu và độ dài của các từ trong một danh sách. Hỏi trước, để phần lớn từ
 /// thường ra về mà không phải tra từ điển.
@@ -218,16 +225,44 @@ impl Shapes {
         Self(shapes)
     }
 
-    /// Khớp một trong hai danh sách.
-    pub(super) fn and(mut self, other: &Self) -> Self {
-        for (mine, theirs) in self.0.iter_mut().zip(other.0) {
-            *mine |= theirs;
-        }
-        self
-    }
-
     pub(super) fn fits(&self, word: &str) -> bool {
         Self::slot(word).is_some_and(|(slot, bit)| self.0[slot] & bit != 0)
+    }
+}
+
+/// Một danh sách từ đã bỏ dấu, và một bảng bit để loại nhanh từ không có trong đó.
+pub(super) struct WordList {
+    bits: [u64; 128],
+    words: Vec<String>,
+}
+
+impl WordList {
+    pub(super) fn of(words: impl Iterator<Item = String>) -> Self {
+        let words: Vec<String> = words.collect();
+        let mut bits = [0; 128];
+        for word in &words {
+            let (slot, bit) = Self::slot(word);
+            bits[slot] |= bit;
+        }
+        Self { bits, words }
+    }
+
+    fn slot(word: &str) -> (usize, u64) {
+        let key = word.bytes().fold(0u64, |key, b| {
+            (key ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        });
+        let at = key.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 51;
+        ((at >> 6) as usize, 1 << (at & 63))
+    }
+
+    pub(super) fn words(&self) -> impl Iterator<Item = &String> {
+        self.words.iter()
+    }
+
+    /// `false` là chắc chắn không có. `true` thì vẫn phải so chữ.
+    pub(super) fn may_hold(&self, folded: &str) -> bool {
+        let (slot, bit) = Self::slot(folded);
+        self.bits[slot] & bit != 0
     }
 }
 
@@ -239,12 +274,13 @@ static SURNAME_SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
             .chain(RARE.iter().map(|t| &*t.folded)),
     )
 });
-pub(super) static LEAD_SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
-    Shapes::of(
+/// Chữ cuối của mọi từ dẫn.
+pub(super) static LEAD_WORDS: LazyLock<WordList> = LazyLock::new(|| {
+    WordList::of(
         LEADS
             .iter()
             .chain(LEAD_PAIRS.iter().map(|(_, t)| t))
-            .map(|t| &*t.folded),
+            .map(|t| t.folded.clone()),
     )
 });
 
@@ -268,7 +304,7 @@ pub(super) enum Right {
 
 pub(super) fn add(doc: &Doc<'_>, first: usize, out: &mut Vec<Finding>) {
     let known = first..out.len();
-    let (surnames, leads) = (&*SURNAME_SHAPES, &*LEAD_SHAPES);
+    let (surnames, leads) = (&*SURNAME_SHAPES, &*LEAD_WORDS);
     let mut from = 0;
     while from < doc.words.len() {
         let next = from + 1;
@@ -300,7 +336,7 @@ fn name_at(
     doc: &Doc<'_>,
     from: usize,
     surnames: &Shapes,
-    leads: &Shapes,
+    leads: &WordList,
 ) -> Option<(usize, Finding)> {
     let w = doc.words;
     let head = &w[from];
@@ -316,7 +352,7 @@ fn name_at(
     if from > 0
         && !doc.words[from - 1].has_digit
         && matches!(&doc.text[doc.words[from - 1].end..head.start], " ")
-        && !leads.fits(doc.words[from - 1].folded)
+        && !leads.may_hold(doc.words[from - 1].folded)
     {
         return None;
     }
@@ -341,7 +377,8 @@ fn name_at(
     let bar = if plain_text { 0.5 } else { 1.0 };
     let left = left_of(doc, from, plain_text)?;
     // `lien he ba pham bich loan`: tên bắt đầu sau từ dẫn, dù `ba` cũng có trong từ điển.
-    if LEADS.iter().any(|t| t.is(head, plain_text))
+    if leads.may_hold(head.folded)
+        && LEADS.iter().any(|t| t.is(head, plain_text))
         && w.get(from + 1)
             .is_some_and(|n| surname_confidence_folded(n.folded, n.raw) >= 0.5)
     {
@@ -350,7 +387,9 @@ fn name_at(
     if !plain_text
         && head.raw.is_ascii()
         && (rare || surname_confidence_folded(head.folded, head.raw) < 1.0)
-        && !RARE.iter().any(|t| t.key == accented_key(head.raw))
+        && !RARE
+            .iter()
+            .any(|t| t.folded == head.folded && t.key == accented_key(head.raw))
     {
         return None;
     }
@@ -469,8 +508,11 @@ pub(super) fn end_of_name(doc: &Doc<'_>, from: usize, mut to: usize, plain: bool
 }
 
 pub(super) fn is_rare_surname(w: &Word<'_>) -> bool {
-    // Họ một chữ cái (`Ê`) không có dạng để lọc.
-    (w.folded.len() < 2 || SURNAME_SHAPES.fits(w.folded)) && RARE.iter().any(|t| t.is(w, true))
+    RARE_WORDS.may_hold(w.folded)
+        && RARE[RARE.partition_point(|t| t.folded.as_str() < w.folded)..]
+            .iter()
+            .take_while(|t| t.folded == w.folded)
+            .any(|t| t.is(w, true))
 }
 
 fn one_space_between(doc: &Doc<'_>, i: usize) -> bool {
@@ -482,12 +524,8 @@ fn one_space_between(doc: &Doc<'_>, i: usize) -> bool {
 
 /// `word` là `want`, hay là cách viết không dấu của nó khi `plain`.
 pub(super) fn reads(word: &Word<'_>, want: &str, plain: bool) -> bool {
-    word.folded.len() <= want.len()
-        && if plain && word.raw.is_ascii() {
-            word.folded == fold(want)
-        } else {
-            accented_key(word.raw) == accented_key(want)
-        }
+    folds_to(want, word.folded)
+        && (plain && word.raw.is_ascii() || accented_key(word.raw) == accented_key(want))
 }
 
 pub(super) fn left_of(doc: &Doc<'_>, i: usize, plain_text: bool) -> Option<Left> {
@@ -504,6 +542,9 @@ pub(super) fn left_of(doc: &Doc<'_>, i: usize, plain_text: bool) -> Option<Left>
             let before = &doc.text.as_bytes()[..prev.start];
             let first = matches!(before.last(), None | Some(b'\n'));
             return (first && prev.raw.len() <= 3).then_some(Left::Field);
+        }
+        if !LEAD_WORDS.may_hold(prev.folded) {
+            return None;
         }
         if LEADS.iter().any(|t| t.is(prev, plain_text)) {
             return Some(Left::Introduced);

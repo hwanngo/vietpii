@@ -256,14 +256,23 @@ fn is_a_rule(row: &str) -> bool {
             .all(|b| matches!(b, b'-' | b'+' | b'|' | b'=' | b':' | b' ' | b'\r'))
 }
 
+/// Có bốn chữ số liền nhau không. Mỗi bước nhìn chữ cuối của cửa sổ trước, nên văn xuôi
+/// chỉ bị đọc một phần tư.
+fn has_four_digits(b: &[u8]) -> bool {
+    let mut from = 0;
+    while let Some(w) = b.get(from..from + 4) {
+        match w.iter().rposition(|c| !c.is_ascii_digit()) {
+            Some(i) => from += i + 1,
+            None => return true,
+        }
+    }
+    false
+}
+
 fn table_at(text: &str, line: &Range<usize>, hits: &[Range<usize>]) -> Option<Table> {
     // Bốn chữ số liền là một giá trị, không phải tên cột. Đứng trước phép tách
     // ô vì nó loại gần hết dòng của một văn bản dày PII chỉ sau vài chục byte.
-    if line.len() > MAX_LINE
-        || text.as_bytes()[line.clone()]
-            .windows(4)
-            .any(|w| w.iter().all(u8::is_ascii_digit))
-    {
+    if line.len() > MAX_LINE || has_four_digits(&text.as_bytes()[line.clone()]) {
         return None;
     }
     let (sep, header) = SEPARATORS
@@ -301,7 +310,14 @@ fn header_cells(
     sep: u8,
     hits: &[Range<usize>],
 ) -> Option<Vec<Range<usize>>> {
-    if sep == b' ' && text[line.clone()].contains(':') {
+    let whole = &text[line.clone()];
+    // Không có dấu ngăn thì chỉ có một ô: đa số dòng văn xuôi ra về ở đây.
+    let separated = if sep == b' ' {
+        whole.contains("  ") && !whole.contains(':')
+    } else {
+        whole.as_bytes().contains(&sep)
+    };
+    if !separated {
         return None;
     }
     let cols: Vec<_> = cells(text, line, sep).collect();

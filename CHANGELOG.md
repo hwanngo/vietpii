@@ -52,6 +52,10 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - Số căn hộ đứng trước `toà`, `tầng` (`P1204 toà CT2 …`) không còn lộ ra ngoài địa chỉ.
 - `mst: …` đứng gần nhãn tài khoản hay BHXH không còn mang nhãn của trường kia.
 
+### Hiệu năng
+
+- Chậm hơn 0.1.0 khoảng 1,4–1,6 lần vì xét nhiều luật hơn: ≈ 36 MB/s một nhân trên văn xuôi (0.1.0: ≈ 60).
+
 ## [0.1.0] - 2026-12-22
 
 Bản ổn định đầu tiên. **Ai đang dùng rc.5 nên nâng cấp**: rc.5 để lọt hoàn toàn `+84 912345678`
