@@ -40,6 +40,12 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   được gọi tên ở phần trước của câu.
 - Nhận họ tên gõ thường ở giữa câu khi mở đầu bằng một họ viết đủ dấu, không trùng từ khác:
   `nội dung 800m nữ, phạm ngọc yến về nhất`.
+- Nhận ngày sinh trong ô bảng không có tên cột, trong câu trả lời ngay dưới câu hỏi ngày sinh, và khi nhãn viết
+  tắt hoặc gõ nhầm (`nsinh`, `sih năm`, `chào đời`, `tuổi Sửu, 1985`).
+- Nhận số CMND, BHXH, bằng lái, tài khoản và mã số thuế dưới các nhãn ngắn hoặc đời thường: `chứng minh`, `BHTN`,
+  `bằng B2`, `hoàn tiền về`, `IBFT`, `giảm trừ … mst`.
+- Nhận họ tên gõ thường từ ba chữ sau một từ chỉ người (`cử tri hoàng thế tân`), và tên nữ Ê Đê viết không
+  nháy (`H Wen Ayŭn`).
 
 ### Sửa
 
@@ -50,11 +56,14 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - `KĐT Văn Khê, La Khê, Hà Đông` không còn bị nhận là tên người.
 - Địa chỉ IP đứng ngay trước địa chỉ MAC không còn bị bỏ sót.
 - Số căn hộ đứng trước `toà`, `tầng` (`P1204 toà CT2 …`) không còn lộ ra ngoài địa chỉ.
+- Từ ghép viết hoa có chữ đầu trùng một cái họ (`LÝ DO`, `NÔNG NGHIỆP`, `DƯƠNG TÍNH`) không còn là tên người.
+- Số tiền như `7.240.000.000` không còn bị nhận là địa chỉ IP.
+- `sổ BHXH số 7967889482 đóng tại …` không còn bị bỏ sót vì `đóng` bị đọc thành `đồng`.
 - `mst: …` đứng gần nhãn tài khoản hay BHXH không còn mang nhãn của trường kia.
 
 ### Hiệu năng
 
-- Chậm hơn 0.1.0 khoảng 1,4–1,6 lần vì xét nhiều luật hơn: ≈ 36 MB/s một nhân trên văn xuôi (0.1.0: ≈ 60).
+- Chậm hơn 0.1.0 khoảng 1,8 lần vì xét nhiều luật hơn: ≈ 34 MB/s một nhân trên văn xuôi (0.1.0: ≈ 60).
 
 ## [0.1.0] - 2026-12-22
 

@@ -374,7 +374,8 @@ fn lowercase_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     if to - from == 2 {
         let lo = floor_boundary(doc.text, start.saturating_sub(24));
         let before = nfc_lower(doc.text[lo..start].trim_end());
-        let titled = TITLES.iter().any(|t| ends_with_word(&before, t));
+        let titled = TITLES.iter().any(|t| ends_with_word(&before, t))
+            || from > 0 && super::full_names::follows_a_role(doc, from);
         let item = before.ends_with(['-', '•', '+']) && doc.text[end..].starts_with([':', '(']);
         if !(titled || item) {
             return None;
@@ -537,13 +538,7 @@ fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         if let Some(k) = (from + 3..to).find(|&k| to - k >= 2 && plain_surname(w, k)) {
             to = k;
         }
-        // `thuyen a phan sy hoi thi alo`, `HUA GIA TUONG LUU CO HEN`.
-        while to - from > 2
-            && side(doc, to) == Right::Word
-            && NEVER_LAST.contains(&w[to - 1].folded)
-        {
-            to -= 1;
-        }
+        to = trims_a_connective(doc, from, to);
     }
     let (len, right) = (to - from, side(doc, to));
     if len < 2 {
@@ -568,6 +563,7 @@ fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
             && anchor == Anchor::Lead
             && ADMIN_UNITS.contains(&doc.norm.text()[run[len - 2].nstart..run[len - 1].nend])
         // `công ty cổ phần song long`.
+        || super::person::opens_with_a_common_word(run)
         || head.folded == "phan" && from > 0 && w[from - 1].folded == "co"
         || preceded_by_address_cue(doc, run).is_some()
     {
@@ -688,6 +684,21 @@ fn opens_a_paper_label(w: &[Word<'_>], i: usize) -> bool {
     })
 }
 
+/// `thuyen a phan sy hoi thi alo`, `HUA GIA TUONG LUU CO HEN`: bỏ từ nối ở cuối.
+pub(super) fn trims_a_connective(doc: &Doc<'_>, from: usize, mut to: usize) -> usize {
+    while to - from > 2
+        && side(doc, to) == Right::Word
+        && NEVER_LAST.contains(&doc.words[to - 1].folded)
+    {
+        to -= 1;
+    }
+    to
+}
+
+pub(super) fn closes(doc: &Doc<'_>, to: usize) -> Right {
+    side(doc, to)
+}
+
 /// Như [`right_of`], thêm những cách khép ô chỉ có ở đây.
 fn side(doc: &Doc<'_>, to: usize) -> Right {
     let end = doc.words[to - 1].end;
@@ -803,7 +814,10 @@ fn anchor_of(doc: &Doc<'_>, from: usize, plain: bool) -> Option<Anchor> {
         let lo = floor_boundary(doc.text, doc.words[from - 1].end.saturating_sub(40));
         let label = doc.folded(lo..doc.words[from - 1].end);
         let label = label.rsplit('\n').next().unwrap_or(label);
-        if label_gap(doc, start).is_some() || LABELS.iter().any(|l| ends_with_word(label, l)) {
+        if label_gap(doc, start).is_some()
+            || LABELS.iter().any(|l| ends_with_word(label, l))
+            || super::full_names::ends_with_a_role(label)
+        {
             return Some(Anchor::Label);
         }
         // `Email nội bộ: …`: không phải `Bố:`.

@@ -5300,3 +5300,41 @@ sau nên dùng một bộ mới.
 
 **Cố ý để nguyên:** `Hiệu trưởng THPT Nguyễn Văn An` vẫn được che, dù có thể là tên trường, vì cũng có thể là tên
 hiệu trưởng. Tên đường và nhân vật lịch sử đứng một mình cũng vậy.
+
+## 88. Bộ test mới và đợt vá luật (2026-12-25)
+
+Nửa B của bộ 10.000 đoạn không còn sạch (mục 87), nên lần này đo trên một bộ mới 3.000 đoạn do một phiên viết
+riêng sinh ra. Nửa A được đọc từng ca lỗi; nửa B chỉ đếm theo loại, không đọc nội dung. Số của nửa B là số đáng tin.
+
+| Bộ mới | Mục 87 | Nay |
+|---|---|---|
+| Nửa B: precision / recall / F1 | 0,940/0,913/0,927 | 0,942/0,931/0,936 |
+| Nửa B: lộ hẳn | 307 | 220 |
+| Nửa B: báo thừa | 181 | 176 |
+| Nửa A: precision / recall / F1 | 0,943/0,932/0,937 | 0,956/0,968/0,962 |
+| Nửa A: lộ hẳn | 233 | 51 |
+
+| Bộ 10.000 đoạn cũ | Mục 87 | Nay |
+|---|---|---|
+| Precision / recall / F1 | 0,965/0,949/0,957 | 0,966/0,958/0,962 |
+| Lộ hẳn | 1.032 | 751 |
+| Đoạn sạch bị báo thừa (trên 1.944) | 139 | 125 |
+
+Không kết quả đúng nào của nửa B bị mất so với mục 87.
+
+**Vá theo từng ca không lan sang văn bản khác.** Vòng đầu sửa đúng những ca lộ của nửa A: nửa A giảm từ 233 xuống
+107, nửa B chỉ từ 307 xuống 303. Vòng sau bỏ cách ấy, tự nghĩ ra 369 cách viết cùng một loại thông tin (nhãn tắt, ô bảng
+không có tên cột, câu trả lời trong hội thoại, gõ nhầm) rồi vá những cách bị trượt. Riêng ngày sinh của nửa B giảm từ 111
+xuống 63. Số đếm theo loại của nửa B có được dùng để chọn loại nào cần dò trước.
+
+**Ngày sinh.** Một ngày đầy đủ cách nay từ 15 năm, đứng sát sau tên, được coi là ngày sinh; sau `ký`, `lập`, `duyệt`
+thì không. Hai dòng liền nhau cùng dạng `tên, năm` cũng vậy.
+
+**Tên.** `full_names.rs` nhận họ tên gõ thường từ ba chữ khi có từ chỉ người đứng trước, hoặc khi đủ họ, đệm và tên
+đúng vai trong từ điển. Tên nữ Ê Đê viết `H` không nháy được nhận khi có âm tiết không phải tiếng Việt.
+
+**Báo thừa.** Khoảng 120 từ ghép có chữ đầu trùng một cái họ (`LÝ DO`, `NÔNG NGHIỆP`, `DƯƠNG TÍNH`) không còn là người,
+trừ khi có nhãn hay xưng hô đứng trước. Số tiền có nhóm `000` không còn là địa chỉ IP.
+
+**Còn yếu.** Tên gõ thường không dấu ở giữa câu vẫn trượt phần lớn: 203 trên 258 từ dẫn thử với một tên. Nới
+ra thì văn xuôi không dấu bị báo thừa quá nhiều. Nửa B còn lộ nhiều nhất ở tên, ngày sinh, số tài khoản và mã BHXH.

@@ -15,6 +15,7 @@ mod address_hamlets;
 mod anchored_names;
 mod numeric;
 pub(crate) use numeric::{header_names, plain_date};
+mod full_names;
 pub(crate) mod pattern;
 mod person;
 mod placed_names;

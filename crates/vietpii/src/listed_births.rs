@@ -16,6 +16,8 @@ use crate::normalize::{fold, nfc_lower};
 /// mọi ngày sinh có nhãn.
 const SCORE: f32 = 0.43;
 const MIN_ROWS: usize = 3;
+/// Số năm mà một ngày phải lùi xa để đứng một mình làm ngày sinh được.
+const LONG_AGO: u32 = 15;
 
 const PAPERS: &[Entity] = &[
     Entity::NationalId,
@@ -57,6 +59,10 @@ struct Row {
     /// Dòng chỉ gồm số thứ tự, tên và ngày này.
     bare_row: bool,
     recent: bool,
+    /// Có dấu ngăn trường ở cả hai bên: `Tên – 1995 – …`.
+    framed: bool,
+    /// Như trên, tính cả dấu phẩy.
+    listed: bool,
 }
 
 pub(crate) fn add(text: &str, found: &mut Vec<Finding>, threshold: f32) {
@@ -89,6 +95,32 @@ pub(crate) fn add(text: &str, found: &mut Vec<Finding>, threshold: f32) {
             keep[i] = list || rows[i].vouched;
         }
         from = to;
+    }
+
+    // `2) Đoàn Thị Hợi – 1990 – +8435…⏎3) Phan Tuyển – 1995 – không có ĐT`: dòng cạnh cùng
+    // cách viết đã có bằng chứng.
+    let next_to = |a: &Row, b: &Row| {
+        a.framed
+            && b.framed
+            && a.end - a.start == b.end - b.start
+            && b.line > a.end
+            && text[a.end..b.line].trim_end().find('\n').is_none()
+    };
+    // `1/ Nguyễn Văn An, 1985, công nhân⏎2/ Trần Thị Bé, 1990, kế toán`: hai mục liền nhau cùng
+    // dạng. Một mục lẻ thì có thể là trích dẫn sách.
+    for i in 1..rows.len() {
+        let (a, b) = (&rows[i - 1], &rows[i]);
+        let year = |r: &Row| r.listed && !r.recent && r.end - r.start == 4;
+        if year(a) && year(b) && b.line > a.end && b.start - a.end <= 90 {
+            keep[i - 1] = true;
+            keep[i] = true;
+        }
+    }
+    for i in 1..rows.len() {
+        keep[i] |= keep[i - 1] && next_to(&rows[i - 1], &rows[i]);
+    }
+    for i in (1..rows.len()).rev() {
+        keep[i - 1] |= keep[i] && next_to(&rows[i - 1], &rows[i]);
     }
 
     // Dòng tiêu đề gần nhất phía trên: dòng cuối cùng không có chữ số nào.
@@ -193,11 +225,15 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
 
     let (len, year) = match crate::recognizers::plain_date(&text[at..]) {
         Some(date) => date,
-        None => (4, bare_year(&text[at..])?),
+        None => match spaced_date(&text[at..]) {
+            Some(date) => date,
+            None => (4, bare_year(&text[at..])?),
+        },
     };
     let end = at + len;
     // `bà PHẠM LAN DIỆU LỆ (1999)`. Không có xưng hô thì có thể là năm xuất bản.
-    if len == 4
+    let grown = year + 10 <= crate::validate::current_year();
+    if (len == 4 || grown)
         && text[..at].ends_with(" (")
         && text[end..].starts_with(')')
         && at - found[person].end == 2
@@ -207,6 +243,54 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
     }
     if found.get(next).is_some_and(|f| f.start < end) {
         return None;
+    }
+    // `Nguyễn Bá Thạch 1992, đường huyết`: cùng dòng đã có một ngày sinh có nhãn.
+    if len == 4 && at - found[person].end == 1 && text[end..].starts_with(',') {
+        vouched |= found[..person]
+            .iter()
+            .rev()
+            .take(6)
+            .take_while(|f| !text[f.end..found[person].start].contains('\n'))
+            .any(|f| f.entity == Entity::DateOfBirth && f.end - f.start == 4);
+    }
+    // `sinh nhật chị Trinh (12/01/1991) … và anh Phi (06/05/1985)`.
+    if text[..at].ends_with(" (") && text[end..].starts_with(')') {
+        let from = crate::recognizers::floor_boundary(text, at.saturating_sub(200));
+        let line = text[from..at].rsplit('\n').next().unwrap_or("");
+        vouched |= fold(&nfc_lower(line)).contains("sinh nhat");
+    }
+    let age = crate::validate::current_year().saturating_sub(year);
+    let role = role_before(text, found[person].start);
+    // Một ngày đã xa đứng sát tên thì gần như chỉ là ngày sinh: ngày ký, ngày hẹn, ngày vào
+    // viện trong văn bản đang dùng đều gần đây. Trẻ nhỏ thì phải có chữ nói đó là trẻ.
+    if len > 4 {
+        vouched |= age >= LONG_AGO
+            && !matches!(
+                role.as_str(),
+                "lập" | "lap" | "ký" | "ky" | "duyệt" | "duyet"
+            )
+            || age >= 2 && matches!(role.as_str(), "cháu" | "bé" | "con" | "chau" | "be");
+    }
+    // `Bệnh nhân Nguyễn Văn An 1985 vào viện`, `Họ tên: Nguyễn Văn An (1985)`.
+    if len == 4
+        && age >= 1
+        && matches!(&text[found[person].end..at], " " | " (" | ", ")
+        && matches!(
+            role.as_str(),
+            "bệnh nhân"
+                | "benh nhan"
+                | "bn"
+                | "vợ"
+                | "chồng"
+                | "họ tên"
+                | "và tên"
+                | "ho ten"
+                | "va ten"
+                | "tên"
+                | "khách"
+        )
+    {
+        vouched = true;
     }
     let rest = &text[end..];
     // `12/03/2019 10:32`: dấu thời gian của tin nhắn hay nhật ký.
@@ -226,6 +310,10 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
             if len == 4 && a_ten_digit_number(&text[at..]) {
                 return true;
             }
+            // `Đoàn Thị Hợi – 1990 – 0325077005`.
+            if (len == 4 || grown) && a_phone_at(found, next, at) {
+                return true;
+            }
             let (word, after) = word_at(text, at);
             let at = if PAPER_LABELS.contains(&fold(word).as_str()) {
                 skip_gap(text, after).unwrap_or(at)
@@ -243,6 +331,27 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
         None if head.len() <= 16 => 0,
         None => found[person].start,
     };
+    // `SBD 149 – Phạm Quang Đạt – 17/04/1993`.
+    if len > 4 {
+        let before = &head[head.len().saturating_sub(24)..];
+        vouched |= before
+            .rsplit(|&b| b == b'\n')
+            .next()
+            .is_some_and(|b| b.windows(4).any(|w| w.eq_ignore_ascii_case(b"SBD ")));
+    }
+    let framed = {
+        const BARS: &[char] = &['-', '–', '—', ';', '|', '\t'];
+        let after = rest.trim_start_matches(' ');
+        text[found[person].end..at].contains(BARS)
+            && (after.starts_with(BARS) || after.is_empty() || after.starts_with(['\n', '\r']))
+    };
+    // `Nguyễn Văn An | 1985 | Hà Nội`, `… - 1985 - công nhân`.
+    if len == 4 && framed && age >= LONG_AGO {
+        vouched = true;
+    }
+    let listed = framed
+        || text[found[person].end..at].trim_end() == ","
+            && rest.starts_with([',', ';', '\n', '\r']);
     let line_known = lead.is_some() || head.len() <= 16;
     let bare_row = line_known
         && !text[line..found[person].start].contains(char::is_alphabetic)
@@ -257,8 +366,30 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
         line,
         vouched,
         bare_row,
+        framed,
+        listed,
         recent: year + 1 >= crate::validate::current_year(),
     })
+}
+
+/// Một số điện thoại đã nhận ra bắt đầu ở `at` (dấu `+` thuộc về nó).
+fn a_phone_at(found: &[Finding], next: usize, at: usize) -> bool {
+    found[next.min(found.len())..]
+        .iter()
+        .take_while(|f| f.start <= at)
+        .any(|f| f.start == at && f.entity == Entity::Phone)
+}
+
+/// `13 03 1974`: chỉ dấu cách. Trông như mọi dãy số chia nhóm, nên một giấy tờ phải theo sau.
+fn spaced_date(text: &str) -> Option<(usize, u32)> {
+    let raw = text.get(..10)?;
+    let b = raw.as_bytes();
+    if b[2] != b' ' || b[5] != b' ' {
+        return None;
+    }
+    let (day, month) = (raw[..2].parse().ok()?, raw[3..5].parse().ok()?);
+    let date = crate::validate::check_dob(day, month, bare_year(&text[6..])?)?;
+    Some((10, date.year))
 }
 
 /// Chữ `Nam`/`Nữ` đứng trọn một ô ở `at`; trả về chỗ kết thúc.
@@ -308,6 +439,22 @@ fn a_ten_digit_number(text: &str) -> bool {
         .map_or(text, |end| &text[..end]);
     let digits = body.bytes().filter(u8::is_ascii_digit).count();
     body.len() <= 16 && matches!(digits, 10 | 12)
+}
+
+/// Một hay hai chữ ngay trước tên, viết thường: `bệnh nhân`, `họ tên`, `bé`.
+fn role_before(text: &str, at: usize) -> String {
+    let from = crate::recognizers::floor_boundary(text, at.saturating_sub(24));
+    let before = nfc_lower(&text[from..at]);
+    let line = before.rsplit('\n').next().unwrap_or("");
+    let mut words = line
+        .trim_end_matches([' ', ':', '.'])
+        .rsplit(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty());
+    let last = words.next().unwrap_or("").to_string();
+    match (last.as_str(), words.next()) {
+        ("nhân" | "nhan" | "tên" | "ten", Some(first)) => format!("{first} {last}"),
+        _ => last,
+    }
 }
 
 fn after_an_honorific(text: &str, at: usize) -> bool {

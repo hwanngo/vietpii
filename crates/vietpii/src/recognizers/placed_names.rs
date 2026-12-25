@@ -309,7 +309,8 @@ pub(super) fn add(doc: &Doc<'_>, first: usize, out: &mut Vec<Finding>) {
     while from < doc.words.len() {
         let next = from + 1;
         let found = name_at(doc, from, surnames, leads)
-            .or_else(|| super::anchored_names::name_at(doc, from));
+            .or_else(|| super::anchored_names::name_at(doc, from))
+            .or_else(|| super::full_names::name_at(doc, from));
         from = match found {
             Some((to, finding)) => {
                 // Đã có một kết quả bao trọn chỗ này thì thôi.

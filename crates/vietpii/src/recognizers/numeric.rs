@@ -272,10 +272,190 @@ fn label_vouches_for(doc: &Doc<'_>, run: &DigitRun<'_>, entity: Entity) -> bool 
 /// nhãn nằm đúng ở ô bên cạnh. Bó hết thì chữa ca này và phá ca kia.
 fn boost(doc: &Doc<'_>, entity: Entity, run: &DigitRun<'_>) -> (f32, Option<String>) {
     let found = boost_in(doc, entity, run.start..run.end, LEFT_WINDOW, RIGHT_WINDOW);
+    if found.0 < SHORT_LABEL
+        && let Some(label) = short_label(doc, entity, run)
+    {
+        return (SHORT_LABEL, Some(format!("nhãn đứng sát `{label}`")));
+    }
     if found.0 > 0.0 && label_belongs_to_a_neighbour(doc, entity, run) {
         return (0.0, None);
     }
     found
+}
+
+const SHORT_LABEL: f32 = 0.30;
+
+/// Bỏ những chữ đệm đứng giữa nhãn và giá trị: `mã bảo hiểm của em là`, `số cũ`, `No.`.
+fn strip_label_tail(mut label: &str) -> &str {
+    const FILLERS: &[&str] = &[
+        "la", "so", "no", "number", "cu", "moi", "nay", "ne", "nha", "em", "toi", "minh", "anh",
+        "chi", "con", "bo", "me", "vo", "chong", "cua",
+    ];
+    loop {
+        label = label.trim_end_matches(|c: char| !c.is_alphanumeric());
+        let word = label
+            .rsplit(|c: char| !c.is_alphanumeric())
+            .next()
+            .unwrap_or("");
+        if word.is_empty() || !FILLERS.contains(&word) || label.ends_with("chung minh") {
+            return label;
+        }
+        label = &label[..label.len() - word.len()];
+    }
+}
+
+/// `bằng B2`, `bằng lái hạng C`, `bằng xe máy`: nhãn bằng lái kèm hạng xe hay loại xe.
+fn names_a_licence(label: &str) -> bool {
+    const CLASSES: &[&str] = &[
+        "a", "a1", "a2", "a3", "a4", "b", "b1", "b2", "be", "c", "c1", "ce", "d", "d1", "d2", "de",
+        "e", "fb", "fc", "fd", "fe",
+    ];
+    let mut words = label
+        .rsplit([' ', '\n', ',', '('])
+        .filter(|w| !w.is_empty());
+    let mut word = words.next().unwrap_or("");
+    let classed = CLASSES.contains(&word);
+    if classed {
+        word = words.next().unwrap_or("");
+        if word == "hang" {
+            word = words.next().unwrap_or("");
+        }
+    }
+    let of_a_vehicle = match (word, words.next()) {
+        ("may", Some("xe")) | ("to", Some("o")) => {
+            word = words.next().unwrap_or("");
+            true
+        }
+        ("oto" | "xe", Some(before)) => {
+            word = before;
+            true
+        }
+        _ => false,
+    };
+    word == "bang" && (classed || of_a_vehicle)
+}
+
+/// Nhãn quá ngắn hoặc quá đa nghĩa để nằm trong bảng từ khóa: chỉ tính khi đứng **sát**
+/// ngay trước dãy số (`Hương cm 251385617`, `sổ BH 4505811551`).
+fn short_label(doc: &Doc<'_>, entity: Entity, run: &DigitRun<'_>) -> Option<&'static str> {
+    let labels: &[&str] = match entity {
+        Entity::OldIdCard => &["cm", "chung minh", "id card"],
+        Entity::SocialInsurance => &[
+            "so bh",
+            "ma bh",
+            "ma so bh",
+            "so bao hiem",
+            "ma bao hiem",
+            "ma so bao hiem",
+            "so xa hoi",
+            "insurance",
+            "si",
+            "vssid",
+            // Thẻ bảo hiểm y tế nay chỉ in mười chữ số của mã BHXH.
+            "bhyt",
+            "bhtn",
+            "bao hiem that nghiep",
+            "bhxh",
+        ],
+        Entity::DriverLicense => &["bang", "license", "licence", "gp lai xe", "blx"],
+        Entity::BankAccount => &[
+            "nhan tien qua",
+            "nhan tien ve",
+            "nhan tien vao",
+            "a/c",
+            "donate",
+            "bank qua",
+            "bank vao",
+            "bank cho",
+            "hoan tien ve",
+            "hoan tien vao",
+            "luong ve",
+            "luong vao",
+            "acct",
+            "ibft",
+            "ngan hang",
+            "ck qua",
+            "ck cho",
+            "ck toi",
+        ],
+        _ => return None,
+    };
+    let left = left_context(doc, run, 40);
+    let label = strip_label_tail(left);
+    let written = |l: &str| {
+        label
+            .strip_suffix(l)
+            .is_some_and(|rest| !rest.ends_with(|c: char| c.is_alphanumeric()))
+    };
+    if entity == Entity::OldIdCard
+        && ["id number", "id_number", "id no", "id cu"]
+            .iter()
+            .any(|l| {
+                left.trim_end_matches(|c: char| !c.is_alphanumeric())
+                    .ends_with(l)
+            })
+    {
+        return Some("id");
+    }
+    // `cao 170 cm 251385617`.
+    let measured = label.ends_with("cm")
+        && label[..label.len() - 2]
+            .trim_end()
+            .ends_with(|c: char| c.is_ascii_digit());
+    if let Some(label) = labels.iter().find(|l| written(l))
+        && !measured
+    {
+        // `phòng họp có bảng 12…`, `số bằng tốt nghiệp`: phải nói về lái xe.
+        let driving = || {
+            let wide = left_context(doc, run, PARAGRAPH_WINDOW);
+            ["lai xe", "tai xe", "bang lai", "driver", "driving", "gplx"]
+                .iter()
+                .any(|w| wide.contains(w))
+        };
+        let of_its_own = *label == "blx" || *label == "gp lai xe";
+        return (entity != Entity::DriverLicense || of_its_own || driving()).then_some(label);
+    }
+    match entity {
+        Entity::DriverLicense => names_a_licence(label).then_some("bằng lái kèm hạng xe"),
+        // `hai sổ BHXH: sổ thứ nhất số 7967889482 …, sổ thứ hai số 0129592614`.
+        Entity::SocialInsurance => {
+            let nth = ["so thu nhat", "so thu hai", "so thu ba"];
+            (nth.iter().any(|n| written(n))
+                && ["so bhxh", "so bao hiem"]
+                    .iter()
+                    .any(|t| left_context(doc, run, PARAGRAPH_WINDOW).contains(t)))
+            .then_some("sổ BHXH thứ mấy")
+        }
+        // `ck cho thủ quỹ Nhã 103873080536 CTG`, `1201023643 - ngân hàng Quân đội`.
+        Entity::BankAccount => {
+            let right = doc.folded(run.end..run.end + 24);
+            let right = right.trim_start_matches([' ', '-', '–', '(', ',']);
+            // `NH TMCP Quân Đội, số 0801000123456`.
+            if left.ends_with(" so") && ["ngan hang", "tmcp"].iter().any(|b| left.contains(b)) {
+                return Some("số tại một ngân hàng");
+            }
+            let word = right.split(|c: char| !c.is_alphanumeric()).next()?;
+            (right.len() < 24
+                && (right.starts_with("ngan hang")
+                    || matches!(
+                        word,
+                        "ctg"
+                            | "agri"
+                            | "techcom"
+                            | "vietin"
+                            | "vietcom"
+                            | "sacom"
+                            | "mb"
+                            | "stb"
+                            | "vpb"
+                            | "mbb"
+                            | "tpb"
+                            | "nh"
+                    )))
+            .then_some("tên ngân hàng ngay sau")
+        }
+        _ => None,
+    }
 }
 
 /// Nhãn của `entity` quanh đây đã có giá trị của nó, và dãy này là một thứ khác.
@@ -389,6 +569,8 @@ const PERSONAL_TAX_CUES: &[&str] = &[
     "tncn",
     "nguoi nop thue",
     "nguoi phu thuoc",
+    "npt",
+    "giam tru",
     "ban than",
     "cua toi",
     "cua em",
@@ -414,6 +596,22 @@ fn followed_by_currency(doc: &Doc<'_>, run: &DigitRun<'_>) -> bool {
         "dong", "vnd", "vnđ", "trieu", "ty", "nghin", "usd", "eur", "jpy", "k/", "d/",
     ];
     let folded = doc.folded(run.end..run.end + 24).trim_start();
+    // `số sổ 7967889482 đóng tại Lai Châu`: `đóng`, `đông`, `động` bỏ dấu cũng thành `dong`.
+    if let Some(after) = folded.strip_prefix("dong") {
+        let word: String = doc.text[run.end..]
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_alphabetic() || ('\u{300}'..='\u{36f}').contains(c))
+            .take(12)
+            .collect();
+        // `bhxh cua em 7912345678 dong tu 2015`: gõ không dấu, nhưng chữ sau nói đây là `đóng`.
+        let paid = after.split_whitespace().next().is_some_and(|w| {
+            matches!(w, "tu" | "o" | "tai" | "den" | "phi" | "hoc" | "du" | "bao")
+        });
+        return word.is_ascii() && word.len() == 4 && !paid
+            || crate::normalize::nfc_lower(&word) == "đồng"
+            || word.eq_ignore_ascii_case("đong");
+    }
     UNITS.iter().any(|u| folded.starts_with(u))
         || folded.starts_with('d') && folded[1..].starts_with(|c: char| !c.is_alphanumeric())
 }
@@ -581,9 +779,30 @@ fn code_prefix(doc: &Doc<'_>, start: usize) -> Option<usize> {
     ((2..=3).contains(&letters) && !doc.text[..at].ends_with(char::is_alphanumeric)).then_some(at)
 }
 
+/// `SĐT 912345678`: bảng tính bỏ mất số không ở đầu. Chỉ khi nhãn điện thoại đứng sát hay là
+/// tên cột.
+fn without_its_zero(doc: &Doc<'_>, run: &DigitRun<'_>) -> Option<crate::validate::PhoneInfo> {
+    if run.digits.len() != 9 || run.raw.len() != 9 || run.left == Some('+') {
+        return None;
+    }
+    let label = strip_label_tail(left_context(doc, run, 24));
+    let named = ["sdt", "dt", "dien thoai", "phone", "mobile", "zalo", "tel"]
+        .iter()
+        .any(|l| {
+            label
+                .strip_suffix(l)
+                .is_some_and(|rest| !rest.ends_with(|c: char| c.is_alphanumeric()))
+        });
+    (named || header_names(doc, Entity::Phone, run.start..run.end))
+        .then(|| inspect_phone(&format!("0{}", run.digits), false))
+        .flatten()
+        .filter(|info| info.class == PhoneClass::MobileKnown)
+}
+
 fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     let had_plus = run.left == Some('+');
-    let Some(info) = inspect_phone(&run.digits, had_plus) else {
+    let info = inspect_phone(&run.digits, had_plus).or_else(|| without_its_zero(doc, run));
+    let Some(info) = info else {
         return;
     };
 
@@ -644,6 +863,8 @@ fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     let mut rival_kw = None;
     for e in PHONE_RIVALS {
         // Dấu `+` đã nói đây là số quốc tế; số tài khoản không viết như vậy.
+        // `Công ty đã gọi số 0794695755`: chữ `công ty`, `hóa đơn` ở gần không nói gì về một
+        // số di động; phải là nhãn mã số thuế.
         if !rival_fits(*e, run) || had_plus && *e == Entity::BankAccount {
             continue;
         }
@@ -652,6 +873,16 @@ fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
             .boost(*e, run.start..run.end, LEFT_WINDOW, RIGHT_WINDOW);
         // Nhãn đã có giá trị của nó thì không gọi tên dãy này, nên cũng không trừ điểm nó:
         // `STK 1903…, 0912345678` từng mất hẳn số điện thoại.
+        if *e == Entity::CompanyTaxId
+            && info.class == PhoneClass::MobileKnown
+            && !rk.is_some_and(|k| {
+                ["thue", "mst", "doanh nghiep", "dkkd"]
+                    .iter()
+                    .any(|l| k.contains(l))
+            })
+        {
+            continue;
+        }
         if rb > rival && !label_belongs_to_a_neighbour(doc, *e, run) {
             rival = rb;
             rival_kw = rk;
@@ -874,6 +1105,7 @@ fn old_id_card(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         .ctx
         .has_before(Entity::OldIdCard, run.start..run.end, LEFT_WINDOW)
         && !header_names(doc, Entity::OldIdCard, run.start..run.end)
+        && short_label(doc, Entity::OldIdCard, run).is_none()
     {
         // Ứng viên thì phải qua những cổng mà đường có từ khóa không cần: không
         // có nhãn nào thì một số tiền chín chữ số trông y hệt một số CMND.
@@ -1667,6 +1899,17 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
                 None => return,
             }
         }
+        // `sinh năm 88`. `năm sinh` không dấu và `nam sinh` khác nhau, nên chỉ nhận `sinh năm`.
+        None if run.raw.len() == 2
+            && ["sinh nam ", "nam sinh: "].iter().any(|l| {
+                doc.folded(run.start.saturating_sub(16)..run.start)
+                    .ends_with(l)
+            })
+            && !run.right.is_some_and(|c| c.is_alphanumeric() || c == '/')
+            && run.digits.as_str() >= "30" =>
+        {
+            (run.end, format!("năm sinh 19{}", run.digits))
+        }
         None => return,
     };
 
@@ -1735,7 +1978,13 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         && (sinh_abuts(doc, run.start)
             || whole_date && ns_abuts(doc, run.start)
             || in_brackets_after_sn(doc.text, run.start)
-            || in_brackets_after_gender(doc.text, run))
+            || in_brackets_after_gender(doc.text, run)
+            || run.raw.len() == 4 && a_national_id_repeats_the_year(doc, run)
+            || whole_date && in_a_birth_row(doc, run.start)
+            || short_birth_label(doc, run.start, whole_date)
+            || answers_a_birth_question(doc, run.start)
+            || joined_to_a_birth(doc, run.start, out)
+            || !whole_date && a_year_after_gender_or_age(doc, run))
     {
         // Cùng trọng số với các từ khóa `ngay sinh` trong `context.rs`.
         (0.50, kw, true)
@@ -1766,6 +2015,155 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         f = f.note("`sinh` đứng ngay trước ngày");
     }
     emit(out, f);
+}
+
+/// `1992, 001092058588`: số căn cước đứng ngay sau mang đúng năm sinh ấy.
+fn a_national_id_repeats_the_year(doc: &Doc<'_>, run: &DigitRun<'_>) -> bool {
+    let i = doc.runs.partition_point(|r| r.start < run.end);
+    doc.runs.get(i).is_some_and(|next| {
+        next.start - run.end <= 3
+            && next.digits.len() == 12
+            && inspect_national_id(&next.digits).is_some_and(|id| {
+                id.is_structurally_valid()
+                    && id.birth_year.is_some_and(|y| run.digits == y.to_string())
+            })
+    })
+}
+
+/// `chào đời hôm 12/3/2021`, `sinh vào ngày 12/03/1990`, `SN 1985`: nhãn đứng sát, có thể
+/// cách ngày vài chữ đệm.
+fn short_birth_label(doc: &Doc<'_>, start: usize, whole_date: bool) -> bool {
+    /// Chữ đứng trước `sinh` làm nó mang nghĩa khác.
+    const OTHER_SINH: &[&str] = &[
+        "hoc", "thi", "nu", "giang", "ve", "phuc", "hy", "phat", "noi", "tan", "chung", "ky",
+        "sinh", "tuyen", "moi", "hoa", "san", "sat", "khai", "tieu", "an", "thu",
+    ];
+    let lo = super::floor_boundary(doc.text, start.saturating_sub(40));
+    let left = doc.folded(lo..start);
+    let left = left.rsplit('\n').next().unwrap_or(left);
+    let mut words = left
+        .rsplit(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .skip_while(|w| {
+            matches!(
+                *w,
+                "ngay" | "vao" | "hom" | "nam" | "la" | "on" | "year" | "date"
+            )
+        });
+    let (Some(last), before) = (words.next(), words.next()) else {
+        return false;
+    };
+    match last {
+        "sinh" => !before.is_some_and(|w| OTHER_SINH.contains(&w)),
+        "ra" => before == Some("sinh"),
+        // Gõ nhầm và viết tắt.
+        "sih" | "nsinh" | "ngsinh" => true,
+        "sin" => before == Some("ngay"),
+        // `tuổi Sửu, 1985`, `tuổi Giáp Tý 1984`.
+        "ty" | "suu" | "dan" | "mao" | "thin" | "ngo" | "mui" | "than" | "dau" | "tuat" | "hoi" => {
+            before == Some("tuoi") || before.is_some() && words.next() == Some("tuoi")
+        }
+        "doi" => {
+            matches!(before, Some("chao" | "sinh"))
+                || before == Some("ra")
+                    && words
+                        .next()
+                        .is_some_and(|w| matches!(w, "be" | "chau" | "con" | "em"))
+        }
+        "ntns" | "birth" | "born" | "birthday" | "bday" => true,
+        "day" => before == Some("b"),
+        // `SN 12 Lê Lợi` là số nhà, nên phải là một năm bốn chữ số đứng ngay sau.
+        // `sn 2024 vui vẻ` là sinh nhật.
+        "sn" => {
+            !whole_date
+                && left.trim_end_matches([' ', ':', '.']).ends_with("sn")
+                && doc
+                    .text
+                    .get(start..start + 4)
+                    .and_then(|y| y.parse::<u32>().ok())
+                    .is_some_and(|y| y + 5 <= crate::validate::current_year())
+        }
+        _ => false,
+    }
+}
+
+/// `BOT: cho em xin ngày sinh ạ⏎KH: 05/03/1988`: dòng trên hỏi, dòng này chỉ có câu trả lời.
+fn answers_a_birth_question(doc: &Doc<'_>, start: usize) -> bool {
+    /// Tên vai trong hội thoại và tiếng đệm được phép đứng trước câu trả lời.
+    const LEADS: &[&str] = &[
+        "kh", "khach", "hang", "user", "client", "customer", "bn", "da", "em", "minh", "toi", "la",
+        "a", "vang", "con", "chau", "anh", "chi", "me", "ban", "ok", "u", "uh",
+    ];
+    let lo = super::floor_boundary(doc.text, start.saturating_sub(24));
+    let Some(nl) = doc.text[lo..start].rfind('\n').map(|i| lo + i) else {
+        return false;
+    };
+    if !doc
+        .folded(nl + 1..start)
+        .split(|c: char| !c.is_alphanumeric())
+        .all(|w| w.is_empty() || LEADS.contains(&w))
+    {
+        return false;
+    }
+    let from = super::floor_boundary(doc.text, nl.saturating_sub(120));
+    let asked = doc.folded(from..nl);
+    let asked = asked.trim_end().rsplit('\n').next().unwrap_or(asked);
+    [
+        "ngay sinh",
+        "nam sinh",
+        "sinh ngay",
+        "sinh nam",
+        "ngay thang nam sinh",
+    ]
+    .iter()
+    .any(|q| asked.contains(q))
+        && !asked.bytes().any(|b| b.is_ascii_digit())
+}
+
+/// `hai cháu sinh 12/03/2015 và 05/07/2018`.
+fn joined_to_a_birth(doc: &Doc<'_>, start: usize, out: &[Finding]) -> bool {
+    out.iter()
+        .rev()
+        .take(8)
+        .find(|f| f.entity == Entity::DateOfBirth)
+        .is_some_and(|f| f.end < start && matches!(doc.folded(f.end..start).trim(), "va" | "&"))
+}
+
+/// `BN nữ 1985 vào viện`, `Nam, 1985, nhập viện`, `34 tuổi (1990)`.
+fn a_year_after_gender_or_age(doc: &Doc<'_>, run: &DigitRun<'_>) -> bool {
+    let lo = super::floor_boundary(doc.text, run.start.saturating_sub(24));
+    let left = crate::normalize::nfc_lower(&doc.text[lo..run.start]);
+    let left = left.rsplit('\n').next().unwrap_or(&left);
+    if doc.text[run.end..].starts_with(')')
+        && let Some(age) = left.strip_suffix('(')
+        && age.contains("tuổi")
+        && age.bytes().any(|b| b.is_ascii_digit())
+    {
+        return true;
+    }
+    let head = left.trim_end_matches([' ', ',', '-', '–', '|']);
+    let Some(before) = head.strip_suffix("nam").or_else(|| head.strip_suffix("nữ")) else {
+        return false;
+    };
+    let patient = ["bn ", "bệnh nhân "].iter().any(|p| before.ends_with(p));
+    let cell = left.len() > head.len() + 1
+        && (before.is_empty() && (lo == 0 || doc.text[lo..run.start].contains('\n'))
+            || before
+                .trim_end_matches(' ')
+                .ends_with([',', ';', '|', '-', '–']));
+    patient || cell
+}
+
+/// `Ngày sinh | 16/4/1989 | 6/9/1984`: tên trường nằm ở ô đầu, mỗi cột sau là một người.
+fn in_a_birth_row(doc: &Doc<'_>, start: usize) -> bool {
+    let lo = super::floor_boundary(doc.text, start.saturating_sub(LEFT_WINDOW));
+    let left = doc.folded(lo..start);
+    let line = left.rsplit('\n').next().unwrap_or(left);
+    let mut cells = line.trim_start_matches(['|', ' ']).split('|');
+    matches!(cells.next().map(str::trim), Some("ngay sinh" | "nam sinh"))
+        && left.contains('\n')
+        && line.contains('|')
+        && cells.all(|c| !c.contains(char::is_alphabetic))
 }
 
 /// Từ ngay trước `start` là `sinh`, và nó không phải phần sau của một cụm khác.

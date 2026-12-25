@@ -184,7 +184,7 @@ bảng này một chút. Bộ dữ liệu không được sửa để lộ ra co
 |---|---|---|---|
 | F1 thực thể có cấu trúc | ≥ 0,95 | 1,000 sinh · **0,769–1,000 viết tay** | ⚠️ đạt trên dữ liệu sinh, chưa đạt trên bộ viết tay (`EMAIL`, `HEALTH_INSURANCE`, `DEVICE_ID` và `OLD_ID_CARD` đã đạt tuyệt đối) |
 | F1 tên người và địa chỉ | ≥ 0,80 | 0,986 / 0,998 sinh · 0,956 / 0,978 viết tay | ✅ (chưa cần mô hình) |
-| Thông lượng, chỉ-luật | ≥ 50 MB/s mỗi nhân | **≈ 36** văn xuôi · 11 dày | ❌ trên M1 Max (2026-12-25); 0.1.0 đạt ≈ 60 |
+| Thông lượng, chỉ-luật | ≥ 50 MB/s mỗi nhân | **≈ 34** văn xuôi · 10 dày | ❌ trên M1 Max (2026-12-25); 0.1.0 đạt ≈ 60 |
 
 ## Cách tính
 

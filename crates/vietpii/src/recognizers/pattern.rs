@@ -811,6 +811,10 @@ fn ips(doc: &Doc<'_>, out: &mut Vec<Finding>) {
         if octets.iter().any(|o| *o > 255) {
             continue;
         }
+        // `7.240.000.000`: số tiền tính bằng tỷ. Không ai viết octet bằng `000`.
+        if parts[1..].contains(&"000") {
+            continue;
+        }
         let m = Span {
             start: run.start,
             end: run.start + raw.len(),
@@ -931,7 +935,10 @@ fn motorbike_plate_at(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>)
     let labelled = doc
         .ctx
         .has_before(Entity::LicensePlate, span.clone(), LEFT_WINDOW)
-        || super::numeric::header_names(doc, Entity::LicensePlate, span.clone());
+        || super::numeric::header_names(doc, Entity::LicensePlate, span.clone())
+        || doc
+            .folded(span.start.saturating_sub(12)..span.start)
+            .ends_with(" bien ");
     let hyphen = !rest.starts_with(' ');
     let usual = g(2).as_bytes()[0].is_ascii_uppercase() && g(2).as_bytes()[1].is_ascii_digit();
     // `29-B1` là cách viết trên biển; hai chữ cái hay chữ thường thì phải có thêm gạch nối.
@@ -985,8 +992,14 @@ fn plates(doc: &Doc<'_>, out: &mut Vec<Finding>) {
         if doc.text[..run.start].ends_with("phi ") {
             continue;
         }
-        let hi = super::scan::floor_boundary(doc.text, run.start + PLATE_WINDOW);
-        let cand = &doc.text[run.start..hi];
+        plate_at(doc, run.start, out);
+    }
+}
+
+fn plate_at(doc: &Doc<'_>, mut start: usize, out: &mut Vec<Finding>) {
+    'plates: loop {
+        let hi = super::scan::floor_boundary(doc.text, start + PLATE_WINDOW);
+        let cand = &doc.text[start..hi];
 
         for (re, special) in [
             (&*PLATE, false),
@@ -1010,14 +1023,23 @@ fn plates(doc: &Doc<'_>, out: &mut Vec<Finding>) {
             }
             out.push(plate_finding(
                 doc,
-                run.start..run.start + end,
+                start..start + end,
                 c.get(1).unwrap().as_str(),
                 c.get(2).unwrap().as_str(),
                 c.get(3).unwrap().as_str(),
                 special,
             ));
-            break;
+            // `29a 524.00 28e-992.92`: mã địa phương của biển sau dính vào dãy số của biển trước.
+            if let [b' ', b'0'..=b'9', b'0'..=b'9', c, ..] = cand.as_bytes()[end..]
+                && c.is_ascii_alphabetic()
+                && m.as_str().contains('.')
+            {
+                start += end + 1;
+                continue 'plates;
+            }
+            return;
         }
+        return;
     }
 }
 
@@ -1076,12 +1098,15 @@ fn passport_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
     // Chữ thường (`c1234567`) hay tám chữ số (`P01234567`) thì trông như mọi mã khác, nên
     // nhãn phải đứng sát nó.
     if (letters.bytes().any(|b| b.is_ascii_lowercase()) || w.raw.len() - letters.len() == 8)
-        && !doc.ctx.has_before(Entity::Passport, m.start()..m.end(), 24)
+        && !doc.ctx.has_before(Entity::Passport, m.start()..m.end(), 36)
         && !super::numeric::header_names(doc, Entity::Passport, m.start()..m.end())
     {
         return;
     }
-    let (b, note) = kw(doc, Entity::Passport, m.start()..m.end());
+    // `K9233005 (đi bằng hộ chiếu)`: nhìn bên phải xa hơn các loại số khác, vì chữ cái đầu
+    // cùng bảy chữ số đã là một dạng khá riêng.
+    let (b, note) =
+        super::numeric::boost_in(doc, Entity::Passport, m.start()..m.end(), LEFT_WINDOW, 36);
     let mut score = 0.20 + b;
     let mut f = Finding::new(
         Entity::Passport,

@@ -59,6 +59,7 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
                 "personal tax code",
                 "ma so thue cua",
                 "thue tncn",
+                "pit code",
                 "nguoi phu thuoc",
             ]
         ),
@@ -108,6 +109,8 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
                 "giay chung minh",
                 "cmtnd",
                 "so giay to",
+                // Viết sai chính tả, rất hay gặp.
+                "trung minh nhan dan",
             ]
         ),
         kw!(
@@ -120,7 +123,8 @@ pub(crate) static KEYWORDS: LazyLock<Vec<&'static Keyword>> = LazyLock::new(|| {
                 "hc so",
                 "so hc",
                 "hc",
-                "pp no"
+                "pp no",
+                "pp"
             ]
         ),
         kw!(

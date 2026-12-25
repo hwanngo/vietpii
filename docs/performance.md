@@ -13,12 +13,12 @@ dưới đã đổi sang MB/s.
 
 | Phép đo (2026-12-25) | MiB/s | MB/s | 0.1.0 (MB/s) |
 |---|---:|---:|---:|
-| `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 34,6 | **≈ 36** | ≈ 60 |
-| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 10,4 | 11,0 | 17,8 |
-| `redact` + bí danh | 9,3 | 9,8 | 15,7 |
-| chuẩn hóa cộng tách token | 159,1 | 166,8 | 174,0 |
-| chỉ khâu bỏ dấu | 440,7 | 462,1 | 466,4 |
-| dựng engine | — | 0,45 µs | 0,48 µs |
+| `analyze`, văn xuôi mật độ PII thực tế (`sparse_2mb`) | 32,1 | **≈ 34** | ≈ 60 |
+| `analyze`, văn bản dày đặc PII, xấu nhất (`dense_2mb`) | 9,4 | 9,9 | 17,8 |
+| `redact` + bí danh | 8,6 | 9,0 | 15,7 |
+| chuẩn hóa cộng tách token | 164,3 | 172,2 | 174,0 |
+| chỉ khâu bỏ dấu | 442,4 | 463,9 | 466,4 |
+| dựng engine | — | 0,48 µs | 0,48 µs |
 
 Mục tiêu thiết kế là **≥ 50 MB/s mỗi nhân**. 0.1.0 đạt; bản hiện tại **không còn đạt**, vì
 các luật tên và địa chỉ thêm sau đó phải xét nhiều từ hơn. Xem mục cuối trang.

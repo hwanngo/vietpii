@@ -17,9 +17,9 @@ const SCORE: f32 = 0.43;
 const REACH: usize = 120;
 /// Tầm tìm chủ đề của văn bản phía trên, theo byte.
 const TOPIC_REACH: usize = 600;
-const LABELS: &[&str] = &["mst", "ma so thue", "tax code", "tax id"];
+const LABELS: &[&str] = &["mst", "ma so thue", "tax code", "tax id", "\"tin"];
 /// Chữ ngay sau số cho biết bản ghi là của một người.
-const PERSONAL_FIELDS: &[&str] = &["ngay sinh", "cmnd", "cccd", "can cuoc"];
+const PERSONAL_FIELDS: &[&str] = &["ngay sinh", "cmnd", "cccd", "can cuoc", "individual"];
 const INSURANCE_TOPICS: &[&str] = &[
     "bhxh",
     "bhyt",
@@ -28,7 +28,14 @@ const INSURANCE_TOPICS: &[&str] = &[
     "chot so",
     "tro cap",
     "luong huu",
+    "thai san",
+    "bao hiem mot lan",
+    "bao tang",
+    "bao giam",
+    "vssid",
+    "that nghiep",
 ];
+const HOUSEHOLDS: &[&str] = &["ho kinh doanh", "hkd"];
 const ORGANISATIONS: &[&str] = &[
     "cong ty",
     "cty",
@@ -177,15 +184,30 @@ fn is_a_personal_tax_code(
 ) -> bool {
     let line = line_before(doc, run);
     let left = doc.folded(line..run.start).replace('_', " ");
-    let label = left.trim_end_matches(|c: char| !c.is_alphanumeric());
     let of_an_organisation = |text: &str| ORGANISATIONS.iter().any(|o| text.contains(o));
+    // Hộ kinh doanh mang tên chủ hộ thì mã số thuế là của chính người đó.
+    let household = found[..next]
+        .iter()
+        .rev()
+        .take_while(|f| f.start >= line)
+        .any(|f| {
+            let before = doc.folded(line..f.start).trim_end();
+            f.entity == Entity::Person && HOUSEHOLDS.iter().any(|h| before.ends_with(h))
+        });
+    let left = if household {
+        HOUSEHOLDS.iter().fold(left, |l, h| l.replace(h, ""))
+    } else {
+        left
+    };
+    let label = left.trim_end_matches(|c: char| !c.is_alphanumeric());
     if of_an_organisation(&left) {
         return false;
     }
     // `2 mã số thuế: mã 8310598497 theo CMND cũ và mã …`.
     let again = || {
-        label
-            .strip_suffix(" ma")
+        [" ma", " cai", " so", " la", " va"]
+            .iter()
+            .find_map(|w| label.strip_suffix(w))
             .filter(|rest| LABELS.iter().any(|l| rest.contains(l)))
     };
     let Some(before) = LABELS
@@ -194,12 +216,24 @@ fn is_a_personal_tax_code(
         .or_else(again)
     else {
         return a_person_since(found, next, line)
-            && header_names(doc, Entity::PersonalTaxId, run.start..run.end);
+            && (header_names(doc, Entity::PersonalTaxId, run.start..run.end)
+                || listed_under_a_label(doc, run, found, next, line));
     };
     let to = floor_boundary(doc.text, doc.text.len().min(run.end + 40));
     let right = doc.folded(run.end..to);
     let right = right.split('\n').next().unwrap_or(right);
+    // `em có 2 mst là 83… và 84…`, `tra mst 83… ra tên Nguyễn Văn An`.
+    let own = ["em co ", "minh co ", "toi co "]
+        .iter()
+        .any(|w| before.contains(w));
+    let named_after = !of_an_organisation(right)
+        && found[next..]
+            .iter()
+            .take_while(|f| f.start < run.end + right.len().min(40))
+            .any(|f| f.entity == Entity::Person);
     if a_person_since(found, next, line)
+        || own
+        || named_after
         || PERSONAL_FIELDS.iter().any(|w| right.contains(w))
         // Đã được nhận là số tài khoản hay mã BHXH vì một nhãn ở xa hơn.
         || found.get(next).is_some_and(|f| f.start == run.start)
@@ -222,6 +256,35 @@ fn is_a_personal_tax_code(
     name_only && !of_an_organisation(doc.folded(above..line))
 }
 
+/// `Kiểm tra mã số thuế, báo lại nếu sai:⏎- Nguyễn Tố Nhàn: 8347835049⏎- …`: nhãn nằm ở dòng
+/// dẫn, mỗi dòng dưới chỉ có tên và số.
+fn listed_under_a_label(
+    doc: &Doc<'_>,
+    run: &DigitRun<'_>,
+    found: &[Finding],
+    next: usize,
+    line: usize,
+) -> bool {
+    let beside = found[..next].last().is_some_and(|f| {
+        f.entity == Entity::Person
+            && f.start >= line
+            && !doc.text[f.end..run.start].contains(char::is_alphanumeric)
+    });
+    if !beside {
+        return false;
+    }
+    let from = floor_boundary(doc.text, line.saturating_sub(TOPIC_REACH));
+    // Dòng dẫn là dòng gần nhất không mang một dãy số dài.
+    doc.folded(from..line)
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty() && l.bytes().filter(u8::is_ascii_digit).count() < 8)
+        .is_some_and(|l| {
+            LABELS[..2].iter().any(|t| l.contains(t))
+                && !ORGANISATIONS.iter().any(|o| l.contains(o))
+        })
+}
+
 /// `Thu BHYT hộ gia đình⏎+ Chu Minh Vĩ, mã số 7083773058`.
 fn is_an_insurance_code(doc: &Doc<'_>, run: &DigitRun<'_>, found: &[Finding], next: usize) -> bool {
     let line = line_before(doc, run);
@@ -231,9 +294,44 @@ fn is_an_insurance_code(doc: &Doc<'_>, run: &DigitRun<'_>, found: &[Finding], ne
     {
         return true;
     }
-    let Some(before) = left.trim_end_matches([' ', ':']).strip_suffix("ma so") else {
+    let about = |text: &str| INSURANCE_TOPICS.iter().any(|t| text.contains(t));
+    // `chốt sổ cho Nguyễn Văn An (7912345678)`.
+    if left.contains("chot so")
+        && found[..next].last().is_some_and(|f| {
+            f.entity == Entity::Person
+                && f.start >= line
+                && doc.text[f.end..run.start].trim() == "("
+        })
+    {
+        return true;
+    }
+    let label = left.trim_end_matches([' ', ':']);
+    // `số sổ 7912345678 đóng BHXH từ 2010`.
+    let from = floor_boundary(doc.text, line.saturating_sub(TOPIC_REACH));
+    let above = doc.folded(from..line);
+    // `SỔ BẢO HIỂM XÃ HỘI⏎Họ và tên: …⏎Mã số: 7912345678`.
+    if matches!(label.trim_start_matches([' ', '-', '*']), "ma so" | "so so")
+        && ["so bao hiem", "so bhxh", "bao hiem xa hoi viet nam"]
+            .iter()
+            .any(|t| above.contains(t))
+    {
+        return true;
+    }
+    if label.ends_with("so so") {
+        let to = floor_boundary(doc.text, doc.text.len().min(run.end + 40));
+        return about(left) || about(doc.folded(run.end..to));
+    }
+    let Some(before) = label
+        .strip_suffix("ma so")
+        .or_else(|| label.strip_suffix("ma"))
+        .or_else(|| label.strip_suffix("ma em"))
+    else {
         return false;
     };
+    // `rút bảo hiểm một lần, mã số 7912345678`: chủ đề nằm ngay trên dòng ấy.
+    if before.ends_with([' ', ',', '-']) && about(before) {
+        return true;
+    }
     let Some(person) = found[..next]
         .last()
         .filter(|f| f.entity == Entity::Person && f.start >= line)

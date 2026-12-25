@@ -104,6 +104,19 @@ fn ethnic_marker(run: &[Word<'_>]) -> Option<&'static str> {
     if first.folded == "h" && run.get(1).is_some_and(|w| w.nstart - first.nend >= 2) {
         return Some(SPACED_APOSTROPHE);
     }
+    // `H Đim Byă`, `H Wen Ayŭn`: tên nữ Ê Đê viết không nháy, có âm tiết không phải tiếng Việt.
+    if first.raw == "H"
+        && run.len() >= 2
+        && run[1..].iter().all(|w| w.name_shaped() && !w.has_digit)
+        && run[1..].iter().any(|w| !is_viet_syllable(w.folded))
+        // `H Krông Năng`, `H Ea Kar`: `H` là huyện.
+        && !matches!(
+            run[1].folded,
+            "krong" | "dak" | "dac" | "ea" | "ia" | "cu" | "chu" | "kong" | "lak" | "kbang" | "buon"
+        )
+    {
+        return Some("chữ đệm `H` mở đầu, theo sau là âm tiết Ê Đê");
+    }
     if run.len() >= 3 && run[1..run.len() - 1].iter().any(|w| w.folded == "a") {
         return Some("`A` nằm giữa dãy");
     }
@@ -372,6 +385,9 @@ fn leads_with_surname(run: &[Word<'_>]) -> bool {
 // tố tên, còn bốn chốt này quyết định dãy BẮT ĐẦU ở đâu. Hai việc khác nhau.
 fn trims_as_leading_filler(w: &[Word<'_>], i: usize, end: usize) -> bool {
     let tok = &w[i];
+    if tok.raw == "H" && ethnic_marker(&w[i..end]).is_some() {
+        return false;
+    }
     let honorific = HONORIFICS.contains(tok.folded);
     if !honorific && is_name_component(w, i) {
         return false;
@@ -1071,6 +1087,211 @@ static SURELY_COMPOUNDS: LazyLock<Phrases> = LazyLock::new(|| {
         "chủ hộ kinh",
     ])
 });
+/// Từ ghép thường gặp trên biểu mẫu mà chữ đầu trùng một cái họ: `LÝ DO`, `NGUYÊN NHÂN`.
+/// Viết hoa ở tiêu đề thì chúng có đúng hình dạng một cái tên.
+const COMMON_WORDS: &[&str] = &[
+    "lý do",
+    "triệu chứng",
+    "triệu tập",
+    "kim ngạch",
+    "kim loại",
+    "cư trú",
+    "lương hưu",
+    "lương tháng",
+    "lương thực",
+    "lương thưởng",
+    "hoa hồng",
+    "hoa màu",
+    "cảnh giác",
+    "thái độ",
+    "cao huyết",
+    "cao độ",
+    "vi phạm",
+    "vi khuẩn",
+    "vi sinh",
+    "thạch cao",
+    "tạ ơn",
+    "mai táng",
+    "tiêu chuẩn",
+    "tiêu đề",
+    "tiêu hao",
+    "tăng ca",
+    "tăng giảm",
+    "giáp hạt",
+    "trang bị",
+    "trang thiết",
+    "kiều hối",
+    "hà hơi",
+    "khổng lồ",
+    "quang cảnh",
+    "quang điện",
+    "đinh vít",
+    "đào thải",
+    "đoàn kết",
+    "đoàn phí",
+    "đoàn khách",
+    "đoàn kiểm",
+    "đoàn thanh tra",
+    "đoàn thể",
+    "vũ khí",
+    "phan rã",
+    "trương mục",
+    "trần nhà",
+    "bùi nhùi",
+    "hồ bơi",
+    "ngô khoai",
+    "dương tính",
+    "dương lịch",
+    "dương vật",
+    "lê lết",
+    "lưu trữ",
+    "lưu kho",
+    "lưu lượng",
+    "lưu trú",
+    "thân nhiệt",
+    "thân nhân",
+    "sơn nước",
+    "sơn lót",
+    "sử dụng",
+    "giang hồ",
+    "danh mục",
+    "danh hiệu",
+    "danh thiếp",
+    "bạch cầu",
+    "bạch kim",
+    "bành trướng",
+    "tra tai nạn",
+    "nghiêm cấm",
+    "nghiêm trọng",
+    "ninh kết",
+    "nông sản",
+    "nông nghiệp",
+    "ông bà",
+    "phi công",
+    "phi vụ",
+    "phùng mang",
+    "tô màu",
+    "tống đạt",
+    "tống tiền",
+    "từ khóa",
+    "từ khoá",
+    "từ vựng",
+    "viên nén",
+    "viên chức",
+    "vương miện",
+    "xa lộ",
+    "lâm sàng",
+    "lâm nghiệp",
+    "nguyên liệu",
+    "nguyên nhân",
+    "nguyên giá",
+    "nguyên tắc",
+    "nguyên văn",
+    "nguyên trạng",
+    "ý kiến",
+    "lý vụ án",
+    "lực trong",
+    "đồng vô",
+    "đồng vào",
+    "đồng ngày",
+    "mac wifi",
+    "lương cơ bản",
+    "phạm vi áp",
+    "phạm vi từ",
+    "phạm vi sử",
+    "phạm vi công",
+    "phạm vi hoạt",
+    "phạm vi bảo",
+    "đoàn viên thanh",
+    "đoàn viên công",
+    "đoàn viên đoàn",
+    "vũ trang nhân",
+];
+/// Trong số đó, những từ mà bỏ dấu đi cũng không giống tên của ai.
+const COMMON_WORDS_PLAIN: &[&str] = &[
+    "ly do",
+    "ly lich",
+    "cu tru",
+    "trieu chung",
+    "nguyen nhan",
+    "nguyen lieu",
+    "nguyen tac",
+    "vi pham",
+    "pham vi ap",
+    "pham vi su",
+    "luu tru",
+    "luong huu",
+    "danh muc",
+    "tieu chuan",
+    "lam sang",
+    "y kien",
+    "su dung",
+    "nong nghiep",
+    "ly vu an",
+    "mac wifi",
+    "doan kiem tra",
+    "doan thanh tra",
+];
+
+/// `run` mở đầu bằng một từ ghép thường gặp.
+pub(super) fn opens_with_a_common_word(run: &[Word<'_>]) -> bool {
+    static WORDS: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
+        let mut words: Vec<(String, String)> = COMMON_WORDS
+            .iter()
+            .map(|p| {
+                (
+                    crate::normalize::fold(p),
+                    p.split(' ')
+                        .map(crate::normalize::accented_key)
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                )
+            })
+            .chain(
+                COMMON_WORDS_PLAIN
+                    .iter()
+                    .map(|p| (p.to_string(), String::new())),
+            )
+            .collect();
+        words.sort();
+        words
+    });
+    static FIRST: LazyLock<super::placed_names::WordList> = LazyLock::new(|| {
+        super::placed_names::WordList::of(
+            WORDS
+                .iter()
+                .filter_map(|(f, _)| f.split(' ').next().map(String::from)),
+        )
+    });
+    let [first, second, ..] = run else {
+        return false;
+    };
+    if !FIRST.may_hold(first.folded) {
+        return false;
+    }
+    let from = WORDS.partition_point(|(f, _)| f.split(' ').next() < Some(first.folded));
+    WORDS[from..]
+        .iter()
+        .take_while(|(f, _)| f.split(' ').next() == Some(first.folded))
+        .any(|(f, key)| {
+            let mut parts = f.split(' ').skip(1);
+            if parts.next() != Some(second.folded) {
+                return false;
+            }
+            let third = parts.next();
+            if third.is_some_and(|t| run.get(2).is_none_or(|w| w.folded != t)) {
+                return false;
+            }
+            let len = 2 + usize::from(third.is_some());
+            if key.is_empty() {
+                return run[..len].iter().all(|w| w.raw.is_ascii());
+            }
+            key.split(' ')
+                .zip(run)
+                .all(|(k, w)| crate::normalize::accented_key(w.raw) == k)
+        })
+}
+
 static LIKELY_COMPOUNDS: LazyLock<Phrases> = LazyLock::new(|| {
     phrases(&[
         "tôn trọng",
@@ -1240,6 +1461,67 @@ fn is_a_job_title_or_faculty(run: &[Word<'_>]) -> bool {
 ///
 /// Chỉ so dạng **có dấu**: gõ không dấu thì `chua`, `den`, `song` là từ thường.
 /// Không có `đình`, vì `gia đình` đứng trước tên người thật; `cầu` thì chừa `yêu cầu`.
+/// `Khách hàng: Đoàn Kết`, `anh Dương Tính`: có nhãn hay xưng hô đứng trước thì đó là người.
+fn introduced_as_a_person(doc: &Doc<'_>, run: &[Word<'_>]) -> bool {
+    if label_gap(doc, run[0].start).is_some() {
+        return true;
+    }
+    let lo = super::floor_boundary(doc.text, run[0].start.saturating_sub(12));
+    let before = crate::normalize::nfc_lower(&doc.text[lo..run[0].start]);
+    !run[0].all_caps
+        && before.strip_suffix(' ').is_some_and(|b| {
+            ["anh", "chị", "ông", "bà", "cô", "chú", "em", "bác"]
+                .iter()
+                .any(|h| {
+                    b.strip_suffix(h)
+                        .is_some_and(|r| !r.ends_with(char::is_alphanumeric))
+                })
+        })
+}
+
+/// `trường THPT Nguyễn Huệ`, `TRƯỜNG THCS CHU VĂN AN`. Thiếu chữ `trường` thì không kết luận:
+/// `giáo viên THCS Lê Văn Hùng` là một người.
+fn names_a_school(doc: &Doc<'_>, run: &[Word<'_>]) -> bool {
+    const LEVELS: &[&str] = &[
+        "thpt",
+        "thcs",
+        "ptth",
+        "ptcs",
+        "th",
+        "thpt chuyen",
+        "tieu hoc",
+        "trung hoc",
+        "mam non",
+        "mau giao",
+        "dai hoc",
+        "cao dang",
+        "lien cap",
+    ];
+    if run[0].folded == "truong"
+        && run
+            .get(1)
+            .is_some_and(|w| matches!(w.folded, "thpt" | "thcs" | "ptth" | "ptcs"))
+    {
+        return true;
+    }
+    let lo = super::floor_boundary(doc.text, run[0].start.saturating_sub(32));
+    if !doc.folded(lo..run[0].start).contains("truong ") {
+        return false;
+    }
+    let before = crate::normalize::nfc_lower(&doc.text[lo..run[0].start]);
+    let Some(at) = before.rfind("trường ").or_else(|| before.rfind("truong ")) else {
+        return false;
+    };
+    // `hieu truong thpt nguyen van an`.
+    if before[..at].ends_with("hieu ") {
+        return false;
+    }
+    let level = crate::normalize::fold(before[at..].trim_end());
+    level
+        .strip_prefix("truong ")
+        .is_some_and(|level| LEVELS.contains(&level))
+}
+
 pub(super) fn preceded_by_a_landmark(doc: &Doc<'_>, run: &[Word<'_>]) -> bool {
     const LANDMARKS: &[&str] = &[
         "sông",
@@ -1429,6 +1711,8 @@ pub(super) fn score_run(doc: &Doc<'_>, run: &[Word<'_>]) -> Option<Finding> {
         || folded.ends_with("ghi chu")
         || is_a_job_title_or_faculty(run)
         || opens_with_any(folded, run, &SURELY_COMPOUNDS)
+        || opens_with_a_common_word(run) && !introduced_as_a_person(doc, run)
+        || names_a_school(doc, run)
         || is_a_heading(doc, folded, run)
     {
         return None;
