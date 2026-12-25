@@ -133,6 +133,14 @@ fn a_label_or_an_honorific_still_makes_them_people() {
         &[
             ("Khách hàng: Đoàn Kết", &["Đoàn Kết"]),
             ("anh Dương Tính đến", &["Dương Tính"]),
+            (
+                "hợp đồng giữa Ninh Quốc Toàn và Hoa Hồng Hiếu",
+                &["Ninh Quốc Toàn", "Hoa Hồng Hiếu"],
+            ),
+            (
+                "Khách hàng NGHIÊM TRỌNG KHIÊM đặt hàng",
+                &["NGHIÊM TRỌNG KHIÊM"],
+            ),
             ("Vũ Trang Nhung ký nhận", &["Vũ Trang Nhung"]),
             ("giáo viên THCS Lê Văn Hùng", &["Lê Văn Hùng"]),
             ("Bà H Wen Ayŭn trú tại buôn", &["H Wen Ayŭn"]),

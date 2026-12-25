@@ -1269,6 +1269,13 @@ pub(super) fn opens_with_a_common_word(run: &[Word<'_>]) -> bool {
     if !FIRST.may_hold(first.folded) {
         return false;
     }
+    // `Hoa Hồng Tuệ`, `NGHIÊM TRỌNG KHIÊM`: đủ họ, đệm và tên gọi thì vẫn là người.
+    if let [_, middle, given] = run
+        && crate::data::MIDDLE_NAMES.contains(middle.folded)
+        && crate::data::GIVEN_NAMES.contains(given.folded)
+    {
+        return false;
+    }
     let from = WORDS.partition_point(|(f, _)| f.split(' ').next() < Some(first.folded));
     WORDS[from..]
         .iter()
