@@ -1,3 +1,5 @@
+<img src="https://hwanngo.github.io/vietpii/assets/logo/vietpii-icon.svg" alt="" width="72">
+
 # vietpii-cli
 
 > **In English:** command-line tool to find and redact Vietnamese personal data

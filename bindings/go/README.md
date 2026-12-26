@@ -1,3 +1,5 @@
+<img src="https://hwanngo.github.io/vietpii/assets/logo/vietpii-icon.svg" alt="" width="72">
+
 # vietpii cho Go
 
 Binding cgo trên [C ABI](../../crates/vietpii-ffi) của `vietpii`: phát hiện và

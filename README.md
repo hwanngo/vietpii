@@ -1,4 +1,9 @@
-# vietpii
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/vietpii-logo-dark.svg">
+    <img src="docs/assets/logo/vietpii-logo.svg" alt="vietpii" width="280">
+  </picture>
+</h1>
 
 Phát hiện và che dữ liệu cá nhân (PII) trong văn bản tiếng Việt. Lõi viết bằng
 Rust, có binding Python, WebAssembly, Go, Ruby, Java và .NET, dùng được làm

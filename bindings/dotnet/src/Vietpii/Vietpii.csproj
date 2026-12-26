@@ -30,10 +30,12 @@
     <RepositoryType>git</RepositoryType>
     <PackageTags>pii;privacy;vietnamese;redaction;nlp</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="../../icon.png" Pack="true" PackagePath="/" />
   </ItemGroup>
 
   <!-- Thư viện native cho từng nền tảng. NuGet chỉ nhận chúng ở đúng

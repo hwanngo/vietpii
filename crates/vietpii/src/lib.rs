@@ -59,6 +59,10 @@
 //!
 //! Trạng thái đối chiếu từng quy tắc với văn bản gốc nằm ở `docs/verification.md`.
 
+#![doc(
+    html_logo_url = "https://hwanngo.github.io/vietpii/assets/logo/vietpii-icon.svg",
+    html_favicon_url = "https://hwanngo.github.io/vietpii/assets/logo/vietpii-icon.svg"
+)]
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 #![doc(test(attr(deny(warnings))))]

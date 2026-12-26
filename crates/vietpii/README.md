@@ -1,3 +1,5 @@
+<img src="https://hwanngo.github.io/vietpii/assets/logo/vietpii-icon.svg" alt="" width="72">
+
 # vietpii
 
 Phát hiện và che dữ liệu cá nhân (PII) trong văn bản tiếng Việt.

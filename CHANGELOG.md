@@ -11,6 +11,7 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ### Thêm
 
+- Logo cho dự án, hiện ở README các gói, docs.rs và gói NuGet.
 - Nhận ngày sinh không có nhãn khi nó đứng sát sau tên và có thêm bằng chứng: giấy tờ tùy
   thân kề bên, từ chỉ quan hệ gia đình, hoặc danh sách từ ba dòng dưới tiêu đề như
   `Danh sách lớp 6A`.

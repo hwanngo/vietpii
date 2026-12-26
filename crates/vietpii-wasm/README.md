@@ -1,3 +1,5 @@
+<img src="https://hwanngo.github.io/vietpii/assets/logo/vietpii-icon.svg" alt="" width="72">
+
 # vietpii-wasm
 
 > **In English:** detect and redact Vietnamese personal data (PII) in the

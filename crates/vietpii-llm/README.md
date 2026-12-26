@@ -1,3 +1,5 @@
+<img src="https://hwanngo.github.io/vietpii/assets/logo/vietpii-icon.svg" alt="" width="72">
+
 # vietpii-llm
 
 Nguồn PII phụ trợ cho [`vietpii`](../vietpii), gọi một LLM **chạy trên chính máy

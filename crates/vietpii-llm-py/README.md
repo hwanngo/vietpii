@@ -1,3 +1,5 @@
+<img src="https://hwanngo.github.io/vietpii/assets/logo/vietpii-icon.svg" alt="" width="72">
+
 # vietpii-llm (Python)
 
 Use a locally hosted LLM as an extra PII source for Vietnamese text.
