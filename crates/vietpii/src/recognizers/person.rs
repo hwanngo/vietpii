@@ -655,6 +655,10 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
         {
             from += 1;
         }
+        // `CHU TK DOAN VAN THUONG`.
+        if j - from > 3 && w[from].folded == "chu" && matches!(w[from + 1].folded, "tk" | "the") {
+            from += 2;
+        }
         while from + min_keep < j
             && ethnic_marker(&w[from..j]) != Some(SPACED_APOSTROPHE)
             && trims_as_leading_filler(w, from, j)
@@ -1117,6 +1121,11 @@ static SURELY_COMPOUNDS: LazyLock<Phrases> = LazyLock::new(|| {
 /// Viết hoa ở tiêu đề thì chúng có đúng hình dạng một cái tên.
 const COMMON_WORDS: &[&str] = &[
     "lý do",
+    "lý lịch",
+    "từ thiện",
+    "triệu đồng",
+    "tra bằng",
+    "tra cứu",
     "triệu chứng",
     "triệu tập",
     "kim ngạch",
@@ -1236,6 +1245,10 @@ const COMMON_WORDS: &[&str] = &[
 /// Trong số đó, những từ mà bỏ dấu đi cũng không giống tên của ai.
 const COMMON_WORDS_PLAIN: &[&str] = &[
     "ly do",
+    // Quốc hiệu và tiêu đề viết hoa không dấu.
+    "hoa xa hoi",
+    "chu nghia",
+    "xa thong bao",
     "ly lich",
     "cu tru",
     "trieu chung",

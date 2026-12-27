@@ -55,6 +55,10 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   dưới các nhãn `D.O.B`, `s/n`, `mẹ em 1962`.
 - Nhận mã số thuế có chữ nói là của một người (`mst em …`, `… là mst của tôi`) hoặc trong thẻ `<Buyer>` của hóa
   đơn, mã BHXH sau `chốt sổ`, `VssID`, số đính chính sau `phải là`, và số hộ chiếu viết cách `Q 1787166`.
+- Nhận mã số thuế, mã BHXH, số bằng lái và số tài khoản khi nhãn đứng xa, có khi ở câu trước (`cái mã thuế em bảo
+  chị tra ấy, đây: 8…`), nhờ chủ đề của đoạn văn; và số tài khoản VietinBank kiểu `711A…`.
+- Nhận ngày sinh đọc bằng chữ (`sinh ngày hai mươi ba tháng bảy năm …`), `bé sinh năm 2k18`, `chào đời … ngày …`,
+  và tên nữ gõ không dấu có `thi` (`toi ten giap thi ngoc ly`).
 - Nhận địa chỉ kiểu `Lô C38, khu dân cư Tân Tiến, …`, `K44/37 Lê Lợi, Sầm Sơn`, và địa chỉ gõ thường mở đầu bằng
   `thôn`, `xóm`, `ấp`.
 
@@ -72,6 +76,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 - `sổ BHXH số 7967889482 đóng tại …` không còn bị bỏ sót vì `đóng` bị đọc thành `đồng`.
 - `mst: …` đứng gần nhãn tài khoản hay BHXH không còn mang nhãn của trường kia.
 - Tên gõ không dấu không còn kéo theo động từ đứng sau (`nguyen van hung co toi`).
+- Quốc hiệu viết hoa không dấu (`CONG HOA XA HOI CHU NGHIA VIET NAM`) và `LÝ LỊCH TRÍCH NGANG` không còn bị nhận
+  là tên người.
 - Số tổng đài `1900…`, `1800…` cạnh tên ngân hàng không còn bị nhận là số tài khoản.
 
 ### Hiệu năng

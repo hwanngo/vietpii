@@ -312,7 +312,8 @@ pub(super) fn add(doc: &Doc<'_>, first: usize, out: &mut Vec<Finding>) {
             .or_else(|| name_at(doc, from, surnames, leads))
             .or_else(|| super::anchored_names::name_at(doc, from))
             .or_else(|| super::full_names::name_at(doc, from))
-            .or_else(|| cell_name_at(doc, from));
+            .or_else(|| cell_name_at(doc, from))
+            .or_else(|| woman_name_at(doc, from));
         from = match found {
             Some((to, finding)) => {
                 // Đã có một kết quả bao trọn chỗ này thì thôi.
@@ -378,6 +379,49 @@ fn whole_name(doc: &Doc<'_>, from: usize, to: usize, note: &str) -> Finding {
     .note(note.to_string())
 }
 
+/// `cao thi ut hien`, `toi ten giap thi ngoc ly`: gõ không dấu, sau họ là `thi`. Đủ bốn chữ thì
+/// hiếm khi là gì khác, ba chữ thì phải đứng ngay sau `ten`.
+fn woman_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
+    let w = doc.words;
+    let head = &w[from];
+    if w.get(from + 1)?.raw != "thi"
+        || head.has_digit
+        || head.name_shaped()
+        || !head.raw.is_ascii()
+        || !(surname_confidence_folded(head.folded, head.raw) >= 0.5 || is_rare_surname(head))
+    {
+        return None;
+    }
+    let mut to = from + 2;
+    while to < w.len()
+        && to - from < 4
+        && !w[to].has_digit
+        && !w[to].name_shaped()
+        && w[to].raw.is_ascii()
+        && one_space_between(doc, to)
+        && name_token_confidence_folded(w[to].folded, w[to].raw) >= 0.5
+    {
+        to += 1;
+    }
+    let to = end_of_name(doc, from, to, true);
+    let named = from > 0 && w[from - 1].folded == "ten";
+    let len = to - from;
+    // `huy 1 ma thi lam sao`, `dat o tai do thi thoi han`: phải hết tên ở đó, hoặc sang vị ngữ.
+    let ends = super::anchored_names::closes(doc, to) != Right::Word || opens_a_predicate(doc, to);
+    if !one_space_between(doc, from + 1)
+        || !named && (!ends || matches!(head.folded, "ma" | "do" | "ky"))
+        || len < if named { 3 } else { 4 }
+        || !crate::data::GIVEN_NAMES.contains(w[to - 1].folded)
+        || preceded_by_address_cue(doc, &w[from..to]).is_some()
+    {
+        return None;
+    }
+    Some((
+        to,
+        whole_name(doc, from, to, "gõ không dấu, có `thi` sau họ"),
+    ))
+}
+
 /// `- cao thị hà: chưa có`, `| lý trung huy | kỹ thuật |`, `Quản Trúc Ân⏎MST …`: cả ô hay cả mục
 /// là đủ họ, đệm, tên, chữ nào cũng đúng vai trong từ điển.
 fn cell_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
@@ -395,10 +439,11 @@ fn cell_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     if !item {
         return None;
     }
-    let surname = surname_confidence_folded(head.folded, head.raw) >= 1.0;
     // `- hồng ngọc mai: 3 bó`: họ hiếm mà gõ thường thì giống tên hoa, tên hàng.
-    let rare = is_rare_surname(head);
-    if !surname && !rare || rare && !head.name_shaped() {
+    let surname = surname_confidence_folded(head.folded, head.raw) >= 1.0;
+    if !(surname && head.name_shaped()) && is_rare_surname(head) != head.name_shaped()
+        || !surname && !head.name_shaped()
+    {
         return None;
     }
     let mut to = from + 1;

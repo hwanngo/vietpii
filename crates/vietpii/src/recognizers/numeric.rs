@@ -1387,6 +1387,13 @@ fn social_insurance(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
 /// `Bằng lái mất rồi, tra lại số được không? Mình nhớ mang máng là 641162019560`: nhãn ở câu
 /// trước, giữa đó không có số nào.
 fn recalled_licence_number(doc: &Doc<'_>, run: &DigitRun<'_>) -> bool {
+    // Cổng rẻ trước khi lấy cả đoạn văn.
+    if !doc.text[..run.start]
+        .trim_end_matches([' ', ':'])
+        .ends_with(['a', 'à', 'A', 'À', '\u{300}'])
+    {
+        return false;
+    }
     let left = left_context(doc, run, PARAGRAPH_WINDOW);
     (left.ends_with(" la ") || left.ends_with(" la: "))
         && ["bang lai", "giay phep lai xe", "gplx"]
@@ -2034,6 +2041,7 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
             || short_birth_label(doc, run.start, whole_date)
             || answers_a_birth_question(doc, run.start)
             || joined_to_a_birth(doc, run.start, out)
+            || whole_date && tells_of_a_birth(doc, run.start)
             || !whole_date && a_year_after_gender_or_age(doc, run))
     {
         // Cùng trọng số với các từ khóa `ngay sinh` trong `context.rs`.
@@ -2124,6 +2132,10 @@ fn short_birth_label(doc: &Doc<'_>, start: usize, whole_date: bool) -> bool {
                 && matches!(before, Some("me" | "bo" | "ba" | "cha" | "vo" | "chong"))
                 && stands_as_a_year(doc, start)
         }
+        // `má sinh tui năm 1975`. `sinh con ngày …` là một sự kiện của người mẹ.
+        "tui" | "no" | "chau" if before == Some("sinh") && words.next() != Some("hoc") => {
+            left.ends_with(" nam ") || left.ends_with(" ngay ")
+        }
         "dau" | "thu" | "ut" | "ca" | "hai" if matches!(before, Some("con" | "be")) => {
             !whole_date && stands_as_a_year(doc, start)
         }
@@ -2150,6 +2162,27 @@ fn short_birth_label(doc: &Doc<'_>, start: usize, whole_date: bool) -> bool {
         }
         _ => false,
     }
+}
+
+/// `chào đời lúc 4h sáng ngày 17/9/2023`, `con ra đời đêm …`: kể chuyện một đứa trẻ, trong cùng
+/// một câu. Phim và sản phẩm cũng `ra đời`, nên cần thêm một chữ chỉ trẻ con.
+fn tells_of_a_birth(doc: &Doc<'_>, start: usize) -> bool {
+    let lo = super::floor_boundary(doc.text, start.saturating_sub(70));
+    let plain = doc.folded(lo..start);
+    if !["chao doi", "ra doi", "lot long"]
+        .iter()
+        .any(|t| plain.contains(t))
+    {
+        return false;
+    }
+    let left = crate::normalize::nfc_lower(&doc.text[lo..start]);
+    let line = left.rsplit(['\n', '!', '?']).next().unwrap_or(&left);
+    let line = line.rsplit(". ").next().unwrap_or(line);
+    let told = |t: &str| line.rfind(t).is_some_and(|at| !line[at..].contains('/'));
+    (told("chào đời") || told("lọt lòng") || told("ra đời"))
+        && line
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|w| matches!(w, "bé" | "con" | "cháu" | "nhóc"))
 }
 
 /// Bốn chữ số ở `start` là một năm đã qua ít nhất năm năm.

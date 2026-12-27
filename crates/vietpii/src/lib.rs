@@ -76,6 +76,7 @@ mod finding;
 mod listed_births;
 mod named_codes;
 mod recognizers;
+mod topics;
 
 pub mod data;
 pub mod entity;

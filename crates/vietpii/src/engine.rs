@@ -316,6 +316,9 @@ impl Engine {
         crate::named_codes::add(&doc, &runs, &mut resolved, |e| {
             self.entities.contains(&e).then(|| self.threshold_for(e))
         });
+        crate::topics::add(&doc, &runs, &mut resolved, |e| {
+            self.entities.contains(&e).then(|| self.threshold_for(e))
+        });
         self.allow.drop_allowed(&mut resolved);
         resolved.retain(|f| self.entities.contains(&f.entity));
         resolved
