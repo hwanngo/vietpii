@@ -287,6 +287,7 @@ fn emit_lowercase(
     if to - from < min || !leads_with_surname(&w[from..to]) {
         return;
     }
+    to = super::placed_names::end_of_name(doc, from, to, false);
     // Tên gọi cuối ngoài từ điển: nhận khi sau nó không còn chữ nào nối tiếp, để
     // `lê thị thu nguyệt,` không bị che thiếu đúng phần tên gọi.
     if to - from >= 3
@@ -615,6 +616,10 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
             w[k].all_caps
                 && !NAME_MIDDLE_MARKERS.contains(&w[k - 1].folded)
                 && opens_a_new_field(&w[k..j])
+                // `BÀ TRẦN THỊ HOA Ở SỐ 18`. Chữ một ký tự không được tính là viết hoa toàn bộ.
+                || w[k].raw == "Ở"
+                    && w[k - 1].all_caps
+                    && (k.saturating_sub(3).max(start)..k).all(|t| is_name_component(w, t))
         }) {
             j = k;
         }
@@ -638,6 +643,18 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
             2
         };
         let mut from = start;
+        // `tiếp nhận Nữ Nguyễn Phạm Hồng Khuê`, `TÔI HUỲNH VĨNH BÍNH CÓ NHẬN`: giới tính và
+        // tiếng tự xưng đứng ngay trước một cái họ.
+        if j - from > 3
+            && matches!(
+                crate::normalize::nfc_lower(w[from].raw).as_str(),
+                "nữ" | "nam" | "tôi"
+            )
+            && (surname_confidence_folded(w[from + 1].folded, w[from + 1].raw) >= 1.0
+                || super::placed_names::is_rare_surname(&w[from + 1]))
+        {
+            from += 1;
+        }
         while from + min_keep < j
             && ethnic_marker(&w[from..j]) != Some(SPACED_APOSTROPHE)
             && trims_as_leading_filler(w, from, j)
@@ -791,6 +808,15 @@ pub(super) fn preceded_by_address_cue(doc: &Doc<'_>, run: &[Word<'_>]) -> Option
             }
             // `bỏ xa Lê Diệu Cúc`: không phải xã.
             if cue == "xa" && head.trim_end().ends_with("bo") {
+                return false;
+            }
+            // `Người lập biên bản: …`, `Porter bản: …`.
+            if cue == "ban"
+                && gap.contains(':')
+                && ["lap bien", "porter"]
+                    .iter()
+                    .any(|w| head.trim_end().ends_with(w))
+            {
                 return false;
             }
             // Dấu trong văn bản gốc nói một từ khác thì không chặn.

@@ -58,6 +58,13 @@ const LABELS: &[&str] = &[
     "nguoi gui",
     "nguoi duyet",
     "nguoi lap",
+    "lap bien ban",
+    "porter ban",
+    "lay mau",
+    "nguoi than",
+    "nguoi dieu khien",
+    "than dong y",
+    "tac gia",
     "cong dan",
     "chu xe",
     "chu ho",
@@ -103,6 +110,20 @@ const LEADS: &[&str] = &[
     "thuyền a",
     "gặp a",
     "gặp c",
+    "cô dâu",
+    "chú rể",
+    "thuê bao",
+    "cán bộ",
+    "liên hệ qua",
+    "bàn giao cho",
+    "cấp cho",
+    "bị hại",
+    "phạm nhân",
+    "chốt đoàn",
+    "đoàn trưởng",
+    "bác tài",
+    "hành khách",
+    "chủ đất",
     "liên hệ",
     "người nhà",
     "tôi là",
@@ -110,6 +131,9 @@ const LEADS: &[&str] = &[
     "mình là",
     "cháu là",
     "bé là",
+    "tên là",
+    "con là",
+    "chủ cũ là",
     "stk",
     "tài",
     "đến",
@@ -803,7 +827,12 @@ fn anchor_of(doc: &Doc<'_>, from: usize, plain: bool) -> Option<Anchor> {
     if matches!(gap, " - " | " – ") && BANKS.contains(&prev.folded) {
         return Some(Anchor::Label);
     }
-    if gap == ". " && matches!(prev.folded, "mr" | "ms" | "mrs") {
+    if gap == ". "
+        && matches!(
+            prev.folded,
+            "mr" | "ms" | "mrs" | "ts" | "ths" | "pgs" | "gs" | "bs"
+        )
+    {
         return Some(Anchor::Lead);
     }
     // `pc-kd07 trà mạnh hòa 192.168.10.23`, `1/ nguyễn văn a, cccd …`.

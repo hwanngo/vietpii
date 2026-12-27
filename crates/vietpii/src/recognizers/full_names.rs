@@ -11,8 +11,10 @@
 
 use super::anchored_names::{closes, trims_a_connective};
 use super::person::{preceded_by_a_landmark, preceded_by_address_cue};
-use super::placed_names::{Left, PHRASE_HEADS, Right, WordList, end_of_name, left_of, reads};
-use super::{Doc, floor_boundary};
+use super::placed_names::{
+    Left, PHRASE_HEADS, Right, WordList, end_of_name, left_of, opens_a_predicate, reads,
+};
+use super::{Doc, Word, floor_boundary};
 use crate::data::{
     ADMIN_UNITS, GIVEN_NAMES, MIDDLE_NAMES, name_token_confidence_folded, surname_confidence_folded,
 };
@@ -26,6 +28,47 @@ const MAX: usize = 4;
 
 /// Quan hệ, nghề nghiệp, chức vụ, vai trong hồ sơ: ngay sau chúng là tên người.
 pub(super) const ROLES: &[&str] = &[
+    // Xưng hô một chữ gõ không dấu thì quá mơ hồ (`co`, `chi`), nhưng hai chữ thì rõ.
+    "của ông",
+    "của bà",
+    "của anh",
+    "của chị",
+    "của cô",
+    "hộ ông",
+    "hộ bà",
+    "nhà ông",
+    "nhà bà",
+    "nhà anh",
+    "nhà chị",
+    "nhà cô",
+    "nhà chú",
+    "nhà bạn",
+    "và ông",
+    "và bà",
+    "là ông",
+    "là bà",
+    "chào anh",
+    "chào chị",
+    "gửi ông",
+    "gửi bà",
+    "gửi anh",
+    "gửi chị",
+    "đất ông",
+    "đất bà",
+    "hụi ông",
+    "hụi bà",
+    "chủ đất",
+    "bác tài",
+    "đón bé",
+    "người dùng",
+    "người phụ trách",
+    "bộ thuế",
+    "cô dâu",
+    "chú rể",
+    "ts",
+    "ths",
+    "pgs",
+    "gs",
     "anh",
     "chị",
     "em",
@@ -499,8 +542,23 @@ fn ends_with(doc: &Doc<'_>, i: usize, list: &[Phrase], plain: bool) -> bool {
 pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     let w = doc.words;
     let head = &w[from];
+    // `HOM QUA TOI NHA CO DIEP LAN NGUYEN O SO 18`, `HỨA MỸ LAM ĐI THĂM CON`: cả câu viết hoa
+    // thì chữ hoa không nói gì, đọc như gõ thường.
+    let shouted = head.all_caps
+        && (from > 0 && w[from - 1].all_caps && &doc.text[w[from - 1].end..head.start] == " "
+            || (from + 1..=from + MAX).all(|k| {
+                w.get(k)
+                    .is_some_and(|x| x.all_caps && &doc.text[w[k - 1].end..x.start] == " ")
+            }));
+    let same_case = |x: &Word<'_>| {
+        if shouted {
+            x.all_caps
+        } else {
+            !x.name_shaped()
+        }
+    };
     if head.has_digit
-        || head.name_shaped()
+        || !same_case(head)
         || !(2..=6).contains(&head.folded.len())
         || !ANY_HEAD.may_hold(head.folded)
         || NEVER_HEADS.contains(&head.folded)
@@ -510,14 +568,21 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     let gap = from
         .checked_sub(1)
         .map_or("\n", |i| &doc.text[w[i].end..head.start]);
-    let near_words = matches!(gap, " " | "\u{a0}" | ": " | ":");
+    let near_words = matches!(gap, " " | "\u{a0}" | ": " | ":")
+        || gap == ". "
+            && from > 0
+            && matches!(w[from - 1].folded, "ts" | "ths" | "pgs" | "gs" | "bs");
     let could_lead = near_words && from > 0 && LEAD_WORDS.may_hold(w[from - 1].folded);
     if !could_lead && !HEADS.may_hold(head.folded) {
         return None;
     }
     let near = floor_boundary(doc.text, head.start.saturating_sub(60))
         ..floor_boundary(doc.text, doc.text.len().min(head.end + 60));
-    let plain = doc.text[near].is_ascii();
+    // `hôm qua khách tran my linh có tới`: câu đủ dấu mà ba chữ liền nhau không chữ nào có dấu.
+    let bare = |i: usize| w.get(i).is_some_and(|x| x.raw.is_ascii());
+    let all_plain = doc.text[near].is_ascii();
+    let mixed = !all_plain && (from..from + 3).all(bare);
+    let plain = all_plain || mixed;
     let bar = if plain { 0.5 } else { 1.0 };
     if surname_confidence_folded(head.folded, head.raw) < bar {
         return None;
@@ -527,8 +592,9 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     while to < w.len()
         && to - from < MAX
         && !w[to].has_digit
-        && !w[to].name_shaped()
+        && same_case(&w[to])
         && &doc.text[w[to - 1].end..w[to].start] == " "
+        && (!mixed || w[to].raw.is_ascii())
         && name_token_confidence_folded(w[to].folded, w[to].raw) >= bar
     {
         to += 1;
@@ -544,7 +610,8 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     }
     let len = to - from;
     let run = &w[from..to];
-    let closed = closes(doc, to) != Right::Word;
+    let closed =
+        closes(doc, to) != Right::Word || plain && opens_a_predicate(doc, to) || mixed && !bare(to);
     let typical = len >= 3
         && run[1..len - 1]
             .iter()
@@ -606,7 +673,10 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         // `ban nguyen minh duc`: gõ không dấu thì `bạn` giống `bản`, nhưng không bản làng nào
         // mang đủ họ tên một người.
         || preceded_by_address_cue(doc, run).is_some()
-            && !(lead == Lead::Role && typical && w[from - 1].folded == "ban")
+            // Tương tự `lop truong tran my linh`: vai ấy viết hai chữ, không phải `trường`.
+            && !(lead == Lead::Role
+                && typical
+                && matches!(w[from - 1].folded, "ban" | "truong"))
         || preceded_by_a_landmark(doc, run)
     {
         return None;

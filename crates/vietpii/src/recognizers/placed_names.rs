@@ -308,9 +308,11 @@ pub(super) fn add(doc: &Doc<'_>, first: usize, out: &mut Vec<Finding>) {
     let mut from = 0;
     while from < doc.words.len() {
         let next = from + 1;
-        let found = name_at(doc, from, surnames, leads)
+        let found = royal_name_at(doc, from)
+            .or_else(|| name_at(doc, from, surnames, leads))
             .or_else(|| super::anchored_names::name_at(doc, from))
-            .or_else(|| super::full_names::name_at(doc, from));
+            .or_else(|| super::full_names::name_at(doc, from))
+            .or_else(|| cell_name_at(doc, from));
         from = match found {
             Some((to, finding)) => {
                 // Đã có một kết quả bao trọn chỗ này thì thôi.
@@ -331,6 +333,111 @@ pub(super) fn add(doc: &Doc<'_>, first: usize, out: &mut Vec<Finding>) {
             None => next,
         };
     }
+}
+
+/// `Công Tằng Tôn Nữ Tú Lành`, `công huyền tôn nữ minh na`: bốn chữ đầu tự chúng đã đủ.
+fn royal_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
+    let w = doc.words;
+    if w[from].folded != "cong"
+        || !matches!(w.get(from + 1)?.folded, "tang" | "huyen")
+        || w.get(from + 2)?.folded != "ton"
+        || w.get(from + 3)?.folded != "nu"
+    {
+        return None;
+    }
+    let mut to = from + 4;
+    while to < w.len()
+        && to - from < 7
+        && !w[to].has_digit
+        && one_space_between(doc, to)
+        && w[to].name_shaped() == w[from].name_shaped()
+        && (name_token_confidence_folded(w[to].folded, w[to].raw) >= 0.5
+            || to - from == 5 && w[to].name_shaped() && crate::data::is_viet_syllable(w[to].folded))
+        // `công tằng tôn nữ trúc thương nguyễn nghi`: sang tên người khác.
+        && !(to - from >= 5
+            && plain_surname(w, to)
+            && w.get(to + 1).is_some_and(|x| {
+                one_space_between(doc, to + 1) && x.name_shaped() == w[to].name_shaped()
+            }))
+    {
+        to += 1;
+    }
+    let to = end_of_name(doc, from, to, false);
+    (to - from >= 5).then(|| (to, whole_name(doc, from, to, "họ tước của hoàng tộc")))
+}
+
+fn whole_name(doc: &Doc<'_>, from: usize, to: usize, note: &str) -> Finding {
+    let span = doc.words[from].start..doc.words[to - 1].end;
+    Finding::new(
+        Entity::Person,
+        span.clone(),
+        RARE_SCORE,
+        &doc.text[span],
+        "person-rules",
+    )
+    .note(note.to_string())
+}
+
+/// `- cao thị hà: chưa có`, `| lý trung huy | kỹ thuật |`, `Quản Trúc Ân⏎MST …`: cả ô hay cả mục
+/// là đủ họ, đệm, tên, chữ nào cũng đúng vai trong từ điển.
+fn cell_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
+    let w = doc.words;
+    let head = &w[from];
+    if head.has_digit || head.all_caps || !(2..=6).contains(&head.folded.len()) {
+        return None;
+    }
+    let before = match from.checked_sub(1) {
+        None => "\n",
+        Some(i) => &doc.text[w[i].end..head.start],
+    };
+    let item = before.contains(['\n', '|', '\t'])
+        || from > 0 && w[from - 1].has_digit && matches!(before, ") " | "/ " | ". " | ": " | " – ");
+    if !item {
+        return None;
+    }
+    let surname = surname_confidence_folded(head.folded, head.raw) >= 1.0;
+    // `- hồng ngọc mai: 3 bó`: họ hiếm mà gõ thường thì giống tên hoa, tên hàng.
+    let rare = is_rare_surname(head);
+    if !surname && !rare || rare && !head.name_shaped() {
+        return None;
+    }
+    let mut to = from + 1;
+    while to < w.len()
+        && to - from < MAX_TOKENS
+        && !w[to].has_digit
+        && !w[to].all_caps
+        && w[to].name_shaped() == head.name_shaped()
+        && one_space_between(doc, to)
+        && name_token_confidence_folded(w[to].folded, w[to].raw) >= 1.0
+    {
+        to += 1;
+    }
+    let len = to - from;
+    let rest = &doc.text[w[to - 1].end..];
+    let closed = rest.is_empty()
+        || ["\n", "\r", ":", " |", "|", "\t", " (", " - ", " – "]
+            .iter()
+            .any(|c| rest.starts_with(c))
+        // `Lục Quốc Tín, 127, thôn …`, `Đồng Anh Quyền 0522160389`.
+        || w.get(to).is_some_and(|x| {
+            x.has_digit && matches!(&doc.text[w[to - 1].end..x.start], " " | ", ")
+        });
+    let run = &w[from..to];
+    let accented = run.iter().filter(|x| !x.raw.is_ascii()).count();
+    if len < 3
+        || !closed
+        // Chữ không dấu thì từ điển nào cũng khớp.
+        || accented == 0
+        || !crate::data::MIDDLE_NAMES.contains(run[1].folded)
+        || !crate::data::GIVEN_NAMES.contains(run[len - 1].folded)
+        || PHRASE_HEADS.contains(&format!("{} {}", head.folded, run[1].folded).as_str())
+        || super::person::opens_with_a_common_word(run)
+        || preceded_by_address_cue(doc, run).is_some()
+        || crate::data::ADMIN_UNITS.contains(&doc.norm.text()[head.nstart..run[len - 1].nend])
+    {
+        return None;
+    }
+    Some((to, whole_name(doc, from, to, "cả ô là họ, đệm và tên")))
 }
 
 fn name_at(
@@ -476,8 +583,9 @@ fn name_at(
 }
 
 /// Bỏ chữ của trường kế tiếp dính ở đuôi: `bùi hà diệu hường sinh 9/4/2025`.
-pub(super) fn end_of_name(doc: &Doc<'_>, from: usize, mut to: usize, plain: bool) -> usize {
+pub(super) fn end_of_name(doc: &Doc<'_>, from: usize, to: usize, plain: bool) -> usize {
     let w = doc.words;
+    let mut to = stops_at_a_verb(doc, from, to);
     while to - from > 2 {
         let last = &w[to - 1];
         let next = w.get(to).filter(|_| one_space_between(doc, to));
@@ -506,6 +614,80 @@ pub(super) fn end_of_name(doc: &Doc<'_>, from: usize, mut to: usize, plain: bool
         to -= 1;
     }
     to
+}
+
+/// Chữ mở đầu phần vị ngữ khi gõ không dấu. Chúng đều có trong từ điển tên (`Cơ`, `Đa`, `Tới`),
+/// nhưng ở vị trí thứ tư trở đi mà còn chữ theo sau thì hầu như không phải tên.
+const VERBS: &[&str] = &[
+    "co", "toi", "da", "den", "se", "di", "ve", "ra", "vao", "lay", "goi", "bi", "duoc", "muon",
+    "vua", "gui", "hen", "xin", "noi", "chuyen", "khong", "chua", "cho", "la", "o", "voi", "va",
+    "cua", "dat", "nop", "tung", "sap",
+];
+/// Chữ hay là tên thật thì phải đi với đúng chữ sau nó mới là động từ.
+const VERB_PAIRS: &[(&str, &[&str])] = &[
+    (
+        "bao",
+        &[
+            "mat", "cho", "tin", "gia", "hong", "sai", "la", "da", "lai", "rang",
+        ],
+    ),
+    (
+        "dang",
+        &[
+            "o", "lam", "di", "can", "cho", "giu", "muon", "ky", "co", "no",
+        ],
+    ),
+    (
+        "nhan",
+        &[
+            "hang", "tien", "duoc", "giu", "luong", "qua", "so", "luc", "lai", "phong",
+        ],
+    ),
+    (
+        "lam",
+        &["viec", "do", "hong", "o", "thu", "giup", "mat", "don", "ca"],
+    ),
+    ("ky", &["nhan", "ten", "hop", "duyet", "xac"]),
+    ("tra", &["tien", "hang", "lai", "no", "phong"]),
+    ("yeu", &["cau"]),
+    ("tranh", &["chap"]),
+    ("phai", &["ko", "khong", "k", "hong"]),
+    ("dung", &["ko", "khong", "k", "chua"]),
+    ("thue", &["bao"]),
+    ("tai", &["so", "to", "thon", "nha"]),
+    ("sinh", &["nam", "ngay"]),
+    ("de", &["nghi", "xuat", "lai", "quen"]),
+    ("thanh", &["toan"]),
+    ("mat", &["giay", "the", "vi", "xe", "tien"]),
+    (
+        "moi",
+        &["den", "toi", "goi", "gui", "vao", "chuyen", "nhan", "ve"],
+    ),
+];
+
+/// Từ `i` mở đầu phần vị ngữ của một câu gõ không dấu: `nguyen van hung | co toi kho`.
+pub(super) fn opens_a_predicate(doc: &Doc<'_>, i: usize) -> bool {
+    let w = doc.words;
+    let (Some(word), Some(next)) = (w.get(i), w.get(i + 1)) else {
+        return false;
+    };
+    word.raw.is_ascii()
+        && next.raw.is_ascii()
+        && one_space_between(doc, i)
+        && one_space_between(doc, i + 1)
+        && (VERBS.contains(&word.folded) && !next.has_digit
+            || VERB_PAIRS
+                .iter()
+                .any(|(a, b)| *a == word.folded && b.contains(&next.folded)))
+}
+
+fn stops_at_a_verb(doc: &Doc<'_>, from: usize, to: usize) -> usize {
+    if to - from <= 3 || !doc.words[from..from + 3].iter().all(|w| w.raw.is_ascii()) {
+        return to;
+    }
+    (from + 3..to)
+        .find(|&k| opens_a_predicate(doc, k))
+        .unwrap_or(to)
 }
 
 pub(super) fn is_rare_surname(w: &Word<'_>) -> bool {

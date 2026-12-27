@@ -148,3 +148,142 @@ fn a_label_or_an_honorific_still_makes_them_people() {
         ],
     );
 }
+
+/// Câu đủ dấu mà tên lại gõ không dấu, và câu không dấu mà động từ đứng ngay sau tên.
+#[test]
+fn a_name_without_accents_ends_where_the_sentence_goes_on() {
+    each(
+        Entity::Person,
+        &[
+            (
+                "hôm qua khách tran my linh có tới lấy hàng",
+                &["tran my linh"],
+            ),
+            (
+                "hom qua chi nguyen van hung co toi kho lay hang",
+                &["nguyen van hung"],
+            ),
+            (
+                "hom qua khach pham quoc bao da nhan hang",
+                &["pham quoc bao"],
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_label_or_a_gender_before_the_name() {
+    each(
+        Entity::Person,
+        &[
+            ("Người lập biên bản: Nguyễn Diệu", &["Nguyễn Diệu"]),
+            (
+                "14h53: tiếp nhận Nữ Nguyễn Phạm Hồng Khuê, 21t",
+                &["Nguyễn Phạm Hồng Khuê"],
+            ),
+            ("Theo biên bản: Nghiệm thu lần hai", &[]),
+        ],
+    );
+}
+
+#[test]
+fn birth_dates_spelled_out_or_on_the_next_line() {
+    each(
+        Entity::DateOfBirth,
+        &[
+            (
+                "Trần Văn Lộc 12 tháng 4 năm 1988 hộ chiếu B1234567",
+                &["12 tháng 4 năm 1988"],
+            ),
+            ("DOB:14AUG1991", &["14AUG1991"]),
+            ("D.O.B 14/08/1991", &["14/08/1991"]),
+            ("mẹ em 1962, bố em 1960", &["1962", "1960"]),
+            ("em tuổi Dậu, 1993", &["1993"]),
+            ("Nguyễn Văn An (2019), Trần Thị Bé (2020)", &[]),
+        ],
+    );
+}
+
+#[test]
+fn numbers_whose_label_is_short_far_or_after() {
+    each(
+        Entity::PersonalTaxId,
+        &[
+            ("mst em 8312345678", &["8312345678"]),
+            ("8312345678 là mst của em", &["8312345678"]),
+            (
+                "<Seller>Công ty Vạn Lộc</Seller><Buyer><Name>Trần Minh Thật</Name><Tax>8312345678</Tax>",
+                &["8312345678"],
+            ),
+            ("MST công ty 8312345678", &[]),
+            ("nhắn tin 8312345678", &[]),
+        ],
+    );
+    each(
+        Entity::SocialInsurance,
+        &[
+            ("chốt sổ 7912345678 giúp em với", &["7912345678"]),
+            ("tài khoản VssID 7912345678", &["7912345678"]),
+            (
+                "mã BHXH đang là 3712345678, tra lại thì phải là 4212345678",
+                &["3712345678", "4212345678"],
+            ),
+        ],
+    );
+    each(
+        Entity::BankAccount,
+        &[
+            (
+                "Nguyễn Phú Yên | MST 8312345678 | 0184043040902 | 4.479.000đ",
+                &["0184043040902"],
+            ),
+            ("Vietcombank hotline 1900545413", &[]),
+        ],
+    );
+    each(
+        Entity::Passport,
+        &[("cấp lại hộ chiếu bị rách: số cũ Q 1787166", &["Q 1787166"])],
+    );
+}
+
+#[test]
+fn addresses_that_skip_the_level_words() {
+    each(
+        Entity::Address,
+        &[
+            (
+                "Địa chỉ: Lô C38, khu dân cư Tân Tiến, Sài Gòn, HCM",
+                &["Lô C38, khu dân cư Tân Tiến, Sài Gòn, HCM"],
+            ),
+            ("đón K44/37 Lê Lợi, Sầm Sơn", &["K44/37 Lê Lợi, Sầm Sơn"]),
+            (
+                "gửi về thôn phước thịnh, phong thủy, lệ thủy, quảng bình",
+                &["thôn phước thịnh, phong thủy, lệ thủy, quảng bình"],
+            ),
+            ("Lô B12, tầng 3 còn trống", &[]),
+        ],
+    );
+}
+
+#[test]
+fn a_whole_list_item_or_cell_is_a_name() {
+    each(
+        Entity::Person,
+        &[
+            ("sổ nợ\n- Văn Đức Khánh: 2 thùng bia", &["Văn Đức Khánh"]),
+            ("| NV9195 | lý trung huy | Kỹ thuật |", &["lý trung huy"]),
+            (
+                "bác tài giáp anh khắc phát 0904788637",
+                &["giáp anh khắc phát"],
+            ),
+            ("cảm ơn ts. khúc trúc hân đã giúp", &["khúc trúc hân"]),
+            (
+                "Kính gửi Công Tằng Tôn Nữ Thanh Vui, mã KH 12",
+                &["Công Tằng Tôn Nữ Thanh Vui"],
+            ),
+            ("GHÉ NHÀ CÔ DIỆP LAN NGỌC Ở SỐ 18", &["DIỆP LAN NGỌC"]),
+            ("- Đồng Phục Nam: 12 bộ\n- Văn Phòng Phẩm: 20 cái", &[]),
+            ("- hồng ngọc mai: 3 bó\n- sơn thanh bình: 2 thùng", &[]),
+        ],
+    );
+}

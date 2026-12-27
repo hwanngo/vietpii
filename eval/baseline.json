@@ -205,9 +205,9 @@
     {
       "entity": "PERSON",
       "strict": {
-        "tp": 14253,
-        "fp": 163,
-        "fn_": 166
+        "tp": 14255,
+        "fp": 161,
+        "fn_": 164
       },
       "partial": {
         "tp": 14416,
@@ -243,15 +243,15 @@
     }
   ],
   "micro_strict": {
-    "tp": 46094,
-    "fp": 165,
-    "fn_": 180
+    "tp": 46096,
+    "fp": 163,
+    "fn_": 178
   },
   "micro_partial": {
     "tp": 46258,
     "fp": 1,
     "fn_": 16
   },
-  "macro_f1_strict": 0.9992832629106998,
-  "macro_recall_strict": 0.9992103001592236
+  "macro_f1_strict": 0.9992909695943211,
+  "macro_recall_strict": 0.9992180060411232
 }

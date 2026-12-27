@@ -68,7 +68,12 @@ impl Recognizer for NumericRecognizer {
             if !label_proves_boundary(doc, run) {
                 // `1985-03-15T00:00:00Z`: chữ `T` dính vào đuôi một ngày ISO.
                 // Ngày sinh có cổng từ khóa riêng và tự kiểm cả ba thành phần.
-                if run.groups == [4, 2, 2] && run.right == Some('T') {
+                // `DOB:14AUG1991`: cách ghi của ngành hàng không.
+                if run.groups == [4, 2, 2] && run.right == Some('T')
+                    || matches!(run.groups[..], [1 | 2])
+                        && !run.left.is_some_and(char::is_alphanumeric)
+                        && run.right.is_some_and(|c| c.is_ascii_alphabetic())
+                {
                     date_of_birth(doc, run, out);
                 }
                 continue;
@@ -356,8 +361,10 @@ fn short_label(doc: &Doc<'_>, entity: Entity, run: &DigitRun<'_>) -> Option<&'st
             "bhtn",
             "bao hiem that nghiep",
             "bhxh",
+            "bao hiem ma",
+            "vssid dang nhap bang",
         ],
-        Entity::DriverLicense => &["bang", "license", "licence", "gp lai xe", "blx"],
+        Entity::DriverLicense => &["bang", "license", "licence", "gp lai xe", "blx", "dl"],
         Entity::BankAccount => &[
             "nhan tien qua",
             "nhan tien ve",
@@ -377,11 +384,16 @@ fn short_label(doc: &Doc<'_>, entity: Entity, run: &DigitRun<'_>) -> Option<&'st
             "ck qua",
             "ck cho",
             "ck toi",
+            "tknh",
         ],
         _ => return None,
     };
     let left = left_context(doc, run, 40);
     let label = strip_label_tail(left);
+    // `chốt sổ 7912345678`: chữ `so` ở đây không phải chữ đệm.
+    if entity == Entity::SocialInsurance && left.trim_end().ends_with("chot so") {
+        return Some("chot so");
+    }
     let written = |l: &str| {
         label
             .strip_suffix(l)
@@ -412,7 +424,8 @@ fn short_label(doc: &Doc<'_>, entity: Entity, run: &DigitRun<'_>) -> Option<&'st
                 .iter()
                 .any(|w| wide.contains(w))
         };
-        let of_its_own = *label == "blx" || *label == "gp lai xe";
+        let of_its_own =
+            *label == "blx" || *label == "gp lai xe" || *label == "dl" && left.ends_with(" no ");
         return (entity != Entity::DriverLicense || of_its_own || driving()).then_some(label);
     }
     match entity {
@@ -1264,12 +1277,12 @@ fn is_a_grouped_account(doc: &Doc<'_>, run: &DigitRun<'_>) -> bool {
     if ends(&["stk", "so tk", "so tai khoan", "tai khoan so"]) {
         return true;
     }
-    // Nhãn `TK` trơn thì phải có tên ngân hàng ngay sau.
+    // `vào 513 113 254 540 Techcombank`, và nhãn `TK` trơn: phải có tên ngân hàng ngay sau.
     let hi = super::floor_boundary(doc.text, doc.text.len().min(run.end + 24));
     let right = doc
         .folded(run.end..hi)
         .trim_start_matches([' ', '-', ',', '(', ';']);
-    ends(&["tk", "tai khoan"])
+    (ends(&["tk", "tai khoan"]) || run.groups.len() >= 3 && run.groups.iter().all(|&g| g == 3))
         && right
             .split(|c: char| !c.is_alphanumeric())
             .next()
@@ -1292,6 +1305,10 @@ fn bank_account(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     }
     let n = run.digits.len();
     if !(8..=16).contains(&n) {
+        return;
+    }
+    // `1900 545413`, `1800…`: tổng đài.
+    if n <= 10 && ["1900", "1800"].iter().any(|p| run.digits.starts_with(p)) {
         return;
     }
     if followed_by_currency(doc, run)
@@ -1367,6 +1384,18 @@ fn social_insurance(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     emit(out, f);
 }
 
+/// `Bằng lái mất rồi, tra lại số được không? Mình nhớ mang máng là 641162019560`: nhãn ở câu
+/// trước, giữa đó không có số nào.
+fn recalled_licence_number(doc: &Doc<'_>, run: &DigitRun<'_>) -> bool {
+    let left = left_context(doc, run, PARAGRAPH_WINDOW);
+    (left.ends_with(" la ") || left.ends_with(" la: "))
+        && ["bang lai", "giay phep lai xe", "gplx"]
+            .iter()
+            .filter_map(|l| left.rfind(l))
+            .max()
+            .is_some_and(|at| !left[at..].bytes().any(|b| b.is_ascii_digit()))
+}
+
 fn followed_by_a_licence_class(doc: &Doc<'_>, at: usize) -> bool {
     let hi = super::floor_boundary(doc.text, doc.text.len().min(at + 16));
     let rest = doc
@@ -1399,7 +1428,8 @@ fn driver_license(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     };
     let (mut b, note) = boost(doc, Entity::DriverLicense, run);
     // `bằng VN số 121111716751 hạng B2`: hạng xe đứng ngay sau số.
-    if b == 0.0 && followed_by_a_licence_class(doc, run.end) {
+    if b == 0.0 && (followed_by_a_licence_class(doc, run.end) || recalled_licence_number(doc, run))
+    {
         b = 0.20;
     }
     if b == 0.0 {
@@ -1505,7 +1535,7 @@ static YMD: LazyLock<Regex> =
 
 /// `15-Mar-1985`, `15 March 1985`.
 static DMY_ENGLISH: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(\d{1,2})[ \-]([A-Za-z]{3,9})[ \-,]{1,2}(\d{4})\b").unwrap());
+    LazyLock::new(|| Regex::new(r"^(\d{1,2})[ \-]?([A-Za-z]{3,9})[ \-,]{0,2}(\d{4})\b").unwrap());
 
 fn english_month(word: &str) -> Option<u32> {
     const MONTHS: [&str; 12] = [
@@ -1604,6 +1634,26 @@ pub(crate) fn plain_date(text: &str) -> Option<(usize, u32)> {
         return None;
     }
     let win = &text[..super::scan::floor_boundary(text, DATE_WINDOW.min(text.len()))];
+    // `20 tháng 11 năm 1992`, `12MAR1995`.
+    if head <= 2
+        && text[head..]
+            .trim_start_matches([' ', '-'])
+            .starts_with(char::is_alphabetic)
+    {
+        let (c, month) = match DMY_WORDS.captures(win) {
+            Some(c) => {
+                let month = c[2].parse().ok()?;
+                (c, month)
+            }
+            None => {
+                let c = DMY_ENGLISH.captures(win)?;
+                let month = english_month(&c[2])?;
+                (c, month)
+            }
+        };
+        let date = crate::validate::check_dob(c[1].parse().ok()?, month, c[3].parse().ok()?)?;
+        return Some((c.get(0)?.end(), date.year));
+    }
     let (c, day, year) = if head == 4 {
         (YMD.captures(win)?, 3, 1)
     } else {
@@ -2058,6 +2108,25 @@ fn short_birth_label(doc: &Doc<'_>, start: usize, whole_date: bool) -> bool {
         "ra" => before == Some("sinh"),
         // Gõ nhầm và viết tắt.
         "sih" | "nsinh" | "ngsinh" => true,
+        // `đẻ` bỏ dấu trùng `để`, `đề`.
+        "de" => crate::normalize::nfc_lower(&doc.text[lo..start]).contains("đẻ"),
+        // `D.O.B 14/08/1991`, `s.năm 1991`, `s/n 1991`.
+        "b" => before == Some("o") && words.next() == Some("d"),
+        "s" => left.ends_with("s.nam ") || left.ends_with("s.nam: "),
+        "n" => {
+            before == Some("s")
+                && left.trim_end_matches([' ', ':']).ends_with("s/n")
+                && (whole_date || is_a_past_year(doc, start))
+        }
+        // `mẹ em 1962, bố em 1960`, `con đầu 2012, con thứ 2015`.
+        "em" | "toi" | "minh" => {
+            !whole_date
+                && matches!(before, Some("me" | "bo" | "ba" | "cha" | "vo" | "chong"))
+                && stands_as_a_year(doc, start)
+        }
+        "dau" | "thu" | "ut" | "ca" | "hai" if matches!(before, Some("con" | "be")) => {
+            !whole_date && stands_as_a_year(doc, start)
+        }
         "sin" => before == Some("ngay"),
         // `tuổi Sửu, 1985`, `tuổi Giáp Tý 1984`.
         "ty" | "suu" | "dan" | "mao" | "thin" | "ngo" | "mui" | "than" | "dau" | "tuat" | "hoi" => {
@@ -2077,14 +2146,28 @@ fn short_birth_label(doc: &Doc<'_>, start: usize, whole_date: bool) -> bool {
         "sn" => {
             !whole_date
                 && left.trim_end_matches([' ', ':', '.']).ends_with("sn")
-                && doc
-                    .text
-                    .get(start..start + 4)
-                    .and_then(|y| y.parse::<u32>().ok())
-                    .is_some_and(|y| y + 5 <= crate::validate::current_year())
+                && is_a_past_year(doc, start)
         }
         _ => false,
     }
+}
+
+/// Bốn chữ số ở `start` là một năm đã qua ít nhất năm năm.
+fn is_a_past_year(doc: &Doc<'_>, start: usize) -> bool {
+    doc.text
+        .get(start..start + 4)
+        .and_then(|y| y.parse::<u32>().ok())
+        .is_some_and(|y| y + 5 <= crate::validate::current_year())
+}
+
+/// Như trên, và sau nó hết vế: `mẹ em 2000 cái bánh` là một số lượng.
+fn stands_as_a_year(doc: &Doc<'_>, start: usize) -> bool {
+    is_a_past_year(doc, start)
+        && doc.text[start + 4..]
+            .trim_start_matches(' ')
+            .chars()
+            .next()
+            .is_none_or(|c| matches!(c, ',' | '.' | ';' | ')' | '\n' | '\r'))
 }
 
 /// `BOT: cho em xin ngày sinh ạ⏎KH: 05/03/1988`: dòng trên hỏi, dòng này chỉ có câu trả lời.

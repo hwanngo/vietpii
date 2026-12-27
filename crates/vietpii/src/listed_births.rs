@@ -195,7 +195,10 @@ fn is_word(word: &str, want: &str) -> bool {
 
 /// Ngày đứng sát sau tên `found[person]`, nếu có.
 fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
-    let mut at = skip_gap(text, found[person].end)?;
+    let mut at = match skip_gap(text, found[person].end) {
+        Some(at) => at,
+        None => on_the_next_line(text, found[person].end)?,
+    };
     let mut next = person + 1;
     let mut vouched = false;
     let (word, after) = word_at(text, at);
@@ -258,6 +261,10 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
         let from = crate::recognizers::floor_boundary(text, at.saturating_sub(200));
         let line = text[from..at].rsplit('\n').next().unwrap_or("");
         vouched |= fold(&nfc_lower(line)).contains("sinh nhat");
+    }
+    if len == 4 && text[..at].ends_with(" (") {
+        vouched |= then_a_residence(&text[end..])
+            || text[end..].starts_with(')') && lists_guests(text, found[person].start);
     }
     let age = crate::validate::current_year().saturating_sub(year);
     let role = role_before(text, found[person].start);
@@ -370,6 +377,47 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
         listed,
         recent: year + 1 >= crate::validate::current_year(),
     })
+}
+
+/// `HOÀNG VĂN THÁI⏎14/08/1987⏎…`: ngày chiếm trọn dòng ngay dưới tên. Chỉ là chỗ để xét, các
+/// bằng chứng khác vẫn phải đủ.
+fn on_the_next_line(text: &str, end: usize) -> Option<usize> {
+    let rest = text[end..].strip_prefix('\r').unwrap_or(&text[end..]);
+    let line = rest.strip_prefix('\n')?;
+    let at = text.len() - line.len();
+    let (len, _) = crate::recognizers::plain_date(line)?;
+    line[len..]
+        .trim_start_matches([' ', '\r'])
+        .chars()
+        .next()
+        .is_none_or(|c| c == '\n')
+        .then_some(at)
+}
+
+/// `bị cáo Hoàng Văn Thái (1987, trú Quảng Ninh)`: sau năm là nơi ở hay nghề.
+fn then_a_residence(rest: &str) -> bool {
+    let Some(rest) = rest.strip_prefix(", ") else {
+        return false;
+    };
+    let (word, _) = word_at(rest, 0);
+    matches!(
+        nfc_lower(word).as_str(),
+        "trú" | "ngụ" | "quê" | "ở" | "hktt" | "tru" | "ngu" | "que"
+    )
+}
+
+/// Dòng đang nói về khách, vé, phòng: `Khách gồm Phạm Văn Hòa (1975) và Lý Thị Mai (1978)`.
+fn lists_guests(text: &str, at: usize) -> bool {
+    const GUESTS: &[&str] = &["khách", "vé", "đoàn", "phòng", "ghế", "tour"];
+    /// `vé phim`, `phòng tranh`: năm trong ngoặc là năm của tác phẩm.
+    const WORKS: &[&str] = &["phim", "tranh", "kịch", "nhạc", "lãm"];
+    let from = crate::recognizers::floor_boundary(text, at.saturating_sub(200));
+    let line = nfc_lower(text[from..at].rsplit('\n').next().unwrap_or(""));
+    let has = |list: &[&str]| {
+        line.split(|c: char| !c.is_alphanumeric())
+            .any(|w| list.contains(&w))
+    };
+    has(GUESTS) && !has(WORKS)
 }
 
 /// Một số điện thoại đã nhận ra bắt đầu ở `at` (dấu `+` thuộc về nó).
@@ -500,7 +548,15 @@ fn paper_at(text: &str, found: &[Finding], from: usize, at: usize) -> Option<usi
     {
         return PAPERS.contains(&f.entity).then_some(f.end);
     }
-    let b = &text.as_bytes()[at..];
+    let mut b = &text.as_bytes()[at..];
+    // `E 1603093`.
+    let spaced = usize::from(b.len() >= 9 && b[0].is_ascii_uppercase() && b[1] == b' ');
+    if spaced == 1 {
+        b = &b[1..];
+        return (b[1..8].iter().all(u8::is_ascii_digit)
+            && b.get(8).is_none_or(|c| !c.is_ascii_alphanumeric()))
+        .then_some(at + 9);
+    }
     (b.len() >= 8
         && b[0].is_ascii_uppercase()
         && b[1..8].iter().all(u8::is_ascii_digit)
