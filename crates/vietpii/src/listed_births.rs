@@ -159,6 +159,11 @@ pub(crate) fn add(text: &str, found: &mut Vec<Finding>, threshold: f32) {
 fn names_another_date(line: &str) -> bool {
     // `Đăng ký người phụ thuộc`: không phải ngày ký.
     let line = nfc_lower(line).replace("đăng ký", "");
+    // `nhan vien moi`: không phải `nhận`.
+    let line = line
+        .replace("nhan vien", "")
+        .replace("nhan su", "")
+        .replace("nhan khau", "");
     let folded = fold(&line);
     if folded.contains("ngay sinh") || folded.contains("nam sinh") {
         return false;
@@ -295,6 +300,10 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
                 | "va ten"
                 | "tên"
                 | "khách"
+                | "khai tên"
+                | "mẹ"
+                | "bố"
+                | "cha"
         )
     {
         vouched = true;

@@ -617,6 +617,18 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
                 && !NAME_MIDDLE_MARKERS.contains(&w[k - 1].folded)
                 && opens_a_new_field(&w[k..j])
                 // `BÀ TRẦN THỊ HOA Ở SỐ 18`. Chữ một ký tự không được tính là viết hoa toàn bộ.
+                // `CÔNG NHÂN LÒ VĂN HẶC BỊ NGÃ`: sang vị ngữ.
+                || matches!(w[k].raw, "BỊ" | "ĐÃ" | "ĐANG" | "ĐƯỢC" | "KHÔNG" | "NGHỈ" | "XIN")
+                    && k + 1 < j
+                    && w[k - 1].all_caps
+                    && !NAME_MIDDLE_MARKERS.contains(&w[k - 1].folded)
+                    && (k.saturating_sub(4).max(start)..k - 1).any(|t| {
+                        (surname_confidence_folded(w[t].folded, w[t].raw) >= 1.0
+                            || super::placed_names::is_rare_surname(&w[t]))
+                            && (t + 1..k - 1).all(|x| is_name_component(w, x))
+                            && (is_name_component(w, k - 1)
+                                || NAME_MIDDLE_MARKERS.contains(&w[k - 2].folded))
+                    })
                 || w[k].raw == "Ở"
                     && w[k - 1].all_caps
                     && (k.saturating_sub(3).max(start)..k).all(|t| is_name_component(w, t))

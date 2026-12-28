@@ -26,6 +26,8 @@ const INTRODUCING_PAIRS: &[(&str, &str)] = &[
     ("lái", "xe"),
     ("chủ", "xe"),
     ("chủ", "nhà"),
+    ("thẻ", "chính"),
+    ("thẻ", "phụ"),
     ("chủ", "hụi"),
     ("chủ", "nuôi"),
     ("người", "lái"),
@@ -313,7 +315,9 @@ pub(super) fn add(doc: &Doc<'_>, first: usize, out: &mut Vec<Finding>) {
             .or_else(|| super::anchored_names::name_at(doc, from))
             .or_else(|| super::full_names::name_at(doc, from))
             .or_else(|| cell_name_at(doc, from))
-            .or_else(|| woman_name_at(doc, from));
+            .or_else(|| woman_name_at(doc, from))
+            .or_else(|| told_name_at(doc, from))
+            .or_else(|| sibling_name_at(doc, from));
         from = match found {
             Some((to, finding)) => {
                 // Đã có một kết quả bao trọn chỗ này thì thôi.
@@ -379,6 +383,130 @@ fn whole_name(doc: &Doc<'_>, from: usize, to: usize, note: &str) -> Finding {
     .note(note.to_string())
 }
 
+/// Hai chữ đầu là một cụm quen, xét trên chữ trần.
+pub(crate) fn opens_with_a_common_pair(first: &str, second: &str) -> bool {
+    let opening = format!("{} {}", fold(first), fold(second));
+    PHRASE_HEADS.contains(&opening.as_str())
+}
+
+/// `khai sinh cho em gái Phương Thảo Nguyên`: sau một từ chỉ người thân, ba bốn chữ viết hoa đều hay
+/// dùng để đặt tên, dù chữ đầu không phải một cái họ quen.
+fn sibling_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
+    let w = doc.words;
+    if !w[from].name_shaped()
+        || from < 2
+        || !matches!(w[from - 1].folded, "gai" | "trai" | "ruot" | "re" | "dau")
+        || !matches!(w[from - 2].folded, "em" | "con" | "anh" | "chi" | "chau")
+        || !one_space_between(doc, from)
+    {
+        return None;
+    }
+    let mut to = from + 1;
+    while to < w.len()
+        && to - from < 5
+        && w[to].name_shaped()
+        && !w[to].has_digit
+        && one_space_between(doc, to)
+    {
+        to += 1;
+    }
+    let run = &w[from..to];
+    ((3..=4).contains(&run.len())
+        && run
+            .iter()
+            .all(|x| name_token_confidence_folded(x.folded, x.raw) >= 0.5)
+        && crate::data::GIVEN_NAMES.contains(run[run.len() - 1].folded))
+    .then(|| (to, whole_name(doc, from, to, "đứng sau từ chỉ người thân")))
+}
+
+/// `em trai ten dang khoi vi`, `em la vo nhat minh thu,`: gõ không dấu, đứng sau lời xưng tên. Họ
+/// nào cũng trùng một từ thường, nên phải đủ họ, đệm, tên và đúng vai cả ba.
+fn told_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
+    const SPEAKERS: &[&str] = &["em", "toi", "minh", "chau", "con", "anh", "chi"];
+    /// Xưng hô và từ trao nhận: cũng trùng từ thường, nên sau tên phải hết ý.
+    const CALLS: &[&str] = &[
+        "anh", "chi", "bs", "ong", "ba", "bac", "chu", "khach", "cho", "sep", "cua",
+    ];
+    /// `anh van dang lam`, `cho cao hon`: họ mà gõ không dấu là chữ của câu.
+    const COMMON_HEADS: &[&str] = &[
+        "chi", "anh", "em", "van", "co", "da", "dang", "ho", "cao", "ma", "chu", "do", "ta", "thi",
+        "ong", "ba", "con", "di", "se", "tu", "ve", "cong", "la", "y", "khong", "cho",
+    ];
+    /// Tiếng đệm cuối câu.
+    const PARTICLES: &[&str] = &[
+        "a", "nhe", "nha", "nhen", "oi", "voi", "nua", "ah", "nho", "di",
+    ];
+    let w = doc.words;
+    let head = &w[from];
+    if head.has_digit || head.name_shaped() || !head.raw.is_ascii() {
+        return None;
+    }
+    let prev = &w[from.checked_sub(1)?];
+    let named = prev.raw == "ten";
+    let told = prev.raw == "la"
+        && from > 1
+        && (SPEAKERS.contains(&w[from - 2].raw) || w[from - 2].raw == "ten");
+    let called = CALLS.contains(&prev.raw);
+    if !(named || told || called)
+        || called && COMMON_HEADS.contains(&head.raw)
+        || head.raw == "la"
+        || !one_space_between(doc, from)
+    {
+        return None;
+    }
+    let double = super::person::two_token_surname(w, from);
+    if !double && surname_confidence_folded(head.folded, head.raw) < 0.5 && !is_rare_surname(head) {
+        return None;
+    }
+    let mut to = from + 1;
+    while to < w.len()
+        && to - from < MAX_TOKENS
+        && !w[to].has_digit
+        && !w[to].name_shaped()
+        && w[to].raw.is_ascii()
+        && one_space_between(doc, to)
+        && (name_token_confidence_folded(w[to].folded, w[to].raw) >= 0.5
+            || double && to == from + 1)
+    {
+        to += 1;
+    }
+    let to = end_of_name(doc, from, to, true);
+    let to = to
+        - usize::from(
+            to - from > 3
+                && !double
+                && (w[to - 1].raw == "em" || PARTICLES.contains(&w[to - 1].raw)),
+        );
+    let len = to - from;
+    let run = &w[from..to];
+    if len < 3
+        || super::anchored_names::closes(doc, to) == Right::Word
+            && !(named && len <= 4)
+            && !w.get(to).is_some_and(|x| PARTICLES.contains(&x.raw))
+            && !opens_a_predicate(doc, to)
+        // Sau `ten` thì một trong hai vai là đủ.
+        || {
+            let given = crate::data::GIVEN_NAMES.contains(run[len - 1].folded);
+            let middle = double || crate::data::MIDDLE_NAMES.contains(run[1].folded);
+            !(given && middle || named && (given || middle))
+        }
+        || PHRASE_HEADS.contains(&format!("{} {}", head.folded, run[1].folded).as_str())
+        || super::person::opens_with_a_common_word(run)
+        || run
+            .windows(2)
+            .any(|p| opens_with_a_common_pair(p[0].folded, p[1].folded))
+        // Phân hữu cơ, chứ `phan huu` một mình thì thường là họ và đệm.
+        || run[0].folded == "phan" && run[1].folded == "huu" && run[2].folded == "co"
+        || preceded_by_address_cue(doc, run).is_some()
+    {
+        return None;
+    }
+    Some((
+        to,
+        whole_name(doc, from, to, "gõ không dấu, đứng sau lời xưng tên"),
+    ))
+}
+
 /// `cao thi ut hien`, `toi ten giap thi ngoc ly`: gõ không dấu, sau họ là `thi`. Đủ bốn chữ thì
 /// hiếm khi là gì khác, ba chữ thì phải đứng ngay sau `ten`.
 fn woman_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
@@ -407,7 +535,10 @@ fn woman_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     let named = from > 0 && w[from - 1].folded == "ten";
     let len = to - from;
     // `huy 1 ma thi lam sao`, `dat o tai do thi thoi han`: phải hết tên ở đó, hoặc sang vị ngữ.
-    let ends = super::anchored_names::closes(doc, to) != Right::Word || opens_a_predicate(doc, to);
+    let ends = super::anchored_names::closes(doc, to) != Right::Word
+        || opens_a_predicate(doc, to)
+        // `ck cho ngo thi bich hang 500k`.
+        || w.get(to).is_some_and(|x| x.has_digit);
     if !one_space_between(doc, from + 1)
         || !named && (!ends || matches!(head.folded, "ma" | "do" | "ky"))
         || len < if named { 3 } else { 4 }

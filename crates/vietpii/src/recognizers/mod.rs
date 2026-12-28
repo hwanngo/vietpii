@@ -19,6 +19,7 @@ mod full_names;
 pub(crate) mod pattern;
 mod person;
 mod placed_names;
+pub(crate) use placed_names::opens_with_a_common_pair;
 pub(crate) mod scan;
 
 use crate::context::Context;

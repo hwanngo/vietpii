@@ -193,6 +193,15 @@ pub(crate) fn add(
                     finding(doc, Entity::DateOfBirth, a, b).note("ngày sinh đọc bằng chữ")
                 }),
         );
+        births_by_topic(doc, runs, found, &mut new);
+        for (a, b) in years_of_a_family(doc, runs, found) {
+            if !new.iter().any(|f: &Finding| f.start < b && a < f.end) {
+                new.push(
+                    finding(doc, Entity::DateOfBirth, a, b)
+                        .note("năm sinh của từng người trong nhà"),
+                );
+            }
+        }
         new.extend(
             doc.words
                 .iter()
@@ -379,6 +388,19 @@ fn spoken_dates(doc: &Doc<'_>) -> Vec<(usize, usize)> {
             from += 1;
         }
         i = to;
+        // `em sinh năm chín mươi tám`.
+        if matches!(to - from, 2 | 3)
+            && doc.words[from + 1].folded == "muoi"
+            && doc
+                .folded(
+                    floor_boundary(doc.text, doc.words[from].start.saturating_sub(12))
+                        ..doc.words[from].start,
+                )
+                .ends_with("sinh nam ")
+        {
+            out.push((doc.words[from].start, doc.words[to - 1].end));
+            continue;
+        }
         // Đủ ngày tháng năm, hoặc một năm đọc bốn chữ như `một chín sáu lăm`.
         if to - from < 4 {
             continue;
@@ -416,4 +438,517 @@ fn a_year_in_k(doc: &Doc<'_>, w: &Word<'_>) -> bool {
         && ["sinh nam ", "nam sinh ", "nam sinh: ", " sn ", " sinh "]
             .iter()
             .any(|l| left.ends_with(l))
+}
+
+/// Đoạn văn đang nói về ngày sinh.
+const BIRTHS: &[&str] = &[
+    "khai sinh",
+    "chung sinh",
+    "ngay sinh",
+    "nam sinh",
+    "sinh ngay",
+    "sinh doi",
+    "sinh nhat",
+];
+
+/// `khai sinh … đúng là 06/09/2010 mà giấy ghi 09/06/2010`: chủ đề ở câu trước, còn ngày đứng sau
+/// một chữ dẫn giá trị hoặc sát một tên gọi. Cùng những cách viết hiếm khác của ngày sinh.
+fn births_by_topic(
+    doc: &Doc<'_>,
+    runs: &[DigitRun<'_>],
+    found: &[Finding],
+    new: &mut Vec<Finding>,
+) {
+    /// Chữ dẫn một giá trị.
+    const VALUES: &[&str] = &[
+        "ghi", "la", "thanh", "sang", "nham", "khai", "nhap", "dung", "phai",
+    ];
+    /// Ngày của một việc khác.
+    const EVENTS: &[&str] = &[
+        "cap", "ky", "nop", "hen", "han", "het", "kham", "lap", "giao", "nhan", "hop", "mat",
+        "cuoi", "vien", "hoc", "hon", "tiem", "tu", "truoc", "sau", "hieu", "lam", "dang", "to",
+    ];
+    /// Người trong nhà, đứng trước ngày của chính họ.
+    const KIN: &[&str] = &[
+        "con", "be", "chau", "vo", "chong", "me", "bo", "cha", "ba", "ong", "anh", "chi", "em",
+        "nhi", "gai", "trai", "ban", "nguoi", "dua", "minh",
+    ];
+    /// Người đứng trước `sinh 77`.
+    const WHO: &[&str] = &[
+        "ban", "anh", "chi", "em", "toi", "minh", "co", "chu", "bac", "chau", "vo", "chong", "me",
+        "bo",
+    ];
+    // Phần lớn con số đứng xa mọi chữ dưới đây, nên hỏi vị trí của chúng trước.
+    let cues: Vec<usize> = doc
+        .words
+        .iter()
+        .filter(|w| {
+            matches!(w.folded.len(), 2..=4)
+                && matches!(
+                    w.folded,
+                    "sinh" | "doi" | "tuoi" | "de" | "sn" | "be" | "chau"
+                )
+        })
+        .map(|w| w.start)
+        .collect();
+    if cues.is_empty() {
+        return;
+    }
+    for run in runs {
+        let n = run.digits.len();
+        if run
+            .left
+            .is_some_and(|c| !matches!(c, ' ' | '(' | '\n' | ':'))
+            || !(matches!(run.groups[0], 1 | 2) || matches!(n, 4 | 6) && run.raw.len() == n)
+        {
+            continue;
+        }
+        if cues
+            .get(cues.partition_point(|&c| c + 220 < run.start))
+            .is_none_or(|&c| c > run.end + 80)
+        {
+            continue;
+        }
+        let rest = &doc.text[run.start..];
+        let from = floor_boundary(doc.text, run.start.saturating_sub(220));
+        let left = doc.folded(from..run.start);
+        let mut before = words(left).rev();
+        let (last, second) = (before.next().unwrap_or(""), before.next().unwrap_or(""));
+        let mut push = |len: usize, note: &'static str| {
+            let end = run.start + len;
+            if free(found, run.start, end) {
+                new.push(finding(doc, Entity::DateOfBirth, run.start, end).note(note));
+            }
+        };
+        // `ban sinh 77, lay chong …`.
+        if n == 2 && run.raw.len() == 2 {
+            if last == "sinh"
+                && left.ends_with("sinh ")
+                && WHO.contains(&second)
+                && run.digits.as_str() >= "40"
+                && !matches!(rest.as_bytes().get(2..4), Some([b'/' | b'-' | b'.' | b',', d]) if d.is_ascii_digit())
+                && rest[2..]
+                    .chars()
+                    .next()
+                    .is_none_or(|c| matches!(c, ',' | '.' | ';' | ')' | '\n'))
+            {
+                push(2, "`sinh` và hai chữ số cuối của năm");
+                continue;
+            }
+            if let Some(len) = lunar_date(rest)
+                && ["ra doi", "chao doi", "sinh "].iter().any(|t| {
+                    left[floor_boundary(left, left.len().saturating_sub(24))..].contains(t)
+                })
+            {
+                push(len, "ngày sinh âm lịch");
+                continue;
+            }
+        }
+        let sentence = left.rsplit(['\n', '?', '!']).next().unwrap_or(left);
+        let kin = words(sentence).rev().take(3).any(|w| KIN.contains(&w));
+        let ends = |at: usize| {
+            rest[at..]
+                .chars()
+                .next()
+                .is_none_or(|c| matches!(c, ',' | '.' | ';' | ')' | '\n' | '\r'))
+        };
+        // `Em sinh tháng 3 năm 1998`, `bé sinh 5/2015`.
+        let lead = words(sentence).rev().find(|w| {
+            !matches!(
+                *w,
+                "thang" | "hoi" | "khoang" | "vao" | "ngay" | "mong" | "mung"
+            )
+        });
+        let born = lead == Some("sinh")
+            && ![
+                "hoc sinh",
+                "phat sinh",
+                "ve sinh",
+                "tuyen sinh",
+                "thi sinh",
+                "ho sinh",
+                "sinh sinh",
+            ]
+            .iter()
+            .any(|t| sentence.trim_end_matches(" thang ").trim_end().ends_with(t));
+        if born && let Some(len) = month_and_year(rest).or_else(|| short_worded_date(rest)) {
+            push(len, "tháng và năm sinh");
+            continue;
+        }
+        // `Em sn 97 ạ`: `SN 97 Lê Lợi` là số nhà.
+        if n == 2
+            && run.raw.len() == 2
+            && last == "sn"
+            && WHO.contains(&second)
+            && run.digits.as_str() >= "40"
+            && rest[2..]
+                .strip_prefix(' ')
+                .map_or(ends(2), |r| r.starts_with(char::is_lowercase))
+        {
+            push(2, "`sn` và hai chữ số cuối của năm");
+            continue;
+        }
+        // `Em tuổi Sửu 97`, `em đời 95`: `xe đời 95` là đời xe.
+        if n == 2
+            && run.raw.len() == 2
+            && run.digits.as_str() >= "40"
+            && ends(2)
+            && (last == "doi" && WHO.contains(&second)
+                || second == "tuoi" && ZODIAC.contains(&last))
+        {
+            push(2, "hai chữ số cuối của năm sinh");
+            continue;
+        }
+        // `Mai 04/3 là sinh nhật vợ em`, `sinh nhật chị Hoa là 20/10`: chỉ có ngày và tháng.
+        if let Some(len) = day_and_month(rest) {
+            let after = floor_boundary(doc.text, doc.text.len().min(run.start + len + 40));
+            let after = doc.folded(run.start + len..after);
+            let told = sentence.rfind("sinh nhat").map(|i| &sentence[i + 9..]);
+            let mine = |t: &str| {
+                words(t).any(|w| WHO.contains(&w) || KIN.contains(&w) || w == "sep")
+                    && !words(t).any(|w| matches!(w, "shop" | "quan" | "cong" | "cua" | "hang"))
+            };
+            if after
+                .trim_start()
+                .strip_prefix("la sinh nhat")
+                .is_some_and(mine)
+                || told.is_some_and(|t| {
+                    words(t).count() <= 5
+                        && !t.contains(|c: char| c.is_ascii_digit() || c == ',')
+                        && !words(t).any(|w| EVENTS.contains(&w))
+                        && mine(
+                            &sentence
+                                [floor_boundary(sentence, sentence.len().saturating_sub(40))..],
+                        )
+                })
+            {
+                push(len, "ngày và tháng của một sinh nhật");
+                continue;
+            }
+        }
+        // `mật khẩu là ngày sinh của em 120390`.
+        if n == 6
+            && run.raw.len() == 6
+            && !run.right.is_some_and(char::is_alphanumeric)
+            && sentence[floor_boundary(sentence, sentence.len().saturating_sub(24))..]
+                .contains("ngay sinh")
+            && crate::recognizers::plain_date(&format!(
+                "{}/{}/{}",
+                &run.digits[..2],
+                &run.digits[2..4],
+                &run.digits[4..]
+            ))
+            .is_some()
+        {
+            push(6, "ngày sinh viết liền sáu số");
+            continue;
+        }
+        // `Anh Tuấn (sinh 1987) và chị Hằng (1990)`, `cháu đầu sinh 2012, cháu thứ hai 2015`: cùng
+        // câu đã có ngày sinh của một người khác, viết cùng dạng.
+        if (n == 4 && run.raw.len() == 4 || n > 4) && ends(run.raw.len()) && kin {
+            let earlier = found[..found.partition_point(|f| f.start < run.start)]
+                .iter()
+                .rev()
+                .take_while(|f| f.end + 60 > run.start)
+                .find(|f| f.entity == Entity::DateOfBirth);
+            let year: Option<u32> = run.digits.parse().ok();
+            if n == 4
+                && earlier.is_some_and(|f| {
+                    f.end - f.start == 4 && !doc.text[f.end..run.start].contains('\n')
+                })
+                && year.is_some_and(|y| y + 2 <= crate::validate::current_year())
+                && year.and_then(crate::validate::check_birth_year).is_some()
+                && !words(sentence).rev().take(3).any(|w| EVENTS.contains(&w))
+            {
+                push(4, "cùng câu với năm sinh của người khác");
+                continue;
+            }
+        }
+        // `khai sinh ghi 1999 mà CCCD ghi 1998`, `sai năm sinh, 1989 chứ không phải 1998`.
+        if n == 4
+            && run.raw.len() == 4
+            && matches!(last, "ghi" | "la" | "phai" | "thanh")
+            && BIRTHS.iter().any(|t| sentence.contains(t))
+            && !words(sentence).rev().take(4).any(|w| EVENTS.contains(&w))
+            && is_a_birth_year(&run.digits)
+            && !run
+                .right
+                .is_some_and(|c| c.is_alphanumeric() || matches!(c, '/' | '-'))
+        {
+            push(4, "năm ghi trên giấy tờ, trong câu nói về năm sinh");
+            continue;
+        }
+        // `Bé Bông 03/02/2019, cân nặng 3,2kg`.
+        let small = matches!(second, "be" | "chau")
+            && doc.words[..doc.words.partition_point(|w| w.start < run.start)]
+                .last()
+                .is_some_and(|w| w.name_shaped() && run.start - w.end <= 2);
+        let Some((len, year)) = crate::recognizers::plain_date(rest) else {
+            continue;
+        };
+        let passage = left.rsplit("\n\n").next().unwrap_or(left);
+        // `Đã sinh con lúc 22 giờ 40 phút, ngày 16 tháng 6 năm 2024`.
+        let near = &passage[floor_boundary(passage, passage.len().saturating_sub(48))..];
+        let told = ["sinh con luc", "sinh ra", "nguoi me sinh"]
+            .iter()
+            .any(|t| near.contains(t))
+            || near.contains(" de ")
+                && kin_and_delivery(
+                    &doc.text[floor_boundary(doc.text, run.start.saturating_sub(48))..run.start],
+                );
+        if told && !near.contains('/') && !words(near).rev().take(2).any(|w| EVENTS.contains(&w)) {
+            push(len, "ngày sinh của đứa trẻ vừa nói tới");
+            continue;
+        }
+        let after = floor_boundary(doc.text, doc.text.len().min(run.start + len + 60));
+        let after = doc.folded(run.start + len..after);
+        let after = after.split('\n').next().unwrap_or(after);
+        // `xem tuổi: chồng 12/3/1990, vợ 5/6/1992`, `con lớn 12/3/2012 … khai sinh ở Huế`.
+        let visit = [
+            "kham",
+            "tiem",
+            "hen",
+            "luc",
+            "nhap vien",
+            "tai kham",
+            "co lich",
+        ]
+        .iter()
+        .any(|t| after.contains(t));
+        if small && !visit && ends(len)
+            || kin
+                && year < crate::validate::current_year()
+                && !words(sentence).rev().take(4).any(|w| EVENTS.contains(&w))
+                && [sentence, after].iter().any(|t| {
+                    t.contains("khai sinh") || t.contains("tuoi") || t.contains("ngay sinh")
+                })
+        {
+            push(
+                len,
+                "đứng sau người được nói tới, trong câu về tuổi hay khai sinh",
+            );
+            continue;
+        }
+        if year + 5 > crate::validate::current_year()
+            || !BIRTHS
+                .iter()
+                .any(|t| passage.contains(t) || after.contains(t))
+            || words(passage).rev().take(4).any(|w| EVENTS.contains(&w))
+                // `đổi từ 03/02/1999 thành 02/03/1999 trên khai sinh`.
+                && !(last == "tu" && ["thanh ", "sang "].iter().any(|t| after.trim_start().starts_with(t)))
+        {
+            continue;
+        }
+        let called = doc.words[..doc.words.partition_point(|w| w.start < run.start)]
+            .last()
+            .filter(|w| w.end + 1 == run.start)
+            .is_some_and(|w| w.name_shaped() && crate::data::GIVEN_NAMES.contains(w.folded));
+        if (VALUES.contains(&last) || last == "tu") && left.ends_with(' ')
+            || (last, second) == ("ngay", "cung")
+            || called
+        {
+            push(len, "cả đoạn đang nói về ngày sinh");
+        }
+    }
+}
+
+const ZODIAC: &[&str] = &[
+    "ty", "suu", "dan", "mao", "meo", "thin", "ngo", "mui", "than", "dau", "tuat", "hoi",
+];
+
+fn is_a_birth_year(digits: &str) -> bool {
+    digits.parse::<u32>().is_ok_and(|y| {
+        y < crate::validate::current_year() && crate::validate::check_birth_year(y).is_some()
+    })
+}
+
+/// `Bố: 1960. Mẹ: 1963.`, `đứa lớn 2012, đứa nhỏ 2015`: từ hai năm trở lên trên cùng một dòng, năm
+/// nào cũng đứng sát sau một người trong nhà.
+fn years_of_a_family(
+    doc: &Doc<'_>,
+    runs: &[DigitRun<'_>],
+    found: &[Finding],
+) -> Vec<(usize, usize)> {
+    const PEOPLE: &[&str] = &[
+        "bố",
+        "mẹ",
+        "ba",
+        "má",
+        "cha",
+        "vợ",
+        "chồng",
+        "con",
+        "đứa",
+        "cháu",
+        "bé",
+        "mình",
+        "em",
+        "anh",
+        "chị",
+        "bạn gái",
+        "bạn trai",
+        "ông",
+        "bà",
+    ];
+    /// `đứa lớn`, `cháu thứ hai`, `bố em`.
+    const TAILS: &[&str] = &[
+        " lớn",
+        " nhỏ",
+        " đầu",
+        " út",
+        " thứ hai",
+        " thứ ba",
+        " em",
+        " mình",
+        " tôi",
+        " cả",
+        " sau",
+    ];
+    let mut out = Vec::new();
+    let mut last: Option<(usize, usize)> = None;
+    for run in runs.iter().filter(|r| {
+        r.raw.len() == 4
+            && r.digits.len() == 4
+            && matches!(r.left, Some(' ' | '('))
+            && is_a_birth_year(&r.digits)
+    }) {
+        // Chữ sát trước năm, hỏi bằng dạng bỏ dấu cho rẻ.
+        let near = doc.words[..doc.words.partition_point(|w| w.start < run.start)].last();
+        if !near.is_some_and(|w| run.start - w.end <= 3 && !w.has_digit && w.folded.len() <= 5) {
+            continue;
+        }
+        let rest = &doc.text[run.end..];
+        let stops = rest
+            .trim_start_matches(' ')
+            .chars()
+            .next()
+            .is_none_or(|c| matches!(c, ',' | '.' | ';' | ')' | '\n' | '\r'))
+            || [" đứa ", " còn ", " và ", " mẹ ", " vợ "]
+                .iter()
+                .any(|t| rest.starts_with(t));
+        let lo = floor_boundary(doc.text, run.start.saturating_sub(28));
+        let left = nfc_lower(&doc.text[lo..run.start]);
+        let left = left
+            .rsplit('\n')
+            .next()
+            .unwrap_or("")
+            .trim_end_matches([' ', ':', '(']);
+        let left = TAILS
+            .iter()
+            .find_map(|t| left.strip_suffix(t))
+            .unwrap_or(left);
+        let person = PEOPLE.iter().any(|p| {
+            left.strip_suffix(p)
+                .is_some_and(|b| !b.ends_with(char::is_alphanumeric))
+        }) && !["cho ", "của ", "trả "].iter().any(|t| left.contains(t));
+        if !person || !stops {
+            continue;
+        }
+        if let Some((a, b)) = last
+            && run.start - b < 60
+            && !doc.text[b..run.start].contains('\n')
+        {
+            out.extend([(a, b), (run.start, run.end)]);
+        }
+        last = Some((run.start, run.end));
+    }
+    out.dedup();
+    out.retain(|&(a, b)| free(found, a, b));
+    out
+}
+
+/// `20/10` ở đầu `text`, không phải phần đầu của một ngày đủ ba thành phần.
+fn day_and_month(text: &str) -> Option<usize> {
+    let day = text.bytes().take(3).take_while(u8::is_ascii_digit).count();
+    let rest = text[day..].strip_prefix(['/', '-'])?;
+    let month = rest.bytes().take(3).take_while(u8::is_ascii_digit).count();
+    let after = &rest[month..];
+    (matches!((day, month), (1 | 2, 1 | 2))
+        && (1..=31).contains(&text[..day].parse::<u32>().ok()?)
+        && (1..=12).contains(&rest[..month].parse::<u32>().ok()?)
+        && !after.starts_with(|c: char| c.is_alphanumeric() || matches!(c, '/' | '-'))
+        && !after
+            .strip_prefix(['.', ','])
+            .is_some_and(|a| a.starts_with(|c: char| c.is_ascii_digit())))
+    .then_some(day + 1 + month)
+}
+
+/// `3 tháng 2 năm 99`, `03-Feb-99`: hai chữ số cuối của năm, sau chữ `sinh`.
+fn short_worded_date(text: &str) -> Option<usize> {
+    let mut at = 0;
+    let mut number = |most: usize, from: usize| {
+        let len = text[from..]
+            .bytes()
+            .take(most + 1)
+            .take_while(u8::is_ascii_digit)
+            .count();
+        (1..=most).contains(&len).then(|| {
+            at = from + len;
+            (text[from..at].parse::<u32>().unwrap_or(0), at)
+        })
+    };
+    let (day, end) = number(2, 0)?;
+    let from = [" tháng ", " thang "]
+        .iter()
+        .find(|t| text[end..].starts_with(**t))
+        .map(|t| end + t.len())?;
+    let (month, end) = number(2, from)?;
+    let from = [" năm ", " nam "]
+        .iter()
+        .find(|t| text[end..].starts_with(**t))
+        .map(|t| end + t.len())?;
+    let (year, end) = number(2, from)?;
+    ((1..=31).contains(&day)
+        && (1..=12).contains(&month)
+        && (year >= 40 || year <= crate::validate::current_year() % 100)
+        && end - from == 2)
+        .then_some(end)
+}
+
+/// `28 tháng Chạp năm 2021`: độ dài của ngày âm lịch ở đầu `text`.
+fn lunar_date(text: &str) -> Option<usize> {
+    let mut parts = text.split(' ');
+    let first = parts.next()?;
+    let day: u32 = first.parse().ok()?;
+    let (month, name) = (parts.next()?, parts.next()?);
+    let (word, year) = (parts.next()?, parts.next()?);
+    let digits = year.bytes().take_while(u8::is_ascii_digit).count();
+    ((1..=30).contains(&day)
+        && crate::normalize::fold(month) == "thang"
+        && matches!(crate::normalize::fold(name).as_str(), "gieng" | "chap")
+        && crate::normalize::fold(word) == "nam"
+        && digits == 4)
+        .then(|| first.len() + 4 + month.len() + name.len() + word.len() + digits)
+}
+
+/// `5/2015`, `3 năm 1998` ở đầu `text`.
+fn month_and_year(text: &str) -> Option<usize> {
+    let digits = text.bytes().take(3).take_while(u8::is_ascii_digit).count();
+    let month: u32 = text.get(..digits)?.parse().ok()?;
+    let rest = &text[digits..];
+    let gap = ["/", "-", " năm ", " nam "]
+        .iter()
+        .find(|g| rest.starts_with(**g))?;
+    let year = rest.get(gap.len()..gap.len() + 4)?;
+    let after = &rest[gap.len() + 4..];
+    (digits <= 2
+        && (1..=12).contains(&month)
+        && year.bytes().all(|b| b.is_ascii_digit())
+        && !after.starts_with(|c: char| c.is_alphanumeric() || c == '/')
+        && year
+            .parse()
+            .ok()
+            .and_then(crate::validate::check_birth_year)
+            .is_some())
+    .then_some(digits + gap.len() + 4)
+}
+
+/// `Chị đẻ bé ngày …`, `mẹ nó đẻ nó hôm …`. Bỏ dấu thì `đẻ` trùng `để`, `đề`.
+fn kin_and_delivery(left: &str) -> bool {
+    let left = nfc_lower(left);
+    let line = left.rsplit(['\n', '.']).next().unwrap_or(&left);
+    line.contains(" đẻ ")
+        && line
+            .split(' ')
+            .any(|w| matches!(w, "bé" | "nó" | "con" | "cháu" | "em"))
 }

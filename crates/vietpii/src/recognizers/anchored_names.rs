@@ -458,10 +458,11 @@ fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     }
     // `A-rất Víp`: họ viết tách bằng gạch nối.
     let hyphen = head.folded == "a" && &doc.text[head.end..w[from + 1].start] == "-";
+    let katu = hyphen || head.raw == "A" && w[from + 1].raw != "A";
     if !hyphen && !one_space(doc, from + 1) {
         return None;
     }
-    let surname = hyphen && matches!(w[from + 1].folded, "rat" | "lang" | "ting")
+    let surname = katu && matches!(w[from + 1].folded, "rat" | "lang" | "ting")
         || surname_confidence_folded(head.folded, head.raw) >= 0.5
         || two_token_surname(w, from);
     let rare = !surname && is_rare_surname(head);
@@ -525,6 +526,8 @@ fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
             && !w[to].has_digit
             && is_letters(&w[to])
             && !FIELD_WORDS.contains(&w[to].folded)
+            // `LÒ VĂN HẶC BỊ NGÃ`: sang vị ngữ.
+            && !(to - from >= 3 && matches!(w[to].raw, "BỊ" | "ĐÃ" | "ĐANG" | "ĐƯỢC"))
             && !opens_a_paper_label(w, to)
             && w[to].name_shaped() == head.name_shaped()
             // `Lưu Đăng Khanh GPLX 380…`: chữ viết tắt mở đầu trường sau.
@@ -760,7 +763,12 @@ fn side(doc: &Doc<'_>, to: usize) -> Right {
             .split(|c: char| !(c.is_ascii_digit() || c == '.'))
             .next()
             .is_some_and(|ip| ip.parse::<std::net::Ipv4Addr>().is_ok());
-        if passport || address {
+        // `tang bao phat, 16/5/01`: cả một ngày đứng sát tên.
+        let date = b.first().is_some_and(u8::is_ascii_digit)
+            && !next.starts_with("0 ")
+            && gap == 2
+            && super::numeric::plain_date(next).is_some_and(|(len, _)| len > 5);
+        if passport || address || date {
             return Right::Papers;
         }
     }

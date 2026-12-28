@@ -59,11 +59,18 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
   chị tra ấy, đây: 8…`), nhờ chủ đề của đoạn văn; và số tài khoản VietinBank kiểu `711A…`.
 - Nhận ngày sinh đọc bằng chữ (`sinh ngày hai mươi ba tháng bảy năm …`), `bé sinh năm 2k18`, `chào đời … ngày …`,
   và tên nữ gõ không dấu có `thi` (`toi ten giap thi ngoc ly`).
+- Nhận tên nhờ các mục bên cạnh: trong một danh sách hay bảng mà phần lớn mục đã là tên người, mục còn lại viết
+  cùng kiểu cũng là tên (`3. thổ đại hậu - 06/12/2007`). Nhận cả tên đứng ngay trước `sinh ngày …`, và tên gõ
+  không dấu sau lời xưng (`em trai ten dang khoi vi`).
+- Nhận ngày sinh khi cả đoạn đang nói về khai sinh hay tuổi (`giấy ghi 09/06/2010`), năm sinh của từng người trong
+  nhà (`Bố: 1960. Mẹ: 1963.`), tháng và năm (`sinh tháng 5/2015`), sinh nhật chỉ có ngày và tháng
+  (`04/3 là sinh nhật vợ em`), và các cách viết `sinh mồng 3 tháng 2`, `sinh khoảng năm 1945`, `đẻ … ngày`.
 - Nhận địa chỉ kiểu `Lô C38, khu dân cư Tân Tiến, …`, `K44/37 Lê Lợi, Sầm Sơn`, và địa chỉ gõ thường mở đầu bằng
   `thôn`, `xóm`, `ấp`.
 
 ### Sửa
 
+- Tên viết hoa toàn bộ không còn kéo theo chữ của câu (`TRẦN GIA HUY ĐÃ THANH TOÁN`).
 - Không còn nhận nhầm tiêu đề và nhãn (`DANH SÁCH LỚP`, `Ma OTP`, `Chánh Văn phòng`), tên trường đại học,
   tiểu học, tượng đài và danh sách tuyến đường thành tên người.
 - Không còn nhận nhầm tỉ số bóng đá, giờ tàu và câu `34 tỉnh, thành phố` thành địa chỉ, ngày hết hạn và năm

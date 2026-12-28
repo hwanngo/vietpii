@@ -1538,7 +1538,7 @@ static DMY: LazyLock<Regex> = LazyLock::new(|| {
 
 /// `1985-03-15` (ISO), kể cả khi giờ dính liền sau đó: `1985-03-15T00:00:00Z`.
 static YMD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(\d{4})[\-‐‑‒–](\d{1,2})[\-‐‑‒–](\d{1,2})").unwrap());
+    LazyLock::new(|| Regex::new(r"^(\d{4})[/.\-‐‑‒–](\d{1,2})[/.\-‐‑‒–](\d{1,2})").unwrap());
 
 /// `15-Mar-1985`, `15 March 1985`.
 static DMY_ENGLISH: LazyLock<Regex> =
@@ -2105,7 +2105,17 @@ fn short_birth_label(doc: &Doc<'_>, start: usize, whole_date: bool) -> bool {
         .skip_while(|w| {
             matches!(
                 *w,
-                "ngay" | "vao" | "hom" | "nam" | "la" | "on" | "year" | "date"
+                "ngay"
+                    | "vao"
+                    | "hom"
+                    | "nam"
+                    | "la"
+                    | "on"
+                    | "year"
+                    | "date"
+                    | "khoang"
+                    | "mong"
+                    | "mung"
             )
         });
     let (Some(last), before) = (words.next(), words.next()) else {
@@ -2302,6 +2312,6 @@ fn sinh_abuts(doc: &Doc<'_>, start: usize) -> bool {
     // chi phí: ngày đứng sau chúng không phải ngày sinh.
     !matches!(
         words.next().map(str::to_lowercase).as_deref(),
-        Some("hoc" | "học" | "noi" | "nơi" | "phat" | "phát" | "sinh")
+        Some("hoc" | "học" | "noi" | "nơi" | "phat" | "phát" | "sinh" | "tuyen" | "tuyển")
     )
 }
