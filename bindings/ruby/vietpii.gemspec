@@ -9,7 +9,7 @@ Gem::Specification.new do |spec|
   spec.summary = "Detect and redact personal data (PII) in Vietnamese text"
   spec.description = <<~TEXT
     Ruby bindings for vietpii, a Vietnamese PII detection library written in Rust.
-    Recognises 19 entity kinds — national ID, tax ID, passport, phone, email, bank
+    Recognises 20 entity kinds — national ID, tax ID, passport, phone, email, bank
     card and account numbers, licence plate, person names and addresses — with no
     model and no file access in the default configuration.
   TEXT
@@ -39,7 +39,7 @@ Gem::Specification.new do |spec|
     spec.platform = Gem::Platform.new(gem_platform)
   end
 
-  spec.files = Dir["lib/**/*.rb", "vendor/*", "README.md", "LICENSE-*"]
+  spec.files = Dir["lib/**/*.rb", "vendor/*", "README.md", "LICENSE-*", "NOTICE-THIRD-PARTY.txt"]
   spec.require_paths = ["lib"]
 
   spec.add_dependency "ffi", "~> 1.15"

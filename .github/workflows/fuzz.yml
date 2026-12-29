@@ -14,7 +14,7 @@ on:
         default: "10"
 
 # Bốn workflow này chỉ đọc. Khai rõ ra thay vì ăn theo mặc định của kho, vì
-# `quality.yml` cần `contents: write` và trần quyền là cài đặt chung cả kho —
+# `release.yml` cần `contents: write` và trần quyền là cài đặt chung cả kho —
 # nâng trần lên thì mọi workflow không khai gì sẽ được quyền ghi theo.
 permissions:
   contents: read
@@ -30,9 +30,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # cargo-fuzz cần nightly (sanitizer).
-      - uses: dtolnay/rust-toolchain@nightly
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@cargo-fuzz
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: nightly
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: cargo-fuzz
 
       # Giữ corpus giữa các lần chạy: fuzz bắt đầu lại từ số không mỗi lần sẽ chỉ
       # dò mãi phần nông nhất của không gian đầu vào.

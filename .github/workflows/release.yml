@@ -9,9 +9,13 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+# Mặc định chỉ đọc. Job nào cần hơn thì khai ngay tại job đó, để một bước dựng bị
+# chiếm không cầm được quyền phát hành hay quyền ghi vào kho.
+#
+# Không job nào ở đây dùng cache: cache là của cả kho, nên nội dung khôi phục có
+# thể do một lần chạy khác ghi ra, và nó sẽ đi thẳng vào gói phát hành.
 permissions:
-  contents: write
-  id-token: write   # trusted publishing của PyPI
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -20,23 +24,55 @@ jobs:
   check:
     name: pre-release checks · kiểm tra trước khi phát hành
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # đọc kết quả CI của commit
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      # Chạy tay (`workflow_dispatch`) thì không có tag nào để so: GITHUB_REF_NAME
-      # sẽ là tên nhánh. Trước đây bước này so thẳng và nên `workflow_dispatch`
-      # tuy có khai vẫn luôn chết ngay tại đây — tức là đúng lúc cần diễn tập
-      # nhất thì không diễn tập được, mà mọi bước publish lại không rút lại được.
-      - name: tag phải khớp version trong Cargo.toml
+        with:
+          fetch-depth: 0   # cần lịch sử để biết commit có nằm trên main không
+      - name: commit phải nằm trên main
         if: github.event_name != 'workflow_dispatch'
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF_NAME#v}"
-          ver=$(cargo metadata --no-deps --format-version 1 \
-                | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')
-          echo "tag=$tag cargo=$ver"
-          [ "$tag" = "$ver" ] || { echo "::error::tag $tag khác version $ver"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main \
+            || { echo "::error::$(git rev-parse HEAD) không nằm trên main"; exit 1; }
+      # Tag thường được đẩy ngay sau commit, lúc CI trên main còn đang chạy hoặc
+      # chưa kịp hiện ra, nên bước này đợi chứ không đòi xanh ngay. Lần chạy bị huỷ
+      # (có commit mới hơn đẩy lên main) cũng tính là chưa xanh: bấm chạy lại CI
+      # của đúng commit này rồi chạy lại job.
+      - name: CI của commit này phải xanh
+        if: github.event_name != 'workflow_dispatch'
+        timeout-minutes: 90
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          for wf in ci quality bindings; do
+            while :; do
+              state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf.yml/runs?head_sha=$sha&event=push" \
+                      --jq '.workflow_runs[0] | if . == null then "none" elif .status == "completed" then .conclusion else "running" end')
+              case "$state" in
+                success)      echo "ok: $wf"; break ;;
+                none|running) echo "$wf: $state, đợi 60 giây"; sleep 60 ;;
+                *)            echo "::error::$wf trên $sha: $state"; exit 1 ;;
+              esac
+            done
+          done
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      # Chạy tay (`workflow_dispatch`) thì không có tag nào để so: GITHUB_REF_NAME
+      # sẽ là tên nhánh. Khi đó chỉ kiểm các manifest có khớp nhau không.
+      - name: mọi manifest phải khớp tag
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            python3 .github/scripts/check_versions.py
+          else
+            python3 .github/scripts/check_versions.py "$GITHUB_REF_NAME"
+          fi
       - run: cargo test --workspace --features vietpii/serde,vietpii/parallel
       - name: chất lượng không được tụt
         run: |
@@ -64,12 +100,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: PyO3/maturin-action@v1
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           target: ${{ matrix.platform.target }}
           # abi3-py39: một wheel dùng được cho mọi Python >= 3.9.
           args: --release --out dist --manifest-path crates/vietpii-py/Cargo.toml
-          sccache: "true"
           manylinux: auto
       - uses: actions/upload-artifact@v7
         with:
@@ -82,7 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: PyO3/maturin-action@v1
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           command: sdist
           args: --out dist --manifest-path crates/vietpii-py/Cargo.toml
@@ -119,11 +154,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: PyO3/maturin-action@v1
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           target: ${{ matrix.platform.target }}
           args: --release --out dist --manifest-path crates/vietpii-llm-py/Cargo.toml
-          sccache: "true"
           manylinux: auto
       - uses: actions/upload-artifact@v7
         with:
@@ -136,7 +170,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: PyO3/maturin-action@v1
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           command: sdist
           args: --out dist --manifest-path crates/vietpii-llm-py/Cargo.toml
@@ -151,8 +185,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
       # Ghim bản wasm-pack, và cài bằng `install-action` chứ không phải
       # `jetli/wasm-pack-action`.
@@ -173,7 +208,7 @@ jobs:
       # cảnh báo runtime quá hạn ở mỗi lần chạy. Nâng phiên bản không chữa được —
       # v0.4.0 **là** bản mới nhất, kho đã bỏ hoang bốn năm. Kho này vốn đã dùng
       # install-action cho nextest và cargo-fuzz.
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: wasm-pack@0.15.1
       # Gọi build.sh, KHÔNG gõ lại lệnh wasm-pack ở đây: script còn sinh
@@ -190,7 +225,7 @@ jobs:
 
   publish-crates:
     name: crates.io
-    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg]
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg, java-jar]
     # Diễn tập (`workflow_dispatch`) dừng trước mọi việc công bố. Chỉ nới phép
     # so tag ở `check` là chưa đủ: khi đó lần chạy tay vẫn đi tới cổng duyệt
     # environment, và ai bấm Approve theo quán tính là phát hành thật từ nhánh,
@@ -200,29 +235,50 @@ jobs:
     environment: release
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
       # Ba crate có `publish = true`: vietpii, vietpii-cli, vietpii-llm. Chúng
-      # phụ thuộc nhau nên phải lên theo thứ tự; `--workspace` để Cargo tự xếp
-      # và tự đợi index, thay vì ghi tay thứ tự rồi quên crate mới như đã xảy ra.
+      # phụ thuộc nhau nên phải lên theo thứ tự; đưa cả ba vào một lệnh để Cargo tự
+      # xếp và tự đợi index, thay vì ghi tay thứ tự rồi quên crate mới như đã xảy ra.
       #
-      # Đây là chỗ DUY NHẤT còn dùng token, và chỉ vì crates.io bắt buộc:
-      # "initial publish requires an API token" — trusted publishing chỉ bật được
-      # cho crate ĐÃ có trên chợ. Sau khi 0.1.0 lên, khai Trusted Publishing cho
-      # TỪNG crate trong ba crate trên (owner hwanngo · repo vietpii · workflow
-      # release.yml · environment release), rồi thay hai dòng này bằng:
+      # Crate đã có đúng version trên chợ thì bỏ qua: crates.io không cho đẩy lại,
+      # nên không có bước này thì chạy lại một lần phát hành dở dang sẽ chết ở đây.
       #
-      #   - uses: rust-lang/crates-io-auth-action@v1
+      # Đây là chỗ DUY NHẤT còn dùng token. Cả ba crate đã có trên chợ nên chuyển
+      # sang trusted publishing được, nhưng phải khai trên crates.io trước, cho TỪNG
+      # crate (owner hwanngo · repo vietpii · workflow release.yml · environment
+      # release). Khai xong thì thêm `id-token: write` vào `permissions` của job,
+      # thêm bước dưới đây, đổi token của bước đẩy thành
+      # `${{ steps.auth.outputs.token }}`, rồi xoá secret CARGO_REGISTRY_TOKEN:
+      #
+      #   - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
       #     id: auth
-      #   - run: cargo publish --workspace
-      #     env:
-      #       CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-      #
-      # và xóa secret CARGO_REGISTRY_TOKEN khỏi kho.
-      - run: cargo publish --workspace --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"
+      - name: đẩy những crate chưa có trên crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          crates=$(cargo metadata --no-deps --format-version 1 | python3 -c '
+          import json, sys
+          for p in json.load(sys.stdin)["packages"]:
+              if p["publish"] != []:
+                  print(p["name"], p["version"])')
+          args=()
+          while read -r name ver; do
+            code=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' -A github-actions-release \
+                   "https://crates.io/api/v1/crates/$name/$ver")
+            case "$code" in
+              200) echo "$name $ver đã có, bỏ qua" ;;
+              404) echo "$name $ver chưa có"; args+=(-p "$name") ;;
+              *)   echo "::error::crates.io trả $code khi hỏi $name $ver"; exit 1 ;;
+            esac
+          done <<<"$crates"
+          [ ${#args[@]} -eq 0 ] || cargo publish "${args[@]}"
 
   publish-pypi:
     name: PyPI
-    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg]
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg, java-jar]
     # Diễn tập (`workflow_dispatch`) dừng trước mọi việc công bố. Chỉ nới phép
     # so tag ở `check` là chưa đủ: khi đó lần chạy tay vẫn đi tới cổng duyệt
     # environment, và ai bấm Approve theo quán tính là phát hành thật từ nhánh,
@@ -230,6 +286,9 @@ jobs:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: release
+    permissions:
+      id-token: write   # trusted publishing
+      contents: read
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -237,17 +296,21 @@ jobs:
           merge-multiple: true
           path: dist
       # Trusted publishing: không có token nào phải lưu trong secrets.
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist
+          skip-existing: true   # chạy lại thì bỏ qua file đã lên
 
   publish-pypi-llm:
     name: PyPI (vietpii-llm)
-    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg]
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg, java-jar]
     # Cùng lý do với `publish-pypi`: diễn tập không được chạm vào registry.
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: release
+    permissions:
+      id-token: write   # trusted publishing
+      contents: read
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -260,13 +323,14 @@ jobs:
       # án PyPI độc lập: nếu `vietpii` hỏng ở bước đẩy thì `vietpii-llm` vẫn
       # nên lên được, và ngược lại — nối chúng lại chỉ làm một sự cố ở gói này
       # lan sang gói kia, trong khi cái cần chặn là đẩy khi BẢN DỰNG còn thiếu.
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist
+          skip-existing: true   # chạy lại thì bỏ qua file đã lên
 
   publish-npm:
     name: npm
-    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg]
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg, java-jar]
     # Diễn tập (`workflow_dispatch`) dừng trước mọi việc công bố. Chỉ nới phép
     # so tag ở `check` là chưa đủ: khi đó lần chạy tay vẫn đi tới cổng duyệt
     # environment, và ai bấm Approve theo quán tính là phát hành thật từ nhánh,
@@ -370,7 +434,7 @@ jobs:
   # workflow, nên không chia sẻ lại được.
   publish-rubygems:
     name: RubyGems
-    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg]
+    needs: [check, wheels, sdist, wheels-llm, sdist-llm, npm-package, gem, nupkg, java-jar]
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: release
@@ -380,22 +444,21 @@ jobs:
     steps:
       # Cần checkout: bước đẩy chạy `bindings/ruby/ci/push_gems.sh` từ kho.
       - uses: actions/checkout@v7
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: "3.4"
       - uses: actions/download-artifact@v8
         with:
           name: gems
           path: gems
-      # Ghim TAG, không phải `@main`. README của action chỉ cho ví dụ `@main`,
-      # nhưng kho có tag thật và bài học `jetli/wasm-pack-action` ở trên nói rõ
-      # một ref trôi nổi hỏng thế nào trong một workflow không rút lại được.
-      # Không có tag `v2` trôi nổi, nên phải ghim bản cụ thể.
+      # README của action chỉ cho ví dụ `@main`. Đừng theo: bài học
+      # `jetli/wasm-pack-action` ở trên nói rõ một ref trôi nổi hỏng thế nào trong
+      # một workflow không rút lại được.
       #
       # `owner` chỉ cần khi đẩy một gem CHƯA TỒN TẠI qua pending trusted
       # publisher — đúng trường hợp này. Lấy ID ở trang Pending Trusted
       # Publishers của tài khoản RubyGems.
-      - uses: rubygems/configure-rubygems-credentials@v2.2.0
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
         with:
           owner: ${{ secrets.RUBYGEMS_OWNER_ID }}
       # Sáu lần `gem push` là sáu giao dịch; script lo thứ tự để một lần hỏng
@@ -451,10 +514,10 @@ jobs:
             builds: x86_64-pc-windows-msvc=windows-x64=vietpii_ffi.dll
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           targets: ${{ matrix.rust_targets }}
-      - uses: Swatinem/rust-cache@v2
       - name: dựng và thu thập
         shell: bash
         env:
@@ -519,7 +582,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: "3.4"
       - uses: actions/download-artifact@v8
@@ -565,7 +628,8 @@ jobs:
             runtimes/linux-arm64/native/libvietpii_ffi.so \
             runtimes/osx-x64/native/libvietpii_ffi.dylib \
             runtimes/osx-arm64/native/libvietpii_ffi.dylib \
-            runtimes/win-x64/native/vietpii_ffi.dll
+            runtimes/win-x64/native/vietpii_ffi.dll \
+            LICENSE-MIT LICENSE-APACHE NOTICE-THIRD-PARTY.txt
       - uses: actions/upload-artifact@v7
         with:
           name: nupkg
@@ -582,22 +646,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '22'
-      # KHÔNG dùng `cache: maven` của setup-java ở job đóng gói. Khoá nó sinh ra là
-      # `setup-java-<os>-maven-<hash pom.xml>`, giống hệt khoá của job `mvn test`
-      # — và cache là của cả kho, nên hai workflow cũng đụng nhau. Job test chạy
-      # nhanh hơn nên nó lưu trước, mà `mvn test` KHÔNG cần maven-jar-plugin;
-      # `actions/cache` thì không ghi đè khoá đã tồn tại, nên cache "đầy đủ" của
-      # job này không bao giờ được lưu. Kết quả: mọi lần đóng gói đều phải xin
-      # Central, và gặp 429 là đỏ. Đúng chuỗi đã làm rc.3 và hai commit sau đó đỏ.
-      #
-      # `restore-keys` còn chữa nốt nguyên nhân thứ hai: `pom.xml` đổi ở MỌI lần
-      # phát hành, nên khoá chính trượt đúng vào lúc tệ nhất. Tiền tố cho nó mượn
-      # lại repo của lần trước thay vì tải nguội từ đầu.
-      - uses: actions/cache@v6
-        with:
-          path: ~/.m2/repository
-          key: maven-package-${{ hashFiles('bindings/java/pom.xml') }}
-          restore-keys: maven-package-
+      # Không cache `~/.m2`, cùng lý do ghi ở đầu file. Cái giá là mỗi lần phát
+      # hành tải lại từ Central và có thể gặp 429; `mvn_retry.sh` ở dưới lo việc đó.
       - uses: actions/download-artifact@v8
         with:
           pattern: native-*
@@ -614,10 +664,7 @@ jobs:
       # Thử lại, vì bước này hỏng vì mạng chứ không vì mã.
       #
       # rc.3 chết ở đây với `status code: 429, Too Many Requests` khi tải
-      # `maven-jar-plugin`. Không phải xui ngẫu nhiên: `cache: maven` của
-      # setup-java khoá theo hash `pom.xml`, mà MỌI lần phát hành đều bơm
-      # version trong `pom.xml` — nên cache luôn trượt đúng ở lần chạy phát
-      # hành, buộc tải nguội toàn bộ từ Central, đúng lúc không được phép hỏng.
+      # `maven-jar-plugin`.
       #
       # Ở CI thường thì chỉ cần bấm chạy lại; ở đây thì không, vì các job
       # publish đứng sau cùng một cổng duyệt và một lần phát hành nửa vời không
@@ -632,6 +679,9 @@ jobs:
       - name: gom jar
         run: |
           set -euo pipefail
+          for f in LICENSE-MIT LICENSE-APACHE NOTICE-THIRD-PARTY.txt; do
+            test -f "bindings/java/target/classes/META-INF/$f" || { echo "::error::jar thiếu $f"; exit 1; }
+          done
           mkdir -p java-jar
           cp bindings/java/target/vietpii-*.jar java-jar/
           ls -l java-jar/
@@ -647,6 +697,8 @@ jobs:
             publish-rubygems, java-jar]
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # tạo release
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -672,12 +724,20 @@ jobs:
             *-*) pre="--prerelease"; echo "$GITHUB_REF_NAME là prerelease" ;;
             *)   echo "$GITHUB_REF_NAME là bản chính thức" ;;
           esac
-          gh release create "$GITHUB_REF_NAME" \
-            --title "$GITHUB_REF_NAME" \
-            --generate-notes \
-            $pre \
-            artifacts/wheels-*/* artifacts/llm-wheels-*/* \
-            artifacts/npm-pkg/*.wasm \
-            artifacts/java-jar/*.jar \
-            artifacts/gems/*.gem \
+          files=(
+            artifacts/wheels-*/* artifacts/llm-wheels-*/*
+            artifacts/npm-pkg/*.wasm
+            artifacts/java-jar/*.jar
+            artifacts/gems/*.gem
             artifacts/nupkg/*.nupkg
+          )
+          # Chạy lại khi release đã có: chỉ đẩy lại file, không tạo mới.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes \
+              $pre \
+              "${files[@]}"
+          fi

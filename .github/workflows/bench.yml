@@ -10,10 +10,17 @@ env:
   CARGO_TERM_COLOR: always
 
 # Bốn workflow này chỉ đọc. Khai rõ ra thay vì ăn theo mặc định của kho, vì
-# `quality.yml` cần `contents: write` và trần quyền là cài đặt chung cả kho —
+# `release.yml` cần `contents: write` và trần quyền là cài đặt chung cả kho —
 # nâng trần lên thì mọi workflow không khai gì sẽ được quyền ghi theo.
 permissions:
   contents: read
+
+# Mặc định của GitHub là `bash -e`, KHÔNG có pipefail: `lệnh | tee file` trả về mã
+# thoát của `tee`, nên lệnh hỏng mà bước vẫn xanh. Khai `shell: bash` thì GitHub
+# chạy `bash -eo pipefail`.
+defaults:
+  run:
+    shell: bash
 
 jobs:
   criterion:
@@ -21,8 +28,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       # Máy chạy CI dùng chung nên số tuyệt đối dao động; cái cần theo dõi là
       # **thay đổi tương đối** so với lần chạy trước trên cùng loại máy.

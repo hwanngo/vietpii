@@ -154,8 +154,11 @@ fuzz target="analyze" secs="60":
 # ------------------------------------------------------------- chất lượng
 
 # CI: quality.yml → job `đo chất lượng`
+# Dòng `set` trong thân là bắt buộc: thiếu pipefail thì `| tee` nuốt mã thoát.
 # Cổng chất lượng: đỏ nếu recall tụt quá 0,010 so với baseline đã commit.
 eval:
+    #!/usr/bin/env bash
+    set -euo pipefail
     cargo run --release -p vietpii-eval -- \
       -n 20000 --seed 42 \
       --json eval/current.json --md eval/current.md \

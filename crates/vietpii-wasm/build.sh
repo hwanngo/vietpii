@@ -13,6 +13,7 @@ wasm-pack build --release --target "$TARGET" --out-name vietpii
 # Trình duyệt và bundler đi nhánh "default", tức vietpii.js như cũ — thêm Node
 # không đổi gì ở phía trình duyệt.
 cp js/node.mjs pkg/node.mjs
+cp NOTICE-THIRD-PARTY.txt pkg/
 python3 - <<'PATCH'
 import json
 
@@ -23,7 +24,10 @@ with open("pkg/package.json", encoding="utf-8") as f:
 # một hành vi ngầm cho thứ mà **chỉ nhìn thấy sau khi đã phát hành** là cách
 # `0.1.0-rc.2` lên npm với một trang trống. Khai thẳng ra, để check_package.py
 # kiểm nó bằng đúng phép kiểm đang dùng cho mọi file khác.
-pkg["files"] = sorted(set(pkg.get("files", []) + ["node.mjs", "README.md"]))
+#
+# Giấy phép thì ngược lại: npm chỉ tự thêm `LICENSE` và `LICENSE.*`, không thêm
+# `LICENSE-MIT`, nên không kể tên là gói lên chợ không có giấy phép nào.
+pkg["files"] = sorted(set(pkg.get("files", []) + ["node.mjs", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE-THIRD-PARTY.txt"]))
 
 # Từ khoá: crates.io cho tối đa 5, npm không giới hạn. Gói npm chịu chung cái
 # trần ấy vì wasm-pack chép thẳng `keywords` của Cargo.toml sang — nên ở đây nó

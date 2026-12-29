@@ -26,6 +26,10 @@ fuzz/artifacts/
 /crates/vietpii-py/python/vietpii/*.pyd
 /crates/vietpii-py/python/vietpii/*.dylib
 /crates/vietpii-py/dist
+/crates/vietpii-llm-py/python/vietpii_llm/*.so
+/crates/vietpii-llm-py/python/vietpii_llm/*.pyd
+/crates/vietpii-llm-py/python/vietpii_llm/*.dylib
+/crates/vietpii-llm-py/dist
 
 # Marker của Spotlight trên macOS, 0 byte, không phải cấu hình dự án.
 .metadata_never_index

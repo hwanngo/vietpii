@@ -18,14 +18,23 @@ permissions:
   contents: read
   pull-requests: write
 
+# Mặc định của GitHub là `bash -e`, KHÔNG có pipefail: `lệnh | tee file` trả về mã
+# thoát của `tee`, nên lệnh hỏng mà bước vẫn xanh. Khai `shell: bash` thì GitHub
+# chạy `bash -eo pipefail`.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   eval:
     name: quality gate · đo chất lượng
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: chạy bộ đo
         run: |
@@ -39,8 +48,9 @@ jobs:
             --show-mistakes 15 | tee eval/current.txt
 
       - name: bình luận bảng F1 lên PR
-        if: github.event_name == 'pull_request'
-        uses: marocchino/sticky-pull-request-comment@v4
+        # Chạy cả khi cổng đỏ: đó là lúc người mở PR cần bảng này nhất.
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('eval/current.md') != '' }}
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
         with:
           header: vietpii-quality
           path: eval/current.md

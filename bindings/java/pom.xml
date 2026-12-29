@@ -59,6 +59,22 @@
   </dependencies>
 
   <build>
+    <!-- Khai `resources` là thay hẳn mặc định, nên phải kể lại src/main/resources:
+         đó là chỗ CI đổ thư viện native vào. -->
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>${project.basedir}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE-MIT</include>
+          <include>LICENSE-APACHE</include>
+          <include>NOTICE-THIRD-PARTY.txt</include>
+        </includes>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

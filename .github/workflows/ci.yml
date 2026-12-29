@@ -15,21 +15,46 @@ concurrency:
   cancel-in-progress: true
 
 # Bốn workflow này chỉ đọc. Khai rõ ra thay vì ăn theo mặc định của kho, vì
-# `quality.yml` cần `contents: write` và trần quyền là cài đặt chung cả kho —
+# `release.yml` cần `contents: write` và trần quyền là cài đặt chung cả kho —
 # nâng trần lên thì mọi workflow không khai gì sẽ được quyền ghi theo.
 permissions:
   contents: read
 
 jobs:
+  repo-files:
+    name: no tracked native binaries · không commit nhị phân
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Nhị phân dựng sẵn chỉ đúng cho một nền tảng và cũ đi mà không ai biết. Một
+      # file `.so` của vietpii-llm đã nằm trong kho như vậy, mang version rc.2.
+      - name: không có thư viện native nào được git theo dõi
+        run: |
+          set -euo pipefail
+          bad=$(git ls-files | grep -iE '\.(so|pyd|dylib|dll|a|lib|o|node|wasm|exe|jar|whl|gem|nupkg)$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::nhị phân đang được git theo dõi:"
+            echo "$bad"
+            exit 1
+          fi
+      # Mỗi gói mang bản sao riêng vì công cụ đóng gói chỉ nhìn thấy thư mục của nó.
+      - name: bản sao giấy phép khớp bản gốc
+        run: |
+          set -euo pipefail
+          git ls-files | { grep -E '/(LICENSE-MIT|LICENSE-APACHE|NOTICE-THIRD-PARTY\.txt)$' || true; } | while read -r f; do
+            cmp "$(basename "$f")" "$f" || { echo "::error::$f khác bản ở gốc kho"; exit 1; }
+          done
+
   fmt-clippy:
     name: fmt + clippy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --all --check
       # `ner` kéo theo onnxruntime nên không kiểm ở đây; job `ner-build` lo phần đó.
       - run: cargo clippy --workspace --all-targets --features vietpii/serde,vietpii/parallel
@@ -43,9 +68,13 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@nextest
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: nextest
       # Không dùng `--all-features`: nó bật `ner`, mà suy luận thật cần
       # libonnxruntime nạp động. Job `ner-build` lo phần đó riêng.
       - run: cargo nextest run --workspace --features vietpii/serde,vietpii/parallel --no-fail-fast
@@ -58,8 +87,10 @@ jobs:
       - uses: actions/checkout@v7
       # Phải khớp `rust-version` trong Cargo.toml. Lệch nhau nghĩa là tuyên bố
       # MSRV trong manifest là sai, và người dùng sẽ phát hiện ra thay cho CI.
-      - uses: dtolnay/rust-toolchain@1.85.0
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.85.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Cả ba crate có `publish = true` đều khai MSRV này, nên cả ba phải
       # được kiểm. Chỉ kiểm `vietpii` thì một API mới lọt vào `vietpii-llm`
       # sẽ không ai thấy, và manifest thành tuyên bố sai.
@@ -72,8 +103,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Lõi phải dựng được khi không bật gì: đó là điều WASM và môi trường hạn
       # chế dựa vào.
       - run: cargo build -p vietpii --no-default-features
@@ -83,7 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check
 
@@ -95,7 +128,7 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
-      - uses: obi1kenobi/cargo-semver-checks-action@v2
+      - uses: obi1kenobi/cargo-semver-checks-action@ca1782ea2c032f531b2c3fc696c447fa4962536d # v2.10
         with:
           package: vietpii
 
@@ -104,11 +137,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: pip install maturin pytest presidio-analyzer
       - run: maturin build --release --out dist
         working-directory: crates/vietpii-py
@@ -122,11 +157,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: pip install maturin pytest
       - run: maturin build --release --out dist
         working-directory: crates/vietpii-llm-py
@@ -153,10 +190,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Ghim bản wasm-pack, và cài bằng `install-action` chứ không phải
       # `jetli/wasm-pack-action`.
       #
@@ -176,7 +214,7 @@ jobs:
       # cảnh báo runtime quá hạn ở mỗi lần chạy. Nâng phiên bản không chữa được —
       # v0.4.0 **là** bản mới nhất, kho đã bỏ hoang bốn năm. Kho này vốn đã dùng
       # install-action cho nextest và cargo-fuzz.
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: wasm-pack@0.15.1
       # Những test này bắt loại lỗi chỉ xuất hiện trong wasm — ví dụ
@@ -205,8 +243,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Chỉ dựng và chạy test không cần mô hình: `ort` nạp động libonnxruntime,
       # nên suy luận thật cần thêm thư viện C mà CI không tải về.
       - run: cargo test -p vietpii --features ner --lib ner

@@ -21,7 +21,8 @@ def main() -> int:
         return 1
     pkg = json.loads(manifest.read_text(encoding="utf-8"))
 
-    for name in ("vietpii.js", "vietpii.d.ts", "vietpii_bg.wasm", "node.mjs"):
+    for name in ("vietpii.js", "vietpii.d.ts", "vietpii_bg.wasm", "node.mjs",
+                 "LICENSE-MIT", "LICENSE-APACHE", "NOTICE-THIRD-PARTY.txt"):
         if not (PKG / name).is_file():
             errors.append(f"thiếu file {name}")
         if name not in pkg.get("files", []):
