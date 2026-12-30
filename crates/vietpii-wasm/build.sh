@@ -6,6 +6,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 TARGET="${1:-web}"
+# `s` thay vì `3`: file nén nhỏ hơn khoảng 11%, quét chậm hơn khoảng 10%. Đặt ở đây chứ
+# không ở `[profile.release]`, để các gói khác vẫn dựng cho nhanh.
+export CARGO_PROFILE_RELEASE_OPT_LEVEL=s
 wasm-pack build --release --target "$TARGET" --out-name vietpii
 # Entry point cho Node, cộng bản đồ `exports` trỏ nó vào điều kiện "node".
 # wasm-pack không sinh được hai thứ này, và sửa tay pkg/ thì lần build sau mất.
