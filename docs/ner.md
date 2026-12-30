@@ -16,8 +16,8 @@ làm kết quả nhiễu hơn, chứ không làm mất những gì luật đã b
 
 ## Vì sao cả hai đều là tùy chọn, không phải mặc định
 
-Chế độ chỉ-luật đạt F1 **0,948** cho `PERSON` và **0,944** cho `ADDRESS` trên bộ
-viết tay (0,957 / 0,929 trên dữ liệu sinh) — vượt mục tiêu thiết kế 0,80. Và
+Chế độ chỉ-luật đạt F1 **0,956** cho `PERSON` và **0,956** cho `ADDRESS` trên bộ
+viết tay (0,989 / 0,999 trên dữ liệu sinh) — vượt mục tiêu thiết kế 0,80. Và
 nó:
 
 - chạy trong WebAssembly (ONNX Runtime thì không, không dễ; LLM thì càng không);
@@ -146,7 +146,7 @@ labels.txt         40 B
 Chép thiếu `model.onnx.data` thì `model.onnx` vô dụng. Và `.gitignore` phải chặn
 nó riêng: luật `/models/*.onnx` **không** khớp `model.onnx.data`.
 
-Mô hình chỉ học `PERSON` và `ADDRESS`. 15 thực thể còn lại đã được luật xử lý
+Mô hình chỉ học `PERSON` và `ADDRESS`. 18 thực thể còn lại đã được luật xử lý
 chính xác hơn và chắc chắn hơn; thêm chúng vào mô hình chỉ làm nhiễu.
 
 ## Dùng

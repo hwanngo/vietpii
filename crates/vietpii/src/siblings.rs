@@ -158,7 +158,7 @@ pub(crate) fn add(text: &str, runs: &[DigitRun<'_>], found: &mut Vec<Finding>, t
         .filter(|r| matches!(r.groups[0], 1 | 2) && text[..r.start].ends_with(", "))
         .filter(|r| {
             crate::recognizers::plain_date(&text[r.start..])
-                .is_some_and(|(len, y)| len > 5 && y + 15 <= crate::validate::current_year())
+                .is_some_and(|(len, y)| len > 5 && crate::validate::is_past_or_present(y + 15))
         })
         .filter_map(|r| name_before(text, r.start - 2, true))
         .collect();
@@ -527,7 +527,7 @@ fn reads_as_a_name(name: &str) -> bool {
         || foreign > 0 && words.len() >= 3 && !name.is_ascii()
         || words.len() >= 3
             && !name.is_ascii()
-            && crate::data::GIVEN_NAMES.contains(fold(words[words.len() - 1]).as_str())
+            && crate::data::is_given_name(fold(words[words.len() - 1]).as_str())
 }
 
 /// Họ trùng một từ thường.

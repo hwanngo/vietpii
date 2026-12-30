@@ -33,5 +33,5 @@
 // # Đồng thời
 //
 // Một [Engine] dùng được từ nhiều goroutine cùng lúc: nó chỉ đọc. [Redaction]
-// cũng vậy. Close thì không — đừng Close song song với lần dùng cuối.
+// cũng vậy. Close chờ các lệnh gọi đang chạy xong; gọi sau đó thì nhận [ErrClosed].
 package vietpii

@@ -1,6 +1,7 @@
 # Fine-tune mô hình NER cho vietpii
 
-Chế độ chỉ-luật đã đạt F1 0,957 (PERSON) và 0,931 (ADDRESS) trên bộ test tổng hợp.
+Chế độ chỉ-luật đã đạt F1 0,989 (PERSON) và 0,999 (ADDRESS) trên bộ test tổng hợp, 0,956 cho cả hai
+trên bộ viết tay.
 Mô hình thêm vào để xử lý những gì luật không thấy: tên không có trong từ điển,
 địa chỉ viết tự do, câu thiếu từ khóa dẫn.
 
@@ -9,7 +10,7 @@ Mô hình thêm vào để xử lý những gì luật không thấy: tên khôn
 ## Toàn bộ quy trình
 
 ```bash
-# 1. Sinh dữ liệu huấn luyện (tất cả đều tổng hợp, không có dữ liệu thật)
+# 1. Sinh dữ liệu huấn luyện (tất cả đều tổng hợp)
 cargo run --release -p vietpii-gen -- -n 200000 --seed 1 --bio -o data/train.jsonl
 cargo run --release -p vietpii-gen -- -n 20000  --seed 2 --bio -o data/dev.jsonl
 cargo run --release -p vietpii-gen -- -n 20000  --seed 3 --bio -o data/test.jsonl
@@ -47,8 +48,8 @@ Lựa chọn khác: `--base xlm-roberta-base` (MIT, không cần tách từ, n�
 
 ## Dữ liệu
 
-Toàn bộ do `vietpii-gen` sinh ra. Không dùng dữ liệu cá nhân thật, **kể cả dữ liệu
-đang công khai trên mạng**. Nhãn BIO lấy trực tiếp từ bộ sinh nên không có lỗi
+Toàn bộ do `vietpii-gen` sinh ra; tên người được ghép ngẫu nhiên từ từ điển họ, đệm,
+tên của `vietpii`. Nhãn BIO lấy trực tiếp từ bộ sinh nên không có lỗi
 gán nhãn tay.
 
 Hệ quả phải nói rõ: dữ liệu tổng hợp dễ hơn dữ liệu thật, nên điểm đo được sẽ

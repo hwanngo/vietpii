@@ -825,7 +825,12 @@ fn phone(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     }
 
     // Lấy cả dấu `+` vào span để văn bản đã che không còn `+` lơ lửng.
-    let plus_start = if had_plus { run.start - 1 } else { run.start };
+    // Giữa dấu cộng và con số có thể có ký tự ẩn.
+    let plus_start = if had_plus {
+        doc.text[..run.start].rfind('+').unwrap_or(run.start)
+    } else {
+        run.start
+    };
     // Và cả cặp ngoặc của mã vùng, cùng một lẽ: `(028) 3812 4477` che thành
     // `(028)` + mặt nạ thì dấu mở còn lơ lửng, mà `028` vẫn đọc được. Dãy chỉ
     // chứa `)` khi `scan` đã nối qua nó, và nó chỉ nối khi dãy mở bằng `(`.
@@ -1054,7 +1059,7 @@ fn national_id_and_personal_tax(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec
             run.raw,
             NAME,
         )
-        .note("từ 01/7/2025 MST cá nhân trùng số định danh cá nhân (TT 86/2024/TT-BTC)");
+        .note("từ 01/7/2025 MST cá nhân trùng số định danh cá nhân (TT 86/2024/TT-BTC, nay là TT 90/2026/TT-BTC)");
         for n in &notes {
             t = t.note(n.clone());
         }
@@ -1095,7 +1100,7 @@ fn company_tax(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         "MST doanh nghiệp 10 số"
     })
     .note("không phải dữ liệu cá nhân; mặc định không che")
-    .note("quy tắc kiểm tra theo TT 86/2024/TT-BTC chưa được cài: xem docs/verification.md");
+    .note("quy tắc kiểm tra mã số thuế chưa được cài: xem docs/verification.md");
     if let Some(x) = note {
         f = f.note(x);
     }
@@ -1422,7 +1427,7 @@ fn followed_by_a_licence_class(doc: &Doc<'_>, at: usize) -> bool {
 
 /// Số giấy phép lái xe: 12 chữ số, **bắt buộc có từ khóa**.
 ///
-/// Nguồn: TT 35/2024/TT-BGTVT. ⚠️ chưa đối chiếu bản gốc — xem
+/// Nguồn: TT 35/2024/TT-BGTVT, rồi TT 12/2025/TT-BCA (khoản 3 Điều 26). Xem
 /// `docs/verification.md`.
 ///
 /// GPLX dài đúng bằng số định danh cá nhân và mã số thuế cá nhân, và cấu trúc
@@ -1450,7 +1455,7 @@ fn driver_license(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         run.raw,
         NAME,
     )
-    .note("12 chữ số — độ dài theo TT 35/2024/TT-BGTVT");
+    .note("12 chữ số — độ dài theo TT 12/2025/TT-BCA");
     // Thông tư chỉ quy định độ dài. Cách chia các phần bên trong đến từ nguồn
     // thứ cấp, nên mọi tín hiệu dưới đây chỉ cộng điểm, không cái nào loại.
     if let Some(y) = info.exam_year {
@@ -1541,8 +1546,17 @@ static YMD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(\d{4})[/.\-‐‑‒–](\d{1,2})[/.\-‐‑‒–](\d{1,2})").unwrap());
 
 /// `15-Mar-1985`, `15 March 1985`.
-static DMY_ENGLISH: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(\d{1,2})[ \-]?([A-Za-z]{3,9})[ \-,]{0,2}(\d{4})\b").unwrap());
+static DMY_ENGLISH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^([0-9]{1,2})[ \-]?([A-Za-z]{3,9})[ \-,]{0,2}([0-9]{4})\b").unwrap()
+});
+
+/// Ngay sau `head` chữ số của `win` là tên một tháng tiếng Anh. Hỏi trước [`DMY_ENGLISH`].
+fn english_month_follows(win: &str, head: usize) -> bool {
+    let rest = win.get(head..).unwrap_or_default();
+    let rest = rest.strip_prefix([' ', '-']).unwrap_or(rest);
+    let word = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
+    english_month(&rest[..word]).is_some()
+}
 
 fn english_month(word: &str) -> Option<u32> {
     const MONTHS: [&str; 12] = [
@@ -1613,9 +1627,65 @@ fn ns_abuts(doc: &Doc<'_>, start: usize) -> bool {
 
 /// `15 tháng 3 năm 1985`, có dấu hoặc không: cách viết của giấy tờ hành chính.
 static DMY_WORDS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(\d{1,2}) *th[áa]\x{301}?ng *(\d{1,2})(?:,? *n[ăa]\x{306}?m *|, *)(\d{4})")
-        .unwrap()
+    Regex::new(
+        r"(?i)^([0-9]{1,2}) *th[áa]\x{301}?ng *([0-9]{1,2})(?:,? *n[ăa]\x{306}?m *|, *)([0-9]{4})",
+    )
+    .unwrap()
 });
+
+fn starts_with_th(s: &str) -> bool {
+    s.get(..2).is_some_and(|x| x.eq_ignore_ascii_case("th"))
+}
+
+fn is_date_mark(c: char) -> bool {
+    matches!(c, '/' | '.' | '-' | '\u{2010}'..='\u{2013}')
+}
+
+/// Ngày, tháng, năm và chỗ hết năm mà [`DMY`] đọc được, khi hai dấu ngăn giống nhau.
+///
+/// Gần như mọi con số ngắn của văn bản đi qua đây, nên đọc thẳng từng byte. Chữ số ngoài
+/// ASCII đứng sát sau năm thì mới phải hỏi lại biểu thức.
+fn day_month_year(win: &str) -> Option<(u32, u32, u32, usize)> {
+    let number = |at: usize, max: usize| {
+        let n = win.as_bytes()[at..]
+            .iter()
+            .take(max)
+            .take_while(|b| b.is_ascii_digit())
+            .count();
+        (n > 0).then(|| Some((win[at..at + n].parse::<u32>().ok()?, at + n)))?
+    };
+    let space = |at: usize| at + usize::from(win.as_bytes().get(at) == Some(&b' '));
+    let mark = |at: usize| {
+        let c = win[at..].chars().next()?;
+        is_date_mark(c).then(|| (c, at + c.len_utf8()))
+    };
+    let (day, at) = number(0, 2)?;
+    let (first, at) = mark(space(at))?;
+    let (month, at) = number(space(at), 2)?;
+    let (second, at) = mark(space(at))?;
+    let at = space(at);
+    let (year, end) = number(at, 5)?;
+    if first != second || !matches!(end - at, 2 | 4) {
+        return None;
+    }
+    let mut after = win[end..].chars();
+    let next = match after.next() {
+        Some('/' | '.' | '-') => after.next(),
+        other => other,
+    };
+    let closed = match next {
+        None => true,
+        Some(c) if c.is_ascii() => !c.is_ascii_digit(),
+        Some(c) => {
+            !c.is_numeric()
+                || DMY
+                    .captures(win)
+                    .and_then(|c| c.get(5))
+                    .is_some_and(|y| y.end() == end)
+        }
+    };
+    closed.then_some((day, month, year, end))
+}
 
 /// Dài nhất một ngày tháng chiếm: `15 tháng 03 năm 1985` = 22 byte, chừa dư.
 const DATE_WINDOW: usize = 28;
@@ -1647,12 +1717,18 @@ pub(crate) fn plain_date(text: &str) -> Option<(usize, u32)> {
             .trim_start_matches([' ', '-'])
             .starts_with(char::is_alphabetic)
     {
-        let (c, month) = match DMY_WORDS.captures(win) {
+        let in_words = starts_with_th(text[head..].trim_start_matches(' '))
+            .then(|| DMY_WORDS.captures(win))
+            .flatten();
+        let (c, month) = match in_words {
             Some(c) => {
                 let month = c[2].parse().ok()?;
                 (c, month)
             }
             None => {
+                if !english_month_follows(win, head) {
+                    return None;
+                }
                 let c = DMY_ENGLISH.captures(win)?;
                 let month = english_month(&c[2])?;
                 (c, month)
@@ -1661,18 +1737,14 @@ pub(crate) fn plain_date(text: &str) -> Option<(usize, u32)> {
         let date = crate::validate::check_dob(c[1].parse().ok()?, month, c[3].parse().ok()?)?;
         return Some((c.get(0)?.end(), date.year));
     }
-    let (c, day, year) = if head == 4 {
-        (YMD.captures(win)?, 3, 1)
-    } else {
-        (DMY.captures(win)?, 1, 5)
-    };
-    if head != 4 && c[2] != c[4] {
-        return None;
+    if head != 4 {
+        let (d, m, y, end) = day_month_year(win)?;
+        return Some((end, crate::validate::check_dob(d, m, full_year(y))?.year));
     }
+    let c = YMD.captures(win)?;
     let g = |i: usize| c[i].parse::<u32>().ok();
-    let month = if head == 4 { 2 } else { 3 };
-    let date = crate::validate::check_dob(g(day)?, g(month)?, full_year(g(year)?))?;
-    Some((c.get(day.max(year))?.end(), date.year))
+    let date = crate::validate::check_dob(g(3)?, g(2)?, full_year(g(1)?))?;
+    Some((c.get(3)?.end(), date.year))
 }
 
 /// Dòng trên chỉ gồm đúng nhãn ngày sinh, không dấu hai chấm: văn bản chép từ PDF và
@@ -1784,8 +1856,7 @@ fn at_christmas(doc: &Doc<'_>, start: usize) -> bool {
         let w = &doc.words[i];
         part(i)
             && !matches!(w.folded, "mua" | "dip" | "dem" | "le" | "ngay" | "tuan")
-            && (crate::data::surname_confidence_folded(w.folded, w.raw) > 0.0
-                || i > 0 && part(i - 1))
+            && (w.surname_confidence() > 0.0 || i > 0 && part(i - 1))
     });
     left.contains("giáng sinh") && !named
         || ["mua giang sinh", "dip giang sinh", "dem giang sinh"]
@@ -1844,20 +1915,11 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
     let win = &rest[..super::scan::floor_boundary(rest, DATE_WINDOW.min(rest.len()))];
 
     let parsed = (head <= 2)
-        .then(|| DMY.captures(win))
+        .then(|| day_month_year(win))
         .flatten()
-        .and_then(|c| {
-            if c.get(2).unwrap().as_str() != c.get(4).unwrap().as_str() {
-                return None; // `15/03-1985` không phải một ngày
-            }
-            let g = |i: usize| c.get(i).unwrap().as_str().parse::<u32>().ok();
-            Some((
-                crate::validate::check_dob(g(1)?, g(3)?, full_year(g(5)?))?,
-                c.get(5).unwrap().end(),
-            ))
-        })
+        .and_then(|(d, m, y, end)| Some((crate::validate::check_dob(d, m, full_year(y))?, end)))
         .or_else(|| {
-            (head == 4)
+            (head == 4 && win.get(4..).is_some_and(|r| r.starts_with(is_date_mark)))
                 .then(|| YMD.captures(win))
                 .flatten()
                 .and_then(|c| {
@@ -1869,9 +1931,9 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
                 })
         })
         .or_else(|| {
-            // Cổng rẻ: chỉ chạy mẫu khi ngay sau ngày là chữ `t`.
+            // Cổng rẻ: chỉ chạy mẫu khi ngay sau ngày là `th`.
             let after = doc.text[run.end..].trim_start_matches(' ');
-            if run.digits.len() > 2 || !after.starts_with(['t', 'T']) {
+            if run.digits.len() > 2 || !starts_with_th(after) {
                 return None;
             }
             let c = DMY_WORDS.captures(win)?;
@@ -1883,12 +1945,9 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         })
         .or_else(|| {
             // `15-Mar-1985`, trên hộ chiếu và biểu mẫu song ngữ.
-            let c = (head <= 2
-                && run
-                    .right
-                    .is_some_and(|c| c.is_alphabetic() || " -".contains(c)))
-            .then(|| DMY_ENGLISH.captures(win))
-            .flatten()?;
+            let c = (head <= 2 && english_month_follows(win, head))
+                .then(|| DMY_ENGLISH.captures(win))
+                .flatten()?;
             let g = |i: usize| c.get(i).unwrap().as_str().parse::<u32>().ok();
             Some((
                 crate::validate::check_dob(g(1)?, english_month(c.get(2)?.as_str())?, g(3)?)?,
@@ -1927,11 +1986,14 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
                 .map(|d| (d, 8))
         });
 
-    let (span_end, note) = match parsed {
-        Some((d, len)) => (
-            run.start + len,
-            format!("ngày sinh {:02}/{:02}/{}", d.day, d.month, d.year),
-        ),
+    // Lời giải thích chỉ viết ra khi đã chắc là nhận: phần lớn ngày tháng dừng trước đó.
+    enum Read {
+        Date(crate::validate::Dob),
+        Year(u32),
+        ShortYear,
+    }
+    let (span_end, read) = match parsed {
+        Some((d, len)) => (run.start + len, Read::Date(d)),
         // `Mùa Giáng sinh năm 2017`.
         None if at_christmas(doc, run.start) => {
             return;
@@ -1952,7 +2014,7 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
                 .ok()
                 .and_then(crate::validate::check_birth_year)
             {
-                Some(y) => (run.end, format!("năm sinh {y}")),
+                Some(y) => (run.end, Read::Year(y)),
                 None => return,
             }
         }
@@ -1965,7 +2027,7 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
             && !run.right.is_some_and(|c| c.is_alphanumeric() || c == '/')
             && run.digits.as_str() >= "30" =>
         {
-            (run.end, format!("năm sinh 19{}", run.digits))
+            (run.end, Read::ShortYear)
         }
         None => return,
     };
@@ -2064,7 +2126,11 @@ fn date_of_birth(doc: &Doc<'_>, run: &DigitRun<'_>, out: &mut Vec<Finding>) {
         &doc.text[start..span_end],
         NAME,
     )
-    .note(note)
+    .note(match read {
+        Read::Date(d) => format!("ngày sinh {:02}/{:02}/{}", d.day, d.month, d.year),
+        Read::Year(y) => format!("năm sinh {y}"),
+        Read::ShortYear => format!("năm sinh 19{}", run.digits),
+    })
     .note("ngày tháng chỉ là PII khi có từ khóa chỉ rõ đó là ngày sinh");
     if let Some(k) = kw {
         f = f.note(k);
@@ -2200,7 +2266,7 @@ fn is_a_past_year(doc: &Doc<'_>, start: usize) -> bool {
     doc.text
         .get(start..start + 4)
         .and_then(|y| y.parse::<u32>().ok())
-        .is_some_and(|y| y + 5 <= crate::validate::current_year())
+        .is_some_and(|y| crate::validate::is_past_or_present(y + 5))
 }
 
 /// Như trên, và sau nó hết vế: `mẹ em 2000 cái bánh` là một số lượng.
@@ -2234,16 +2300,16 @@ fn answers_a_birth_question(doc: &Doc<'_>, start: usize) -> bool {
     let from = super::floor_boundary(doc.text, nl.saturating_sub(120));
     let asked = doc.folded(from..nl);
     let asked = asked.trim_end().rsplit('\n').next().unwrap_or(asked);
-    [
-        "ngay sinh",
-        "nam sinh",
-        "sinh ngay",
-        "sinh nam",
-        "ngay thang nam sinh",
-    ]
-    .iter()
-    .any(|q| asked.contains(q))
-        && !asked.bytes().any(|b| b.is_ascii_digit())
+    !asked.bytes().any(|b| b.is_ascii_digit())
+        && [
+            "ngay sinh",
+            "nam sinh",
+            "sinh ngay",
+            "sinh nam",
+            "ngay thang nam sinh",
+        ]
+        .iter()
+        .any(|q| asked.contains(q))
 }
 
 /// `hai cháu sinh 12/03/2015 và 05/07/2018`.
@@ -2305,7 +2371,7 @@ fn sinh_abuts(doc: &Doc<'_>, start: usize) -> bool {
     let Some(last) = words.next() else {
         return false;
     };
-    if last.to_lowercase() != "sinh" {
+    if !last.eq_ignore_ascii_case("sinh") {
         return false;
     }
     // `nơi sinh` chỉ địa điểm, `học sinh`/`sinh viên` chỉ người, `phát sinh` chỉ
@@ -2314,4 +2380,38 @@ fn sinh_abuts(doc: &Doc<'_>, start: usize) -> bool {
         words.next().map(str::to_lowercase).as_deref(),
         Some("hoc" | "học" | "noi" | "nơi" | "phat" | "phát" | "sinh" | "tuyen" | "tuyển")
     )
+}
+
+#[cfg(test)]
+mod date_tests {
+    use super::*;
+
+    /// Bản đọc tay phải trả lời y như biểu thức, trên mọi cách ghép các mảnh dưới đây.
+    #[test]
+    fn reading_a_date_by_hand_agrees_with_the_pattern() {
+        let by_pattern = |win: &str| {
+            let c = DMY.captures(win)?;
+            let g = |i: usize| c[i].parse::<u32>().ok();
+            (c[2] == c[4]).then_some((g(1)?, g(3)?, g(5)?, c.get(5)?.end()))
+        };
+        let marks = ["/", " / ", "-", ".", "–", " –", "‐", "  /", "", "/ ", ","];
+        let ends = [
+            "", " ", "/", "-", ".", "/ ", "-x", "/1", "--", ".5", "a", "–", "1", " nữ", "٣", "½",
+            "/٣", "ế", "٣5", "٣٣",
+        ];
+        for day in ["1", "15", "031", "x", "٣", ""] {
+            for month in ["3", "12", "123", ""] {
+                for year in ["85", "1985", "198", "19855", "5", ""] {
+                    for a in marks {
+                        for b in marks {
+                            for end in ends {
+                                let win = format!("{day}{a}{month}{b}{year}{end}");
+                                assert_eq!(day_month_year(&win), by_pattern(&win), "{win:?}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

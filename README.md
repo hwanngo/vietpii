@@ -48,7 +48,7 @@ Trên bộ test tổng hợp 5 000 mẫu (đo ở `0.1.0-rc.5`), cả ba cấu h
 | Thực thể | Cách nhận | Che mặc định |
 |---|---|:--:|
 | `NATIONAL_ID` | 12 số, kiểm cấu trúc: mã tỉnh, thế kỷ+giới tính, năm sinh | ✓ |
-| `PERSONAL_TAX_ID` | từ 01/07/2025 trùng số định danh (TT 86/2024/TT-BTC) | ✓ |
+| `PERSONAL_TAX_ID` | từ 01/07/2025 trùng số định danh (TT 86/2024/TT-BTC, nay là TT 90/2026/TT-BTC) | ✓ |
 | `COMPANY_TAX_ID` | 10 hoặc 13 số, cần từ khóa | — |
 | `OLD_ID_CARD` | CMND 9 số, bắt buộc có từ khóa | ✓ |
 | `PASSPORT` | 1–2 chữ cái + 7 số, bắt buộc có từ khóa | ✓ |
@@ -60,8 +60,8 @@ Trên bộ test tổng hợp 5 000 mẫu (đo ở `0.1.0-rc.5`), cả ba cấu h
 | `BANK_ACCOUNT` | 8–16 số, cần từ khóa, loại số tiền | ✓ |
 | `SOCIAL_INSURANCE` | mã số BHXH 10 số, cần từ khóa | ✓ |
 | `HEALTH_INSURANCE` | thẻ BHYT 15 ký tự: mã đối tượng + mức hưởng + mã tỉnh + mã BHXH; nhận cả khi in cách nhóm | ✓ |
-| `LICENSE_PLATE` | TT 79/2024/TT-BCA, 20 ký hiệu seri + seri đặc biệt; nhận cả biển cũ 3 và 4 số còn lưu thông theo Điều 39 | ✓ |
-| `DRIVER_LICENSE` | GPLX 12 số theo TT 35/2024/TT-BGTVT; **dài đúng bằng CCCD** nên bắt buộc có từ khóa | ✓ |
+| `LICENSE_PLATE` | TT 79/2024/TT-BCA (mã địa phương theo TT 51/2025/TT-BCA), 20 ký hiệu seri + seri đặc biệt; nhận cả biển cũ 3 và 4 số còn lưu thông theo Điều 39 | ✓ |
+| `DRIVER_LICENSE` | GPLX 12 số (TT 12/2025/TT-BCA, trước đó là TT 35/2024/TT-BGTVT); **dài đúng bằng CCCD** nên bắt buộc có từ khóa | ✓ |
 | `DATE_OF_BIRTH` | ngày sinh, viết bằng số hay bằng chữ; **bắt buộc có từ khóa** vì ngày tháng tự nó không phải PII | ✓ |
 | `DEVICE_ID` | IMEI 15 số (kiểm Luhn); địa chỉ MAC, cả lối `aa:bb:…` lẫn lối Cisco `3c5a.b411.2233` | ✓ |
 | `PERSON` | từ điển họ/đệm/tên + ngữ cảnh; mô hình là tùy chọn | ✓ |
@@ -213,6 +213,15 @@ for _, f := range found {
 
 ### Java
 
+Chưa có trên Maven Central. Tải jar ở
+[Releases](https://github.com/hwanngo/vietpii/releases) rồi cài vào kho Maven của máy:
+
+```bash
+mvn install:install-file -Dfile=vietpii-0.1.0.jar
+```
+
+Sau đó khai như thường:
+
 ```xml
 <dependency>
   <groupId>io.github.hwanngo</groupId>
@@ -302,11 +311,11 @@ viết tay**:
 
 | | dữ liệu sinh (46 274 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,995 | **0,955** |
-| micro precision | 0,996 | 0,968 |
-| micro recall | 0,995 | **0,942** |
-| `PERSON` F1 | 0,986 | **0,956** |
-| `ADDRESS` F1 | 0,998 | **0,978** |
+| micro F1 | 0,996 | **0,955** |
+| micro precision | 0,996 | 0,967 |
+| micro recall | 0,996 | **0,944** |
+| `PERSON` F1 | 0,989 | **0,956** |
+| `ADDRESS` F1 | 0,999 | **0,956** |
 | thực thể có cấu trúc | 1,000 | **0,769–1,000** |
 
 **Văn bản chưa từng thấy thì thấp hơn.** Hai bộ mới, 140 văn bản và 326 nhãn, do một model AI
@@ -323,7 +332,7 @@ không thấy được thứ nó không biết. Khoảng cách nằm gần hết
 
 Đáng chú ý hơn cả: **thực thể có cấu trúc cũng tụt, và tụt mạnh hơn `PERSON`.**
 Trên dữ liệu sinh chúng đạt 1,000 vì bộ sinh viết chúng đúng khuôn; trên bộ viết
-tay thì `SOCIAL_INSURANCE` recall **0,769** và `DRIVER_LICENSE` **0,857**, vì văn
+tay thì `PERSONAL_TAX_ID` recall **0,625** và `SOCIAL_INSURANCE` **0,846**, vì văn
 bản thật viết chúng theo những cách mẫu không bắt. Precision của chúng vẫn
 **1,000**, nên **chúng bỏ sót chứ không báo bừa**. Đừng trích con số 0,999–1,000
 mà không nói nó là trên dữ liệu sinh.
@@ -487,18 +496,21 @@ web/demo            demo chạy trong trình duyệt
 
 ## Dữ liệu
 
-Toàn bộ dữ liệu huấn luyện và kiểm thử là **tổng hợp**. Không dùng dữ liệu cá
-nhân thật, **kể cả dữ liệu đang công khai trên mạng**. Số thẻ trong test là số
-thử nghiệm do chính tổ chức thẻ công bố.
+Văn bản huấn luyện và kiểm thử là **tổng hợp** hoặc viết tay với dữ liệu bịa. Số thẻ
+trong test là số thử nghiệm do chính tổ chức thẻ công bố.
+
+Từ điển tên có dùng một danh sách công khai chứa họ tên người thật (`uit_member.json` của
+duyet/vietnamese-namedb): chỉ rút âm tiết và số lần gặp, **không họ tên đầy đủ của ai nằm
+trong kho này**.
 
 ## Trạng thái
 
-0.1 đang làm. Chế độ chỉ-luật đã xong và có bộ đo. Chưa làm:
+0.1.0 đã phát hành. Chế độ chỉ-luật đã xong và có bộ đo. Còn lại:
 
 - **Chưa có mô hình NER nào được huấn luyện.** Đường suy luận ONNX và script
   fine-tune đã có ([`docs/ner.md`](docs/ner.md)), mô hình thì chưa. Đường LLM
   thì đã chạy thật ([`crates/vietpii-llm`](crates/vietpii-llm/README.md)).
-- Recall trên bộ viết tay còn **0,942**, chủ yếu ở các thực thể có cấu trúc viết
+- Recall trên bộ viết tay còn **0,944**, chủ yếu ở các thực thể có cấu trúc viết
   theo dạng mẫu không bắt ([`docs/evaluation.md`](docs/evaluation.md)).
 - Một số bảng tra cứu chưa đối chiếu văn bản gốc
   ([`docs/verification.md`](docs/verification.md)).

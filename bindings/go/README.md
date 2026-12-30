@@ -93,8 +93,8 @@ CGO_ENABLED=1 CC=aarch64-linux-gnu-gcc GOOS=linux GOARCH=arm64 go build ./...
 
 Dễ hơn nhiều là build **trong** môi trường đích: một container Linux cho bản
 Linux, một runner macOS cho bản macOS. Workflow
-[`bindings.yml`](../../.github/workflows/bindings.yml) làm đúng vậy — mỗi nền
-tảng một runner, không cross-compile gì.
+[`bindings.yml`](../../.github/workflows/bindings.yml) test binding Go
+đúng cách ấy, trên Linux và macOS.
 
 `CGO_ENABLED=0` thì package này không biên dịch được. Nếu bạn cần một binary
 hoàn toàn tĩnh không cgo thì vietpii không dùng được qua Go; hãy gọi nó như một

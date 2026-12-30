@@ -118,11 +118,15 @@ class TestRedact < Minitest::Test
 
   # Cái bẫy chính của API này, ghi xuống để không ai tin nhầm một cờ đơn lẻ.
   def test_fully_reversible_alone_does_not_mean_restore_is_correct
+    spellings = @engine.redact("Gọi 0912345678 hoặc +84912345678")
+    assert spellings.fully_reversible?, "cùng một số, nên giá trị vẫn lấy lại được"
+    refute spellings.byte_exact?, "nhưng cách viết thứ hai thì không"
+    refute spellings.restores_exactly?
+
     two = "Gọi 0912345678 hoặc 0987654321"
     r = @engine.redact(two, Vietpii::Operator.label)
-
-    assert r.fully_reversible?, "label đánh dấu mọi mục là khôi phục được"
-    refute r.byte_exact?, "nhưng hai số cùng thành <PHONE>"
+    refute r.fully_reversible?, "hai số khác nhau cùng thành <PHONE>"
+    refute r.byte_exact?
     refute r.restores_exactly?
     # Và đây là hậu quả cụ thể: số thứ hai biến mất.
     assert_equal "Gọi 0912345678 hoặc 0912345678", r.restore
@@ -190,6 +194,37 @@ class TestRedact < Minitest::Test
     tag = ->(s) { s[/<PHONE:([0-9a-f]+)>/, 1] }
     assert_equal tag.call(a.text), tag.call(b.text),
                  "cùng khóa thì cùng mã băm, nên đối chiếu được giữa bản ghi"
+  end
+
+  def test_other_encodings_are_converted_not_relabelled
+    text = "SDT 0912345678, email an@vd.vn"
+    ["UTF-16LE", "UTF-16", "Windows-1258"].each do |enc|
+      assert_equal "SDT <PHONE_1>, email <EMAIL_1>", @engine.redact(text.encode(enc)).text, enc
+      assert_equal 2, @engine.analyze(text.encode(enc)).size, enc
+    end
+    # BINARY không có mã để chuyển: coi byte là UTF-8, như khi đọc từ socket.
+    assert_equal @engine.redact(@text).text, @engine.redact(@text.b).text
+    assert_raises(ArgumentError) { @engine.redact("\xff".b) }
+    assert_raises(ArgumentError) { @engine.redact("\xff") }
+  end
+
+  def test_bad_operator_arguments_are_rejected
+    assert_raises(ArgumentError) { Vietpii::Operator.mask(keep_last: -1) }
+    assert_raises(ArgumentError) { Vietpii::Operator.hash(key: "") }
+    assert_raises(ArgumentError) { Vietpii::Operator.pseudonymize(key: "") }
+  end
+
+  def test_inspect_hides_the_key
+    refute_includes Vietpii::Operator.hash(key: "khoa-bi-mat").inspect, "khoa-bi-mat"
+  end
+
+  def test_analyze_is_linear
+    # Đếm lại từ đầu cho mỗi kết quả thì cỡ này mất hơn nửa phút.
+    text = "Chị Nguyễn Thị Hòa gọi 0912345678 nhé\n" * 16_000
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    last = @engine.analyze(text).last
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 10
+    assert_equal last.text, text[last.char_start...last.char_finish]
   end
 
   def test_reversible_flag_on_operators

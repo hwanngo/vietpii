@@ -2,9 +2,12 @@
 //!
 //! Dấu cách rộng-không chen giữa một số thẻ, chữ số fullwidth từ bộ gõ tiếng Nhật,
 //! chữ `O` thay số `0`, chữ có dấu và dấu xuống dòng bị JSON viết thành
-//! `\u1ed3`, `\n`: người đọc không thấy khác, còn mọi mẫu khớp trên văn bản gốc
+//! `\u1ed3`, `\n`, dấu thanh gõ tách rời chữ (NFD): người đọc không thấy khác, còn mọi mẫu khớp trên văn bản gốc
 //! thì trượt. Thay vì dạy từng recognizer, engine phân tích bản thường rồi trả vị trí
 //! về văn bản gốc. Văn bản không có gì để đổi thì chỉ tốn một lượt nhìn byte.
+
+use crate::normalize::is_mark;
+use unicode_normalization::UnicodeNormalization;
 
 /// Bản thường và đường về văn bản gốc.
 pub(crate) struct Plain {
@@ -40,26 +43,56 @@ impl Plain {
             let mut before = None;
             let mut resume = 0;
             let quoted = text.contains('"');
-            for (at, c) in text.char_indices() {
-                if at < resume {
+            // Chỗ hết dãy ký tự ẩn đang đi qua, và ký tự đứng ở đó.
+            let mut visible = (0, None);
+            while let Some(c) = text[resume..].chars().next() {
+                // Chép một lèo tới byte đầu tiên có thể mở đầu một ký tự phải đổi.
+                let b = text.as_bytes();
+                let run = b[resume..]
+                    .iter()
+                    .take_while(|b| !opens_special(**b))
+                    .count();
+                if run > 0 {
+                    let copied = &text[resume..resume + run];
+                    out.text.push_str(copied);
+                    before = copied.chars().next_back();
+                    resume += run;
                     continue;
                 }
+                let at = resume;
                 let end = at + c.len_utf8();
+                resume = end;
                 if c == '\\'
                     && let Some((letter, len)) = escaped(&text.as_bytes()[at..])
                     && (letter as u32 >= 0x80 || quoted || !in_a_path(text, at, at + len))
                 {
+                    resume = at + len;
+                    if is_mark(letter) && out.compose(letter, resume) {
+                        before = out.text.chars().next_back();
+                        changed = true;
+                        continue;
+                    }
                     out.jump(at, Some(len));
                     out.text.push(letter);
-                    resume = at + len;
                     out.jump(resume, None);
                     before = Some(letter);
                     changed = true;
                     continue;
                 }
+                if is_mark(c) && out.compose(c, end) {
+                    before = out.text.chars().next_back();
+                    changed = true;
+                    continue;
+                }
                 if is_droppable(c) {
-                    let after = text[end..].chars().find(|c| !is_droppable(*c));
-                    if !separates(before, after) {
+                    if end > visible.0 {
+                        let next = text[end..].char_indices().find(|(_, c)| !is_droppable(*c));
+                        visible = (
+                            next.map_or(text.len(), |(n, _)| end + n),
+                            next.map(|(_, c)| c),
+                        );
+                    }
+                    if !separates(before, visible.1) {
                         out.jump(end, None);
                         changed = true;
                         continue;
@@ -95,6 +128,29 @@ impl Plain {
         });
     }
 
+    /// Ghép một dấu rời, hết ở byte gốc `end`, vào chữ vừa chép. `false` khi không có chữ nào
+    /// dựng sẵn cho cặp ấy.
+    fn compose(&mut self, mark: char, end: usize) -> bool {
+        let Some(letter) = self.text.chars().next_back().filter(|c| c.is_alphabetic()) else {
+            return false;
+        };
+        let mut composed = [letter, mark].into_iter().nfc();
+        let (Some(whole), None) = (composed.next(), composed.next()) else {
+            return false;
+        };
+        let at = self.text.len() - letter.len_utf8();
+        let segment = self.segment_at(at);
+        let original = segment.original + (at - segment.plain);
+        self.text.truncate(at);
+        while self.segments.last().is_some_and(|s| s.plain > at) {
+            self.segments.pop();
+        }
+        self.jump(original, Some(end - original));
+        self.text.push(whole);
+        self.jump(end, None);
+        true
+    }
+
     fn segment_at(&self, plain: usize) -> &Segment {
         let i = self.segments.partition_point(|s| s.plain <= plain);
         &self.segments[i.saturating_sub(1)]
@@ -122,9 +178,7 @@ fn suspicious(b: &[u8]) -> (bool, bool) {
     const CHUNK: usize = 64;
     let (mut special, mut letter_o) = (false, false);
     for (n, chunk) in b.chunks(CHUNK).enumerate() {
-        let hit = chunk.iter().fold(false, |acc, &x| {
-            acc | (x == b'\\') | (x == 0xC2) | (x == 0xE2) | (x == 0xE3) | (x == 0xEF)
-        });
+        let hit = chunk.iter().fold(false, |acc, &x| acc | opens_special(x));
         let next = &b[(n * CHUNK + 1).min(b.len())..];
         let o = chunk.iter().zip(next).fold(false, |acc, (&x, &y)| {
             acc | ((x | 0x20 == b'o') & (y.wrapping_sub(b'0') < 10))
@@ -148,6 +202,12 @@ fn suspicious(b: &[u8]) -> (bool, bool) {
     (special, letter_o)
 }
 
+/// Byte đầu của mọi ký tự mà [`is_special`] nhận.
+#[inline(always)]
+fn opens_special(b: u8) -> bool {
+    (b == b'\\') | (b == 0xC2) | (b == 0xCC) | (b == 0xCD) | (b == 0xE2) | (b == 0xE3) | (b == 0xEF)
+}
+
 /// `b` mở đầu bằng một ký tự mà [`is_droppable`] hay [`halfwidth`] sẽ đụng tới.
 fn is_special(b: &[u8]) -> bool {
     if b[0] == b'\\' {
@@ -156,6 +216,8 @@ fn is_special(b: &[u8]) -> bool {
     matches!(
         b,
         [0xC2, 0xAD, ..]
+            | [0xCC, ..]
+            | [0xCD, 0x80..=0xAF, ..]
             | [0xE2, 0x80, 0x8B..=0x8F | 0xAA..=0xAE, ..]
             | [0xE2, 0x81, 0xA0..=0xA4, ..]
             | [0xE3, 0x80, 0x80, ..]
@@ -301,7 +363,7 @@ mod tests {
     #[test]
     fn the_byte_filter_agrees_with_the_char_rules() {
         for c in ('\u{80}'..='\u{ffff}').filter(|c| !('\u{ff00}'..='\u{ff7f}').contains(c)) {
-            let want = is_droppable(c) || halfwidth(c).is_some();
+            let want = is_droppable(c) || halfwidth(c).is_some() || is_mark(c);
             assert_eq!(
                 is_special(c.to_string().as_bytes()),
                 want,

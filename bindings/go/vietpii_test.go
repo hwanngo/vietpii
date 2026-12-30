@@ -2,6 +2,8 @@ package vietpii_test
 
 import (
 	"errors"
+	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -373,6 +375,72 @@ func BenchmarkAnalyze(b *testing.B) {
 	for b.Loop() {
 		if _, err := e.Analyze(text); err != nil {
 			b.Fatal(err)
+		}
+	}
+}
+
+// Cleanup từng giữ bản sao con trỏ và giải phóng nó lần nữa sau Close: chỉ lộ ra
+// khi GC chạy, nên test phải ép GC.
+func TestCloseThenGCFreesOnce(t *testing.T) {
+	e := engine(t)
+	for i := range 2000 {
+		r, err := e.Redact(text, vietpii.Pseudonymize(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = r.Close()
+		if i%20 == 0 {
+			runtime.GC()
+		}
+	}
+}
+
+func TestCloseWaitsForRunningCalls(t *testing.T) {
+	for range 200 {
+		e, err := vietpii.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := e.Redact(text, vietpii.Pseudonymize(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		run := func(f func() error) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if err := f(); err != nil && !errors.Is(err, vietpii.ErrClosed) {
+					t.Error(err)
+				}
+			}()
+		}
+		for range 4 {
+			run(func() error { _, err := e.Analyze(text); return err })
+			run(func() error { _, err := e.Redact(text, vietpii.Label()); return err })
+			run(func() error { _, err := r.Restore(); return err })
+			run(e.Close)
+			run(r.Close)
+		}
+		wg.Wait()
+	}
+}
+
+func TestOutOfRangeArgumentsAreRejected(t *testing.T) {
+	if r, err := engine(t).Redact(text, vietpii.Mask(-1, '*')); err == nil {
+		t.Errorf("Mask(-1) phải là lỗi, ra %q", r.Text)
+	}
+	if _, err := vietpii.NewWithOptions(vietpii.Options{Threshold: vietpii.Threshold(-0.5)}); err == nil {
+		t.Error("ngưỡng âm phải là lỗi, không phải mặc định")
+	}
+}
+
+func TestPrintingAnOperatorHidesTheKey(t *testing.T) {
+	op := vietpii.Hash([]byte("bi-mat"), 8)
+	plain := fmt.Sprintf("%+v", []byte("bi-mat"))
+	for _, format := range []string{"%v", "%+v", "%#v", "%s"} {
+		if s := fmt.Sprintf(format, op); strings.Contains(s, "bi-mat") || strings.Contains(s, plain) {
+			t.Errorf("%s in ra khóa: %s", format, s)
 		}
 	}
 }

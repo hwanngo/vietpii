@@ -86,7 +86,7 @@ pub fn inspect_national_id(digits: &str) -> Option<NationalIdInfo> {
     let birth_year = century.map(|c| (c - 1) * 100 + yy);
     let year_plausible = match birth_year {
         // Cho biên độ 1 năm vì `current_year` chỉ là xấp xỉ.
-        Some(y) => y <= super::current_year() + 1,
+        Some(y) => super::is_past_or_present(y.saturating_sub(1)),
         None => false,
     };
 

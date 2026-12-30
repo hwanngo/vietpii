@@ -20,6 +20,16 @@ import java.lang.foreign.ValueLayout;
  */
 public record Operator(Kind kind, int keepLast, int maskChar, byte[] key, int hashLength) {
 
+    /**
+     * @throws IllegalArgumentException nếu {@code keepLast} âm: tầng C đọc nó thành một số
+     *     khổng lồ, tức là giữ lại tất cả
+     */
+    public Operator {
+        if (keepLast < 0) {
+            throw new IllegalArgumentException("keepLast must not be negative: " + keepLast);
+        }
+    }
+
     /** Loại operator. Giá trị số khớp {@code VietpiiOperatorKind} của C ABI. */
     public enum Kind {
         /** Thay bằng nhãn loại, ví dụ {@code <PHONE>}. Khôi phục được. */

@@ -55,16 +55,20 @@ fn parse_tag(label: &str) -> Tag {
     if label.is_empty() || label == "O" || label == "o" {
         return Tag::Outside;
     }
-    let (prefix, rest) = match label.split_once(['-', '_']) {
-        Some(p) => p,
-        // Nhãn không có tiền tố BIO: coi như mở thực thể mới.
-        None => ("B", label),
+    // Nhãn không có tiền tố BIO: coi như mở thực thể mới. Hỏi trước, vì tên thực thể cũng có
+    // gạch dưới (`NATIONAL_ID`).
+    if let Ok(entity) = Entity::from_str(label) {
+        return Tag::Begin(entity);
+    }
+    let Some((prefix, rest)) = label.split_once(['-', '_']) else {
+        return Tag::Outside;
     };
     let Ok(entity) = Entity::from_str(rest) else {
         return Tag::Outside;
     };
     match prefix {
-        "B" | "b" => Tag::Begin(entity),
+        // `S`, `U`: thực thể gồm đúng một token.
+        "B" | "b" | "S" | "s" | "U" | "u" => Tag::Begin(entity),
         "I" | "i" | "E" | "e" | "L" | "l" => Tag::Inside(entity),
         _ => Tag::Outside,
     }
@@ -177,6 +181,20 @@ mod tests {
         assert_eq!(got[0].entity, Entity::Person);
         // Điểm là min, không phải trung bình.
         assert!((got[0].score - 0.91).abs() < 1e-6);
+    }
+
+    #[test]
+    fn labels_without_a_prefix_or_for_one_token_open_an_entity() {
+        for (label, entity) in [
+            ("NATIONAL_ID", Entity::NationalId),
+            ("PERSON", Entity::Person),
+            ("S-PERSON", Entity::Person),
+            ("U-DATE_OF_BIRTH", Entity::DateOfBirth),
+            ("B-NATIONAL_ID", Entity::NationalId),
+        ] {
+            assert_eq!(parse_tag(label), Tag::Begin(entity), "{label}");
+        }
+        assert_eq!(parse_tag("MISC"), Tag::Outside);
     }
 
     #[test]

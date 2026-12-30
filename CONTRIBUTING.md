@@ -63,7 +63,10 @@ Không có ngưỡng đỏ: đọc cột `đỉnh / vào` và so với bảng tr
 ## Dữ liệu
 
 **Không bao giờ thêm dữ liệu cá nhân thật vào kho này**, kể cả dữ liệu đang công
-khai trên mạng. Mọi dữ liệu test do `vietpii-gen` sinh ra. Cần một ca mới thì thêm
+khai trên mạng. Ngoại lệ duy nhất đã được chủ dự án cho phép là từ điển tên: âm tiết và số
+lần gặp rút từ một danh sách tên công khai, không giữ họ tên đầy đủ của ai (xem đầu
+`crates/vietpii/data/given_names.txt`). Dữ liệu test do `vietpii-gen` sinh ra hoặc viết tay
+với thông tin bịa. Cần một ca mới thì thêm
 mẫu câu vào `crates/vietpii-gen/src/templates.rs`, đừng dán một văn bản thật vào.
 
 Số thẻ trong test chỉ dùng số thử nghiệm do chính tổ chức thẻ công bố.
@@ -94,7 +97,7 @@ cargo +nightly fuzz run analyze -- -max_total_time=600
 ```
 
 Ba target canh những bất biến về span mà unit test không phủ hết — xem
-[`docs/fuzzing.md`](docs/fuzzing.md). CI chạy mỗi đêm. Khi fuzz tìm ra một ca,
+[`docs/fuzzing.md`](docs/fuzzing.md). Trên CI, fuzz chỉ chạy khi bấm tay. Khi fuzz tìm ra một ca,
 thêm nó thành unit test **trước khi** sửa.
 
 ## Hiệu năng

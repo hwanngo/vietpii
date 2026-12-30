@@ -35,8 +35,7 @@ internal static class Sample
 
     /// <summary>
     /// `Label` biến cả hai số thành cùng một nhãn, nên khôi phục lấy giá trị
-    /// đầu cho cả hai chỗ: số thứ hai MẤT HẲN. Ghi ra đây vì đây chính là lý do
-    /// `FullyReversible` một mình không đủ.
+    /// đầu cho cả hai chỗ: số thứ hai MẤT HẲN.
     /// </summary>
     internal const string TwoPhonesLabelled = "Gọi <PHONE> hoặc <PHONE>";
 

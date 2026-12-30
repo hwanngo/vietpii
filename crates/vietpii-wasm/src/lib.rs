@@ -24,8 +24,9 @@
 //! `start`/`end` chỉ đúng khi bạn làm việc trên `TextEncoder().encode(text)`.
 
 use serde::Serialize;
+use std::collections::HashMap;
 use std::str::FromStr;
-use vietpii::{Engine as Core, Entity, Finding, Operator};
+use vietpii::{Engine as Core, Entity, Finding, Mapping, Operator, Redaction};
 use wasm_bindgen::prelude::*;
 
 /// Một thực thể đã phát hiện, dạng object của JavaScript.
@@ -122,7 +123,16 @@ fn to_js<T: Serialize>(v: &T) -> Result<JsValue, JsError> {
 
 /// Trả về `Err(thông điệp)` chứ không phải `JsError`: `JsError::new` chỉ gọi được
 /// khi biên dịch cho wasm, nên phần logic này mới kiểm tra được bằng `cargo test`.
-fn operator(name: &str, key: Option<String>, keep_last: usize) -> Result<Operator, String> {
+fn operator(name: &str, key: Option<String>, keep_last: f64) -> Result<Operator, String> {
+    if key.as_deref() == Some("") {
+        return Err("the HMAC key must not be empty".to_string());
+    }
+    // Nhận `f64` chứ không phải `usize`: wasm-bindgen lặng lẽ đổi -1 thành 4294967295, tức
+    // "giữ lại tất cả". `contains` cũng loại NaN.
+    if !(0.0..=f64::from(i32::MAX)).contains(&keep_last) {
+        return Err(format!("keepLast is out of range: {keep_last}"));
+    }
+    let keep_last = keep_last as usize;
     Ok(match name {
         "label" => Operator::Label,
         "remove" => Operator::Remove,
@@ -234,6 +244,19 @@ impl Engine {
 
         let opts: Options = match options {
             Some(v) if !v.is_undefined() && !v.is_null() => {
+                // serde-wasm-bindgen chỉ hỏi những trường nó biết, nên `deny_unknown_fields`
+                // không bắt được `allow_list` viết nhầm cho `allowList`.
+                let given: HashMap<String, serde::de::IgnoredAny> =
+                    serde_wasm_bindgen::from_value(v.clone())
+                        .map_err(|e| JsError::new(&e.to_string()))?;
+                if let Some(name) = given
+                    .keys()
+                    .find(|k| !["entities", "threshold", "allowList"].contains(&k.as_str()))
+                {
+                    return Err(JsError::new(&format!(
+                        "unknown option: {name}; expected entities, threshold or allowList"
+                    )));
+                }
                 serde_wasm_bindgen::from_value(v).map_err(|e| JsError::new(&e.to_string()))?
             }
             _ => Options::default(),
@@ -278,12 +301,12 @@ impl Engine {
         text: &str,
         op: Option<String>,
         key: Option<String>,
-        keep_last: Option<usize>,
+        keep_last: Option<f64>,
     ) -> Result<JsValue, JsError> {
         let op = operator(
             op.as_deref().unwrap_or("pseudonymize"),
             key,
-            keep_last.unwrap_or(4),
+            keep_last.unwrap_or(4.0),
         )
         .map_err(|e| JsError::new(&e))?;
         let r = self.inner.redact(text, &op);
@@ -338,20 +361,24 @@ pub fn restore(
     }
     let rows: Vec<In> =
         serde_wasm_bindgen::from_value(mapping).map_err(|e| JsError::new(&e.to_string()))?;
-    // Nhãn dài trước, để `<PERSON_1>` không ăn mất `<PERSON_11>`.
-    let mut pairs: Vec<(String, String)> = rows
+    // Dùng chính `restore_in` của lõi: nó đi một lượt, nên giá trị vừa trả vào không bị đọc
+    // lại như một nhãn. Nó không nhìn tới loại và vị trí.
+    let mapping = rows
         .into_iter()
-        .filter(|r| r.restorable)
-        .map(|r| (r.placeholder, r.original))
+        .map(|r| Mapping {
+            placeholder: r.placeholder,
+            entity: Entity::Person,
+            original: r.original,
+            start: 0,
+            end: 0,
+            restorable: r.restorable,
+        })
         .collect();
-    pairs.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.0.cmp(&b.0)));
-    pairs.dedup_by(|a, b| a.0 == b.0);
-
-    let mut out = text.to_string();
-    for (ph, orig) in pairs {
-        out = out.replace(&ph, &orig);
-    }
-    Ok(out)
+    let text_only = Redaction {
+        text: String::new(),
+        mapping,
+    };
+    Ok(text_only.restore_in(text))
 }
 
 /// Mô tả mọi loại thực thể: nhãn, mô tả, mức nhạy cảm, có trong bộ mặc định.
@@ -411,8 +438,18 @@ mod tests {
 
     #[test]
     fn operator_names_are_validated() {
-        assert!(operator("label", None, 4).is_ok());
-        assert!(operator("hash", None, 4).is_err());
-        assert!(operator("khong-co", None, 4).is_err());
+        assert!(operator("label", None, 4.0).is_ok());
+        assert!(operator("hash", None, 4.0).is_err());
+        assert!(operator("khong-co", None, 4.0).is_err());
+    }
+
+    #[test]
+    fn an_empty_key_and_a_negative_tail_are_rejected() {
+        assert!(operator("hash", Some(String::new()), 4.0).is_err());
+        assert!(operator("pseudonymize", Some(String::new()), 4.0).is_err());
+        for n in [-1.0, f64::NAN, f64::INFINITY, 4_294_967_295.0] {
+            assert!(operator("mask", None, n).is_err(), "{n}");
+        }
+        assert!(operator("mask", None, 0.0).is_ok());
     }
 }

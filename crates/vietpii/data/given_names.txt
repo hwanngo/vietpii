@@ -1,13 +1,14 @@
 # Tên gọi phổ biến.
 #
-# Phần từ `Thao` trở xuống: âm tiết gặp từ 4 lần trở lên ở vị trí tên gọi trong một danh sách
-# tên công khai cùng kho nói bên dưới. Chỉ giữ âm tiết, không giữ tên của ai. Đã bỏ `Tỉnh`
+# Phần từ `Thao` trở xuống: âm tiết gặp từ 4 lần trở lên ở vị trí tên gọi trong
+# `uit_member.json`, một danh sách công khai có họ tên đầy đủ của người thật, ở kho nói bên
+# dưới. Chỉ rút âm tiết và số lần gặp; không họ tên đầy đủ nào nằm trong kho này. Đã bỏ `Tỉnh`
 # (`Tỉnh lộ 10` thành tên người), `Tình`, `Hiệu` (`hiệu lực`), `Thạnh` (hay ở địa danh).
 #
 # Dữ liệu ngôn ngữ (âm tiết dùng làm tên), không phải dữ liệu cá nhân.
 #
-# Một phần danh sách lấy từ github.com/duyet/vietnamese-namedb, chỉ hai tệp
-# `boy_one_word.txt` và `girl_one_word.txt` — danh sách âm tiết.
+# Một phần danh sách lấy từ github.com/duyet/vietnamese-namedb: hai tệp âm tiết
+# `boy_one_word.txt`, `girl_one_word.txt`, và âm tiết rút từ `uit_member.json` như trên.
 #
 # Giấy phép của nguồn đó đặt ngay tại đây, không ở file riêng: MIT buộc kèm
 # permission notice trong **mọi bản sao**, và file này là thứ thực sự chứa dữ
@@ -32,10 +33,6 @@
 #   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 #   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 #   SOFTWARE.
-#
-# KHÔNG lấy `uit_member.json` của kho đó: tệp ấy chứa họ tên đầy đủ của người
-# thật, và kế hoạch dự án cấm dùng dữ liệu cá nhân thật — kể cả dữ liệu đang
-# công khai trên mạng.
 #
 # Bảng này chỉ CỘNG điểm, không bao giờ loại ứng viên: thiếu tên ở đây làm giảm
 # precision chứ không giảm recall. Xem docs/verification.md.

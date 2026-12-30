@@ -1,6 +1,6 @@
 [package]
 name = "vietpii-gen"
-description = "Synthetic test and training data generator for vietpii. Uses no real personal data."
+description = "Synthetic test and training data generator for vietpii."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

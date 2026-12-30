@@ -103,7 +103,9 @@ lộ. Model trả về loại thực thể không được hỏi cũng bị bỏ
 rộng phạm vi của lần gọi.
 
 Model không trả lời được, trả rác, hay transport chết: coi như **không tìm thấy
-gì**. Một nguồn phụ trợ không được làm cả lần quét thất bại.
+gì**. Một nguồn phụ trợ không được làm cả lần quét thất bại. Muốn biết lần gọi gần nhất có
+hỏng không thì giữ lại `llm.last_error()` trước khi đưa `llm` cho engine, rồi gọi `.get()`
+sau khi quét; nó cũng báo khi văn bản vượt `max_input_bytes` nên không được gửi đi.
 
 ## Nó không tự bật
 

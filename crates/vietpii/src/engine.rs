@@ -307,6 +307,20 @@ impl Engine {
         // thì nhãn PHONE mới bị loại, dù COMPANY_TAX_ID không được báo ra.
         raw.retain(|f| f.score >= self.threshold_for(f.entity) && !f.is_empty());
         self.allow.drop_allowed(&mut raw);
+        if !self.entities.contains(&Entity::Email) {
+            // `0912345678@zalo.vn` khi chỉ cần số điện thoại: email không được báo ra thì
+            // cũng không được nuốt con số.
+            let mut phones: Vec<usize> = raw
+                .iter()
+                .filter(|f| f.entity == Entity::Phone)
+                .map(|f| f.start)
+                .collect();
+            phones.sort_unstable();
+            raw.retain(|f| {
+                let next = phones.partition_point(|at| *at < f.start);
+                f.entity != Entity::Email || phones.get(next).is_none_or(|at| *at >= f.end)
+            });
+        }
         let mut resolved = resolve_overlaps(raw);
         repeat_known_numbers(&runs, &mut resolved);
         if self.entities.contains(&Entity::Person) {
@@ -323,6 +337,10 @@ impl Engine {
         crate::topics::add(&doc, &runs, &mut resolved, |e| {
             self.entities.contains(&e).then(|| self.threshold_for(e))
         });
+        // Các bước thêm ở trên có thể lấn sang kết quả đứng cạnh.
+        if resolved.windows(2).any(|p| p[0].overlaps(&p[1])) {
+            resolved = resolve_overlaps(resolved);
+        }
         self.allow.drop_allowed(&mut resolved);
         resolved.retain(|f| self.entities.contains(&f.entity));
         resolved
@@ -359,7 +377,8 @@ impl Engine {
     /// Che theo một danh sách kết quả cho trước.
     ///
     /// Dùng khi muốn xem lại / chỉnh kết quả của [`Engine::analyze`] trước khi che.
-    /// Kết quả chồng lấn nhau sẽ bị bỏ bớt.
+    /// Kết quả chồng lấn nhau sẽ được tách ra; kết quả không trỏ vào một đoạn của `text`
+    /// thì bị bỏ qua.
     pub fn redact_findings(&self, text: &str, findings: &[Finding], op: &Operator) -> Redaction {
         let mut fs: Vec<Finding> = findings.to_vec();
         fs = resolve_overlaps(fs);
@@ -370,7 +389,7 @@ impl Engine {
         let mut cursor = 0usize;
 
         for f in &fs {
-            if f.start < cursor || f.end > text.len() {
+            if f.start < cursor || f.is_empty() || text.get(f.span()).is_none() {
                 continue;
             }
             out.push_str(&text[cursor..f.start]);

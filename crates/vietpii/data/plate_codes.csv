@@ -1,6 +1,6 @@
 # Ký hiệu địa phương (2 chữ số đầu) của biển số xe.
-# Nguồn: Thông tư 79/2024/TT-BCA (hiệu lực 01/01/2025), Phụ lục ký hiệu biển số.
-# verified: NO - chưa đọc được Phụ lục bản gốc (thuvienphapluat trả 403). Xem docs/verification.md.
+# Nguồn: Thông tư 79/2024/TT-BCA, Phụ lục 02, thay bằng Phụ lục 02 của Thông tư 51/2025/TT-BCA (01/07/2025).
+# verified: PARTIAL - tập mã khớp bản chép toàn văn của LuatVietnam, chưa đọc bản Công báo. Xem docs/verification.md.
 # Bảng này CHỈ dùng để tăng điểm tin cậy. Mọi mã 11-99 đúng định dạng vẫn được báo (ưu tiên recall).
 # Tên tỉnh là tên TRƯỚC sắp xếp 2025; biển đã cấp không bị đổi theo TT 79/2024.
 code,name
@@ -31,6 +31,7 @@ code,name
 36,Thanh Hóa
 37,Nghệ An
 38,Hà Tĩnh
+39,Đồng Nai
 40,Hà Nội
 41,Hồ Chí Minh
 43,Đà Nẵng

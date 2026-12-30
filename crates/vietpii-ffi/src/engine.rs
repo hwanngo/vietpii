@@ -110,6 +110,10 @@ pub extern "C" fn vietpii_operator_default() -> VietpiiOperator {
 /// `op.key[0..op.key_len]` phải đọc được nếu `key_len > 0`.
 unsafe fn read_operator(op: &VietpiiOperator) -> Result<Operator, String> {
     let key = if op.key_len == 0 {
+        // Có con trỏ mà dài 0 là một khóa rỗng, không phải "không có khóa".
+        if !op.key.is_null() {
+            return Err("the HMAC key must not be empty".into());
+        }
         None
     } else if op.key.is_null() {
         return Err("key là NULL nhưng key_len > 0".into());
@@ -120,6 +124,13 @@ unsafe fn read_operator(op: &VietpiiOperator) -> Result<Operator, String> {
     Ok(match op.kind {
         VietpiiOperatorKind::Label => Operator::Label,
         VietpiiOperatorKind::Remove => Operator::Remove,
+        // Số âm của Go hay Java thành một `size_t` khổng lồ, tức "giữ lại tất cả".
+        VietpiiOperatorKind::Mask if op.keep_last > i32::MAX as usize => {
+            return Err(format!(
+                "keep_last is out of range: {}",
+                op.keep_last as isize
+            ));
+        }
         VietpiiOperatorKind::Mask => Operator::Mask {
             keep_last: op.keep_last,
             ch: match op.mask_char {
@@ -231,7 +242,8 @@ pub unsafe extern "C" fn vietpii_engine_new(
             };
             b = b.allow_list(v);
         }
-        if opts.threshold >= 0.0 {
+        // NaN không phải số âm, nên phải tới tay lõi để bị từ chối.
+        if opts.threshold >= 0.0 || opts.threshold.is_nan() {
             b = b.threshold(opts.threshold);
         }
 
@@ -430,6 +442,24 @@ mod tests {
         let mut o = op(VietpiiOperatorKind::Pseudonymize);
         o.key_len = 4;
         assert!(unsafe { read_operator(&o) }.is_err());
+    }
+
+    #[test]
+    fn an_empty_key_is_rejected() {
+        for kind in [VietpiiOperatorKind::Hash, VietpiiOperatorKind::Pseudonymize] {
+            let mut o = op(kind);
+            o.key = b"".as_ptr();
+            assert!(unsafe { read_operator(&o) }.is_err());
+        }
+    }
+
+    #[test]
+    fn a_negative_keep_last_is_rejected() {
+        let mut o = op(VietpiiOperatorKind::Mask);
+        for n in [usize::MAX, -5_i32 as u32 as usize] {
+            o.keep_last = n;
+            assert!(unsafe { read_operator(&o) }.is_err(), "{n}");
+        }
     }
 
     #[test]

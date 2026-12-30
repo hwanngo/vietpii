@@ -124,6 +124,18 @@ class EngineTest {
     }
 
     @Test
+    @DisplayName("keepLast âm và ngưỡng ngoài [0, 1] bị từ chối")
+    void outOfRangeArgumentsAreRejected() {
+        assertThrows(IllegalArgumentException.class, () -> Operator.mask(-1, '*'));
+        for (float t : new float[] {-0.5f, 1.5f, Float.NaN}) {
+            EngineOptions options = EngineOptions.builder().threshold(t).build();
+            VietpiiException e =
+                    assertThrows(VietpiiException.class, () -> Engine.create(options).close());
+            assertEquals("BAD_THRESHOLD", e.statusName());
+        }
+    }
+
+    @Test
     @DisplayName("mask với maskChar 0 dùng dấu *")
     void maskCharZeroMeansStar() {
         try (Engine engine = Engine.create();

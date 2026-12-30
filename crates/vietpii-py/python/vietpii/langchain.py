@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 
 from . import Engine
 
@@ -42,6 +43,9 @@ class Anonymizer:
         self._session = key if key is not None else os.urandom(32)
         self._numbered: dict[str, str] = {}
         self._count: dict[str, int] = {}
+        # LangChain gọi song song (`batch`) trên cùng một đối tượng: hai luồng cùng cấp số
+        # thì hai người chung một nhãn, và khôi phục trả nhầm người.
+        self._lock = threading.Lock()
         #: nhãn -> giá trị gốc, tích lũy qua các lần gọi ``anonymize``.
         self.mapping: dict[str, str] = {}
 
@@ -51,14 +55,15 @@ class Anonymizer:
         raw = text.encode()
         taken = set(_LABEL.findall(text))
         out, done = [], 0
-        for m in r.mapping:
-            label = m["placeholder"]
-            if self._key is None:
-                label = self._number(label, m["entity"], taken)
-            # Lần đầu thấy nhãn nào thì giữ cách viết đó.
-            self.mapping.setdefault(label, m["original"])
-            out += [raw[done : m["start"]].decode(), label]
-            done = m["end"]
+        with self._lock:
+            for m in r.mapping:
+                label = m["placeholder"]
+                if self._key is None:
+                    label = self._number(label, m["entity"], taken)
+                # Lần đầu thấy nhãn nào thì giữ cách viết đó.
+                self.mapping.setdefault(label, m["original"])
+                out += [raw[done : m["start"]].decode(), label]
+                done = m["end"]
         out.append(raw[done:].decode())
         return "".join(out)
 
@@ -81,9 +86,10 @@ class Anonymizer:
 
     def reset(self) -> None:
         """Quên hết bí danh. Gọi khi chuyển sang một người dùng khác."""
-        self.mapping.clear()
-        self._numbered.clear()
-        self._count.clear()
+        with self._lock:
+            self.mapping.clear()
+            self._numbered.clear()
+            self._count.clear()
 
     def __repr__(self) -> str:
         return f"Anonymizer({len(self.mapping)} bí danh)"

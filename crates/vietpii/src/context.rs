@@ -9,8 +9,9 @@
 
 use crate::entity::Entity;
 use crate::normalize::Normalized;
-use aho_corasick::{AhoCorasick, MatchKind};
-use std::sync::LazyLock;
+use aho_corasick::{AhoCorasick, AhoCorasickKind, MatchKind};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{LazyLock, OnceLock};
 
 /// Một từ khóa ngữ cảnh: văn bản đã bỏ dấu, thực thể nó gợi ý, và trọng số.
 pub(crate) struct Keyword {
@@ -558,15 +559,58 @@ fn tail_keeps_meaning(text: &str, at: usize) -> bool {
         .all(|w| w.is_empty() || NEUTRAL.contains(&w))
 }
 
-static AC: LazyLock<AhoCorasick> = LazyLock::new(|| {
-    AhoCorasick::builder()
-        .match_kind(MatchKind::Standard) // cho phép khớp chồng lấn
-        // Mặc định là NFA gọn; bảng này nhỏ nên dựng thẳng DFA. Số đo ở
-        // `docs/performance.md`.
-        .kind(Some(aho_corasick::AhoCorasickKind::DFA))
-        .build(PATTERNS.0.iter())
-        .expect("bảng từ khóa dựng được")
-});
+// `Standard` cho phép khớp chồng lấn.
+static AC: LazyLock<Matcher> =
+    LazyLock::new(|| Matcher::new(MatchKind::Standard, PATTERNS.0.clone()));
+
+/// Một bảng từ khóa với hai máy tìm cho cùng một kết quả.
+///
+/// DFA quét nhanh nhất nhưng dựng lâu gấp ba NFA, nên tiến trình chỉ đọc vài câu (dòng
+/// lệnh, hàm serverless) trả giá mà không kịp hưởng. DFA chỉ được dựng khi đã đọc đủ nhiều.
+/// Số đo ở `docs/performance.md`.
+pub(crate) struct Matcher {
+    kind: MatchKind,
+    patterns: Vec<String>,
+    small: OnceLock<AhoCorasick>,
+    fast: OnceLock<AhoCorasick>,
+    read: AtomicUsize,
+}
+
+impl Matcher {
+    /// Số byte phải đọc trước khi DFA đáng dựng.
+    const WORTH_IT: usize = 128 * 1024;
+
+    pub fn new(kind: MatchKind, patterns: Vec<String>) -> Self {
+        Self {
+            kind,
+            patterns,
+            small: OnceLock::new(),
+            fast: OnceLock::new(),
+            read: AtomicUsize::new(0),
+        }
+    }
+
+    /// Máy tìm hợp với một văn bản dài `len` byte.
+    pub fn for_text(&self, len: usize) -> &AhoCorasick {
+        if let Some(fast) = self.fast.get() {
+            return fast;
+        }
+        if self.read.fetch_add(len, Ordering::Relaxed) + len >= Self::WORTH_IT {
+            self.fast.get_or_init(|| self.build(AhoCorasickKind::DFA))
+        } else {
+            self.small
+                .get_or_init(|| self.build(AhoCorasickKind::ContiguousNFA))
+        }
+    }
+
+    fn build(&self, kind: AhoCorasickKind) -> AhoCorasick {
+        AhoCorasick::builder()
+            .match_kind(self.kind)
+            .kind(Some(kind))
+            .build(&self.patterns)
+            .expect("bảng từ khóa dựng được")
+    }
+}
 
 /// Một lần từ khóa xuất hiện. Vị trí đã được ánh xạ về **văn bản gốc**, để mọi
 /// recognizer dùng chung một hệ toạ độ.
@@ -675,7 +719,7 @@ impl Context {
         let text = norm.text().as_bytes();
         let mut hits: Vec<Hit> = Vec::new();
         let mut glued: Vec<Hit> = Vec::new();
-        for m in AC.find_overlapping_iter(norm.text()) {
+        for m in AC.for_text(text.len()).find_overlapping_iter(norm.text()) {
             // Biên từ: không khớp giữa lòng một từ dài hơn. Từ khóa kết thúc
             // bằng dấu (`ten:`) thì không cần kiểm tra biên phải.
             // `pattern()` đánh số theo PATTERNS, không theo KEYWORDS: một từ
@@ -1054,6 +1098,29 @@ pub(crate) fn column_at(spans: &[std::ops::Range<usize>], at: usize) -> Option<u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Văn bản ngắn và dài đi qua hai máy tìm khác nhau, nên chúng phải khớp y như nhau.
+    #[test]
+    fn both_automata_find_the_same_keywords_in_the_same_order() {
+        let text: String = KEYWORDS
+            .iter()
+            .flat_map(|k| [k.text, " ", k.text, "_"])
+            .collect();
+        for kind in [MatchKind::Standard, MatchKind::LeftmostLongest] {
+            let m = Matcher::new(kind, PATTERNS.0.clone());
+            let find = |ac: &AhoCorasick| {
+                let hit = |m: aho_corasick::Match| (m.pattern().as_usize(), m.start(), m.end());
+                match kind {
+                    MatchKind::Standard => ac.find_overlapping_iter(&text).map(hit).collect(),
+                    _ => ac.find_iter(&text).map(hit).collect::<Vec<_>>(),
+                }
+            };
+            let short = find(m.for_text(1));
+            assert!(m.fast.get().is_none() && !short.is_empty());
+            assert_eq!(short, find(m.for_text(Matcher::WORTH_IT)));
+            assert!(m.fast.get().is_some());
+        }
+    }
     use crate::normalize::Normalized;
 
     fn scan(text: &str) -> Context {

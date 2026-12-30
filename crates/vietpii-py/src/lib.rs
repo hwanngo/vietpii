@@ -10,6 +10,7 @@
 use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
+use serde_json::value::RawValue;
 use std::str::FromStr;
 use vietpii::{Engine, Entity, Finding, Operator};
 
@@ -170,6 +171,9 @@ fn build_operator(
     keep_last: usize,
     hash_len: usize,
 ) -> PyResult<Operator> {
+    if key.is_some_and(<[u8]>::is_empty) {
+        return Err(PyValueError::new_err("the HMAC key must not be empty"));
+    }
     Ok(match name {
         "label" => Operator::Label,
         "remove" => Operator::Remove,
@@ -341,14 +345,20 @@ fn analyze(py: Python<'_>, text: &str) -> Vec<PyFinding> {
 ///
 /// Có mặt ở đây vì vòng lặp nằm hẳn trong Rust: một file log vài trăm nghìn dòng
 /// xử lý ở Python sẽ mất phần lớn thời gian cho việc qua lại biên ngôn ngữ.
+///
+/// Trả về số dòng đã che. Chỉ che **chuỗi ở cấp ngoài cùng** tên là `field`. Gặp dòng không
+/// che được (không phải object JSON, thiếu trường, trường không phải chuỗi) thì ném
+/// `ValueError` và không ghi gì ra `dst`; `strict=False` chép nguyên những dòng ấy, kèm PII
+/// có thể có trong đó.
 #[pyfunction]
-#[pyo3(signature = (src, dst, field="text", operator="pseudonymize"))]
+#[pyo3(signature = (src, dst, field="text", operator="pseudonymize", strict=true))]
 fn redact_jsonl(
     py: Python<'_>,
     src: &str,
     dst: &str,
     field: &str,
     operator: &str,
+    strict: bool,
 ) -> PyResult<usize> {
     let op = build_operator(operator, None, 4, 8)?;
     py.detach(|| {
@@ -356,22 +366,27 @@ fn redact_jsonl(
         let input = std::fs::read_to_string(src).map_err(|e| PyIOError::new_err(e.to_string()))?;
         let mut out = String::with_capacity(input.len());
         let mut n = 0usize;
-        for line in input.lines() {
+        for (i, line) in input.lines().enumerate() {
             if line.trim().is_empty() {
                 continue;
             }
-            // Giữ nguyên dòng không phân tích được thay vì làm hỏng cả file.
-            match json_str_field(line, field) {
-                Some((a, b)) => {
-                    let raw = &line[a..b];
-                    let decoded = unescape(raw);
-                    let r = engine.redact(&decoded, &op);
-                    out.push_str(&line[..a]);
-                    out.push_str(&escape(&r.text));
-                    out.push_str(&line[b..]);
+            let problem = match redact_record(&engine, &op, line, field) {
+                Ok(Some(redacted)) => {
+                    out.push_str(&redacted);
                     n += 1;
+                    None
                 }
-                None => out.push_str(line),
+                Ok(None) => Some(format!("no string field {field:?}")),
+                Err(e) => Some(format!("not a JSON object: {e}")),
+            };
+            if let Some(problem) = problem {
+                if strict {
+                    return Err(PyValueError::new_err(format!(
+                        "line {}: {problem}; nothing was written",
+                        i + 1
+                    )));
+                }
+                out.push_str(line);
             }
             out.push('\n');
         }
@@ -380,75 +395,95 @@ fn redact_jsonl(
     })
 }
 
-/// Tìm `"field":"..."` và trả về khoảng byte của phần giá trị, chưa giải mã.
-fn json_str_field(line: &str, field: &str) -> Option<(usize, usize)> {
-    let needle = format!("\"{field}\"");
-    let mut at = line.find(&needle)? + needle.len();
-    let b = line.as_bytes();
-    while at < b.len() && (b[at] as char).is_whitespace() {
-        at += 1;
-    }
-    if at >= b.len() || b[at] != b':' {
-        return None;
-    }
-    at += 1;
-    while at < b.len() && (b[at] as char).is_whitespace() {
-        at += 1;
-    }
-    if at >= b.len() || b[at] != b'"' {
-        return None;
-    }
-    let start = at + 1;
-    let mut i = start;
-    while i < b.len() {
-        match b[i] {
-            b'\\' => i += 2,
-            b'"' => return Some((start, i)),
-            _ => i += 1,
-        }
-    }
-    None
-}
+/// Các cặp khóa–giá trị của một object JSON, giá trị giữ nguyên như đã viết.
+struct Fields<'a>(Vec<(String, &'a RawValue)>);
 
-fn unescape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match it.next() {
-            Some('n') => out.push('\n'),
-            Some('t') => out.push('\t'),
-            Some('r') => out.push('\r'),
-            Some('u') => {
-                let hex: String = it.by_ref().take(4).collect();
-                match u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
-                    Some(c) => out.push(c),
-                    None => out.push('\u{fffd}'),
-                }
+impl<'de: 'a, 'a> serde::Deserialize<'de> for Fields<'a> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> serde::de::Visitor<'de> for V {
+            type Value = Vec<(String, &'de RawValue)>;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("một object JSON")
             }
-            Some(other) => out.push(other),
-            None => out.push('\\'),
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<Self::Value, A::Error> {
+                let mut fields = Vec::new();
+                while let Some(entry) = map.next_entry()? {
+                    fields.push(entry);
+                }
+                Ok(fields)
+            }
         }
+        d.deserialize_map(V).map(Fields)
     }
-    out
 }
 
-fn escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 8);
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
+/// Che trường `field` của một dòng; phần còn lại của dòng giữ nguyên từng byte.
+///
+/// `None` khi dòng không có trường ấy hoặc nó không phải chuỗi. Phần đọc JSONL ở đây chép
+/// từ `vietpii-cli`: hai bên chỉ có lõi là chung, mà lõi không nên biết tới JSONL.
+fn redact_record(
+    engine: &Engine,
+    op: &Operator,
+    line: &str,
+    field: &str,
+) -> serde_json::Result<Option<String>> {
+    let Fields(fields) = serde_json::from_str(line)?;
+    let mut out = String::with_capacity(line.len());
+    let mut done = 0;
+    let mut found = false;
+    for (_, value) in fields.iter().filter(|(k, _)| k == field) {
+        let Some(text) = json_string(value.get()) else {
+            // Khóa lặp lại mà một giá trị không che được thì cả dòng chưa được che.
+            return Ok(None);
+        };
+        // `value` mượn từ chính `line`, nên hiệu hai con trỏ là vị trí của nó.
+        let at = value.get().as_ptr() as usize - line.as_ptr() as usize;
+        out.push_str(&line[done..at]);
+        out.push_str(&serde_json::to_string(&engine.redact(&text, op).text)?);
+        done = at + value.get().len();
+        found = true;
     }
+    out.push_str(&line[done..]);
+    Ok(found.then_some(out))
+}
+
+/// Chuỗi trong một giá trị JSON, hoặc `None` nếu nó không phải chuỗi.
+///
+/// Log bị cắt giữa một emoji để lại nửa cặp surrogate (`\ud83d`), mà Rust không chứa được
+/// nó. Phần còn lại của chuỗi vẫn có PII thật, nên nửa cặp ấy thành U+FFFD.
+fn json_string(raw: &str) -> Option<String> {
+    serde_json::from_str(raw)
+        .or_else(|_| serde_json::from_str(&replace_lone_surrogates(raw)))
+        .ok()
+}
+
+fn replace_lone_surrogates(raw: &str) -> String {
+    let unit = |at: usize| {
+        let hex = raw.get(at..at + 6)?.strip_prefix("\\u")?;
+        u16::from_str_radix(hex, 16).ok()
+    };
+    let mut out = String::with_capacity(raw.len());
+    let (mut done, mut at) = (0, 0);
+    while let Some(off) = raw[at..].find('\\') {
+        at += off;
+        let skip = match unit(at) {
+            Some(0xd800..=0xdbff) if matches!(unit(at + 6), Some(0xdc00..=0xdfff)) => 12,
+            Some(0xd800..=0xdfff) => {
+                out.push_str(&raw[done..at]);
+                out.push('\u{fffd}');
+                done = at + 6;
+                6
+            }
+            // `\\` và `\"` phải đi cả cặp, nếu không ký tự sau bị đọc như một mã thoát mới.
+            _ => 1 + raw[at + 1..].chars().next().map_or(0, char::len_utf8),
+        };
+        at += skip;
+    }
+    out.push_str(&raw[done..]);
     out
 }
 
@@ -490,24 +525,37 @@ mod tests {
     }
 
     #[test]
-    fn json_field_is_located_and_round_trips() {
-        let line = r#"{"id":1,"text":"SĐT 0912345678","ok":true}"#;
-        let (a, b) = json_str_field(line, "text").unwrap();
-        assert_eq!(&line[a..b], "SĐT 0912345678");
-        assert_eq!(unescape(&escape("a\"b\\c\nd")), "a\"b\\c\nd");
-    }
-
-    #[test]
-    fn escaped_quote_inside_value_does_not_end_it() {
-        let line = r#"{"text":"anh \"An\" goi 0912345678","x":2}"#;
-        let (a, b) = json_str_field(line, "text").unwrap();
-        assert_eq!(unescape(&line[a..b]), r#"anh "An" goi 0912345678"#);
-    }
-
-    #[test]
-    fn missing_field_is_reported() {
-        assert!(json_str_field(r#"{"a":1}"#, "text").is_none());
-        assert!(json_str_field(r#"{"text":5}"#, "text").is_none());
+    fn only_the_top_level_field_is_redacted() {
+        let engine = Engine::rules_only();
+        let run = |line: &str| redact_record(&engine, &Operator::Label, line, "text").unwrap();
+        for (line, want) in [
+            (
+                r#"{"type":"text","text":"SĐT 0912345678","ok":1.50}"#,
+                r#"{"type":"text","text":"SĐT <PHONE>","ok":1.50}"#,
+            ),
+            (
+                r#"{"meta":{"text":"hi"},"text":"SĐT 0912345678"}"#,
+                r#"{"meta":{"text":"hi"},"text":"SĐT <PHONE>"}"#,
+            ),
+            (
+                r#"{"text":"s","te\u0078t":"SĐT 0912345678"}"#,
+                r#"{"text":"s","te\u0078t":"SĐT <PHONE>"}"#,
+            ),
+            (
+                r#"{"text":"0912345678 \ud83d\ude00 a\bb\fc \ud83d."}"#,
+                "{\"text\":\"<PHONE> 😀 a\\bb\\fc \u{fffd}.\"}",
+            ),
+        ] {
+            assert_eq!(run(line).as_deref(), Some(want));
+        }
+        for line in [
+            r#"{"a":1}"#,
+            r#"{"text":5}"#,
+            r#"{"text":["0912345678"]}"#,
+            r#"{"text":"a","text":["0912345678"]}"#,
+        ] {
+            assert!(run(line).is_none(), "{line}");
+        }
     }
 
     #[test]
@@ -519,5 +567,7 @@ mod tests {
         );
         assert!(build_operator("hash", Some(b"k"), 4, 8).is_ok());
         assert!(build_operator("khong-co", None, 4, 8).is_err());
+        assert!(build_operator("hash", Some(b""), 4, 8).is_err());
+        assert!(build_operator("pseudonymize", Some(b""), 4, 8).is_err());
     }
 }

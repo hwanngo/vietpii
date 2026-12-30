@@ -52,7 +52,10 @@ public final class NativeLibrary {
         String resource = "/vietpii/native/" + platform() + "/" + fileName();
         try (InputStream in = NativeLibrary.class.getResourceAsStream(resource)) {
             if (in != null) {
-                return SymbolLookup.libraryLookup(extract(in), arena);
+                Path lib = extract(in);
+                SymbolLookup lookup = SymbolLookup.libraryLookup(lib, arena);
+                discard(lib);
+                return lookup;
             }
         } catch (IOException e) {
             throw new UncheckedIOException("không giải nén được " + resource, e);
@@ -108,14 +111,27 @@ public final class NativeLibrary {
     /**
      * Giải nén thư viện ra file tạm.
      *
-     * <p>Không xóa khi JVM thoát: trên Windows không xóa được file đang được
-     * nạp, và trên mọi hệ thì file nằm trong thư mục tạm của hệ điều hành nên
-     * sẽ được dọn cùng với nó.
+     * <p>{@link #discard} xóa nó ngay sau khi nạp.
      */
     private static Path extract(InputStream in) throws IOException {
         Path dir = Files.createTempDirectory("vietpii-native-");
         Path out = dir.resolve(fileName());
         Files.copy(in, out, StandardCopyOption.REPLACE_EXISTING);
         return out;
+    }
+
+    /**
+     * Xóa bản giải nén đã nạp xong; nếu không, mỗi lần chạy để lại vài MB.
+     *
+     * <p>Trên Windows không xóa được file đang được nạp, nên ở đó nó nằm lại trong thư mục
+     * tạm của hệ điều hành.
+     */
+    private static void discard(Path lib) {
+        try {
+            Files.deleteIfExists(lib);
+            Files.deleteIfExists(lib.getParent());
+        } catch (IOException ignored) {
+            // Thư viện đã nạp được; không dọn được file tạm thì không đáng làm hỏng gì.
+        }
     }
 }

@@ -67,19 +67,23 @@ model report nothing. No guard here stops that. The damage is bounded
 architecturally instead — the model is a supplementary source, so silencing it
 returns you to rule-level results. Never make it your only source.
 
+When the model cannot be reached or answers badly, you still get the rule-level
+results and no exception. `engine.last_error()` returns the reason the most
+recent call failed, or `None`.
+
 ## Redacting
 
 `Engine.redact` mirrors the `vietpii` package, including the mapping and
 `restore_in` for putting real values back into a model's answer.
 
 Two reversibility flags, and neither means what it sounds like on its own:
-`is_fully_reversible()` can be true while restore is still wrong (two values
-sharing one label), and `is_byte_exact()` can be true vacuously (nothing was
+`is_fully_reversible()` can be true while restore is not exact (one value written
+two ways shares one label), and `is_byte_exact()` can be true vacuously (nothing was
 restorable at all). Use `restores_exactly()`, which is the conjunction.
 
 ## Rules alone are already good
 
-Rules-only reaches F1 0.956 for `PERSON` and 0.978 for `ADDRESS` on the
+Rules-only reaches F1 0.956 for both `PERSON` and `ADDRESS` on the
 hand-written set, against a design target of 0.80 — and it starts in 0.3 µs,
 loads nothing, runs in WebAssembly and is reproducible. A model source gives up
 that last property. Reach for it when you have spans the rules miss, such as

@@ -23,8 +23,9 @@ This is a PII detection and redaction library, so the interesting class is
 - Panics, out-of-bounds reads or memory unsafety reachable from untrusted input
   — above all through the C ABI (`vietpii-ffi`) or any binding built on it.
 - Unbounded CPU or memory on a small input (algorithmic denial of service).
-- Any network traffic from the core library. The core makes none; `vietpii-llm`
-  talks only to loopback, and a request leaving the machine is a bug.
+- Any network traffic from the core library. The core makes none.
+- Any request from `vietpii-llm` to a public address, or to anything but loopback
+  when the caller did not ask for a private network.
 
 ## What is NOT a vulnerability
 
@@ -65,8 +66,9 @@ tầng che**:
 - Panic, đọc ngoài vùng, hay mất an toàn bộ nhớ chạm tới được từ đầu vào không
   tin cậy — nhất là qua C ABI (`vietpii-ffi`) và các binding dựng trên nó.
 - Tốn CPU hoặc bộ nhớ không giới hạn với một đầu vào nhỏ.
-- Bất kỳ lưu lượng mạng nào từ thư viện lõi. Lõi không gọi mạng; `vietpii-llm`
-  chỉ nói chuyện với loopback, và một request đi ra khỏi máy là lỗi.
+- Bất kỳ lưu lượng mạng nào từ thư viện lõi. Lõi không gọi mạng.
+- Bất kỳ request nào của `vietpii-llm` tới một địa chỉ công cộng, hoặc ra ngoài
+  loopback khi người gọi không chọn mạng nội bộ.
 
 ## Thế nào là KHÔNG phải lỗi bảo mật
 

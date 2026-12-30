@@ -36,8 +36,10 @@ pub enum Operator {
     /// Xóa hẳn.
     Remove,
     /// Che một phần, giữ lại `keep_last` ký tự cuối: `*******1234`.
+    ///
+    /// Luôn che ít nhất một nửa: `1985` với `keep_last: 4` ra `**85`.
     Mask {
-        /// Số ký tự cuối giữ lại.
+        /// Số ký tự cuối giữ lại, nhiều nhất là một nửa giá trị.
         keep_last: usize,
         /// Ký tự dùng để che.
         ch: char,
@@ -59,7 +61,7 @@ pub enum Operator {
     ///
     /// Không có khóa: số thứ tự theo lần xuất hiện đầu tiên, nhất quán trong một
     /// lần che. Có khóa: hậu tố là mã băm ngắn, nên bí danh nhất quán **giữa các
-    /// văn bản** (`<PERSON_a3f19c2b>`). Cả hai đều khôi phục được qua bảng ánh xạ.
+    /// văn bản** (`<PERSON_a3f19c2b07d4e815>`). Cả hai đều khôi phục được qua bảng ánh xạ.
     Pseudonymize {
         /// Khóa HMAC, nếu muốn bí danh ổn định giữa các văn bản.
         key: Option<Vec<u8>>,
@@ -206,9 +208,15 @@ impl Redaction {
     /// Mọi giá trị đều khôi phục được.
     ///
     /// Khôi phục được nghĩa là lấy lại đúng **giá trị**; xem [`Self::restore_in`]
-    /// về trường hợp một giá trị viết nhiều cách.
+    /// về trường hợp một giá trị viết nhiều cách. [`Operator::Label`] dùng chung `<PHONE>`
+    /// cho mọi số, nên chỉ khôi phục được khi mỗi loại có một giá trị.
     pub fn is_fully_reversible(&self) -> bool {
-        self.mapping.iter().all(|m| m.restorable)
+        let mut labels: HashMap<Entity, &str> = HashMap::new();
+        self.mapping.iter().all(|m| {
+            m.restorable
+                && (m.placeholder.trim_matches(['<', '>']) != m.entity.label()
+                    || *labels.entry(m.entity).or_insert(&m.original) == m.original)
+        })
     }
 
     /// Khôi phục sẽ ra đúng văn bản gốc từng byte.
@@ -258,6 +266,10 @@ struct Unaccented {
     /// Đã gặp từ hai tên có dấu trở lên, nên tên không dấu không thuộc về ai.
     ambiguous: bool,
 }
+
+/// Số ký tự hex của bí danh có khóa. Tám ký tự thì 200.000 số điện thoại đã có ba cặp trùng
+/// nhãn, và khôi phục trả số của người này vào chỗ người kia.
+const ALIAS_HEX: usize = 16;
 
 /// Sinh nhãn thay thế, giữ trạng thái bí danh trong một lần che.
 pub(crate) struct Replacer<'a> {
@@ -310,7 +322,11 @@ impl<'a> Replacer<'a> {
                 }
                 let placeholder = match &key {
                     Some(k) => {
-                        format!("<{}_{}>", f.entity.label(), hmac_hex(k, f.entity, &id.1, 8))
+                        format!(
+                            "<{}_{}>",
+                            f.entity.label(),
+                            hmac_hex(k, f.entity, &id.1, ALIAS_HEX)
+                        )
                     }
                     None => self.numbered(f, !id.1.is_ascii()),
                 };
@@ -367,7 +383,7 @@ impl<'a> Replacer<'a> {
 
 fn mask(text: &str, keep_last: usize, ch: char) -> String {
     let chars: Vec<char> = text.chars().collect();
-    let keep = keep_last.min(chars.len());
+    let keep = keep_last.min(chars.len() / 2);
     let hidden = chars.len() - keep;
     let mut out: String = std::iter::repeat_n(ch, hidden).collect();
     out.extend(&chars[hidden..]);
@@ -392,7 +408,9 @@ mod tests {
     #[test]
     fn mask_keeps_tail() {
         assert_eq!(mask("9704123456789012", 4, '*'), "************9012");
-        assert_eq!(mask("abc", 10, '*'), "abc");
+        assert_eq!(mask("abc", 10, '*'), "**c");
+        assert_eq!(mask("1985", 4, '*'), "**85");
+        assert_eq!(mask("a", 4, '*'), "*");
         assert_eq!(mask("Nguyễn", 2, '#'), "####ễn");
     }
 

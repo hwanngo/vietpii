@@ -4,7 +4,7 @@
 
 > **In English:** detect and redact Vietnamese personal data (PII) in the
 > browser — national ID, tax ID, phone, bank card, licence plate, person names,
-> addresses and 12 more. The Rust core compiled to WebAssembly: rules only, no
+> addresses and 13 more. The Rust core compiled to WebAssembly: rules only, no
 > model download, no network call, nothing kept between calls. The documentation
 > below is in Vietnamese, the language of the data this library is built for.
 
@@ -189,8 +189,8 @@ cấu trúc — số căn cước, mã số thuế, số điện thoại, biển
 yếu hơn hẳn ở tên người và địa chỉ, nơi ngữ cảnh mới quyết định.
 
 Vài loại còn **bỏ sót** nhiều. Đây là **recall trên bộ viết tay**: mã số thuế cá
-nhân 0,625 · CMND cũ 0,625 · bảo hiểm xã hội 0,769 · hộ chiếu 0,778 · giấy phép
-lái xe 0,857 · mã thiết bị 0,875. Đừng dựng quy trình tự động không ai kiểm
+nhân 0,625 · bảo hiểm xã hội 0,846 · giấy phép lái xe 0,857 · số tài khoản 0,857 ·
+CCCD 0,872 · hộ chiếu 0,889. Đừng dựng quy trình tự động không ai kiểm
 lên riêng những loại này.
 
 Trên dữ liệu tự sinh cùng những loại ấy đều đạt đúng 1,000 — nhưng con số đó nói tốt

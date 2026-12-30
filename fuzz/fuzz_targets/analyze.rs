@@ -13,8 +13,17 @@ use vietpii::Engine;
 
 static ENGINE: LazyLock<Engine> = LazyLock::new(Engine::rules_only);
 
+static DECODING: LazyLock<Engine> = LazyLock::new(|| {
+    Engine::builder().decode_percent_encoding(true).build().unwrap()
+});
+
 fuzz_target!(|text: &str| {
-    let found = ENGINE.analyze(text);
+    check(&ENGINE, text);
+    check(&DECODING, text);
+});
+
+fn check(engine: &Engine, text: &str) {
+    let found = engine.analyze(text);
     let mut prev_end = 0usize;
     for f in &found {
         assert!(f.start <= f.end, "span ngược: {f:?}");
@@ -26,4 +35,4 @@ fuzz_target!(|text: &str| {
         assert!(f.start >= prev_end, "kết quả chồng lấn hoặc chưa sắp: {f:?}");
         prev_end = f.end;
     }
-});
+}

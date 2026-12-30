@@ -29,21 +29,32 @@ public class RedactionTests
     [Fact]
     public void Label_collapses_two_different_values_and_loses_one()
     {
-        // `FullyReversible` nói ĐÚNG là mọi mục đều khôi phục được — từng mục
-        // một thì đúng thật. Nhưng hai số khác nhau cùng thành `<PHONE>`, nên
-        // khôi phục không biết chỗ nào là chỗ nào và lấy giá trị đầu cho cả
-        // hai. Số thứ hai mất hẳn.
+        // Hai số khác nhau cùng thành `<PHONE>`, nên khôi phục không biết chỗ
+        // nào là chỗ nào và lấy giá trị đầu cho cả hai. Số thứ hai mất hẳn, và
+        // `FullyReversible` phải nói ra điều đó.
         using var engine = Engine.CreateDefault();
 
         using var r = engine.Redact(Sample.TwoPhones, Operator.Label());
 
         Assert.Equal(Sample.TwoPhonesLabelled, r.Text);
-        Assert.True(r.FullyReversible);
+        Assert.False(r.FullyReversible);
         Assert.False(r.ByteExact);
         Assert.False(r.RestoresExactly);
 
         Assert.Equal(Sample.TwoPhonesLabelRestored, r.Restore());
         Assert.NotEqual(Sample.TwoPhones, r.Restore());
+    }
+
+    [Fact]
+    public void One_value_in_two_spellings_is_reversible_but_not_byte_exact()
+    {
+        using var engine = Engine.CreateDefault();
+
+        using var r = engine.Redact("Gọi 0912345678 hoặc +84912345678");
+
+        Assert.True(r.FullyReversible);
+        Assert.False(r.ByteExact);
+        Assert.False(r.RestoresExactly);
     }
 
     [Fact]

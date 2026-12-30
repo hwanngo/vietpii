@@ -22,7 +22,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyType};
 use std::time::Duration;
 use vietpii::{Engine, Entity, Operator};
-use vietpii_llm::{Api, LlmNer, PrivateHttp};
+use vietpii_llm::{Api, LastError, LlmNer, PrivateHttp};
 
 fn parse_entity(s: &str) -> PyResult<Entity> {
     s.parse::<Entity>()
@@ -290,7 +290,7 @@ impl PyRedaction {
     /// Khôi phục có cho lại đúng nguyên bản hay không.
     ///
     /// Phép thử bạn thật sự cần: `is_fully_reversible` một mình có thể đúng mà
-    /// khôi phục vẫn sai (hai giá trị cùng một nhãn), còn `is_byte_exact` một
+    /// khôi phục vẫn lệch (một giá trị viết hai cách, cùng một nhãn), còn `is_byte_exact` một
     /// mình có thể đúng một cách rỗng nghĩa (không mục nào khôi phục được).
     fn restores_exactly(&self) -> bool {
         self.inner.is_fully_reversible() && self.inner.is_byte_exact()
@@ -304,6 +304,7 @@ impl PyRedaction {
 #[pyclass(name = "Engine", frozen)]
 struct PyEngine {
     inner: Engine,
+    last_error: LastError,
 }
 
 #[pymethods]
@@ -316,7 +317,9 @@ impl PyEngine {
         threshold: Option<f32>,
         allow_list: Option<Vec<String>>,
     ) -> PyResult<Self> {
-        let mut b = Engine::builder().ner(model.build()?);
+        let ner = model.build()?;
+        let last_error = ner.last_error();
+        let mut b = Engine::builder().ner(ner);
         if let Some(list) = entities {
             let parsed: PyResult<Vec<Entity>> = list.iter().map(|s| parse_entity(s)).collect();
             b = b.entities(parsed?);
@@ -330,7 +333,15 @@ impl PyEngine {
         let inner = b
             .build()
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
-        Ok(Self { inner })
+        Ok(Self { inner, last_error })
+    }
+
+    /// Why the most recent model call failed, or `None` if it succeeded.
+    ///
+    /// Model hỏng thì `analyze` và `redact` vẫn trả kết quả của luật, nên đây là chỗ duy
+    /// nhất thấy được điều đó.
+    fn last_error(&self) -> Option<String> {
+        self.last_error.get()
     }
 
     /// Những thực thể engine này đang bật.
@@ -368,6 +379,9 @@ impl PyEngine {
         keep_last: usize,
         hash_len: usize,
     ) -> PyResult<PyRedaction> {
+        if key.as_ref().is_some_and(Vec::is_empty) {
+            return Err(PyValueError::new_err("the HMAC key must not be empty"));
+        }
         let op = match operator {
             "label" => Operator::Label,
             "remove" => Operator::Remove,

@@ -128,8 +128,14 @@ impl OnnxNer {
             return Err(Error::Ner("labels.txt rỗng".into()));
         }
 
-        let tokenizer = Tokenizer::from_file(tokenizer.as_ref())
+        let mut tokenizer = Tokenizer::from_file(tokenizer.as_ref())
             .map_err(|e| Error::Ner(format!("không đọc được tokenizer: {e}")))?;
+        // `tokenizer.json` xuất từ lúc huấn luyện cắt văn bản ở 256 token; việc chia cửa sổ là
+        // của `predict_inner`, nên phần sau đó từng bị bỏ mà không ai hay.
+        tokenizer
+            .with_truncation(None)
+            .map_err(|e| Error::Ner(format!("tokenizer: {e}")))?;
+        tokenizer.with_padding(None);
 
         let session = Session::builder()
             .map_err(|e| Error::Ner(format!("không dựng được session: {e}")))?

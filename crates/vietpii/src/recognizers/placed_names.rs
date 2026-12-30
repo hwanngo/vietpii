@@ -7,10 +7,9 @@
 
 use super::person::{MAX_TOKENS, plain_surname, preceded_by_address_cue, score_run};
 use super::{Doc, Word, floor_boundary};
-use crate::data::{name_token_confidence_folded, surname_confidence_folded};
 use crate::entity::Entity;
 use crate::finding::Finding;
-use crate::normalize::{accented_key, fold, folds_to};
+use crate::normalize::{accented_key, fold, folds_to, has_accented_key};
 use std::sync::LazyLock;
 
 const RARE_SCORE: f32 = 0.50;
@@ -78,7 +77,7 @@ const NEXT_FIELDS: &[&str] = &[
     "sbd", "bhxh", "bhyt", "tel", "dob",
 ];
 /// Hai chữ đầu là một cụm quen, dù từng chữ đều có trong từ điển tên.
-pub(super) const PHRASE_HEADS: &[&str] = &[
+const PHRASE_HEADS: &[&str] = &[
     "dang ky",
     "truong phong",
     "truong ban",
@@ -174,14 +173,14 @@ struct Term {
 fn term(word: &str) -> Term {
     Term {
         folded: fold(word),
-        key: accented_key(word).to_string(),
+        key: accented_key(word),
     }
 }
 
 impl Term {
     fn is(&self, word: &Word<'_>, plain: bool) -> bool {
         self.folded == word.folded
-            && (plain && word.raw.is_ascii() || accented_key(word.raw) == self.key.as_str())
+            && (plain && word.raw.is_ascii() || has_accented_key(word.raw, &self.key))
     }
 }
 
@@ -310,11 +309,22 @@ pub(super) fn add(doc: &Doc<'_>, first: usize, out: &mut Vec<Finding>) {
     let mut from = 0;
     while from < doc.words.len() {
         let next = from + 1;
+        // Giữa câu mà chữ trước không phải từ dẫn thì không có chỗ đứng nào cả. Gần như mọi
+        // từ của văn xuôi là thế, nên hỏi một lần cho cả các luật cần chỗ đứng. Danh sách
+        // từ dẫn của `anchored_names` gồm cả danh sách ở đây.
+        let adrift = from > 0 && {
+            let prev = &doc.words[from - 1];
+            !prev.has_digit
+                && &doc.text[prev.end..doc.words[from].start] == " "
+                && !super::anchored_names::LEAD_WORDS.may_hold(prev.folded)
+        };
+        let placed = |at: &dyn Fn() -> Option<(usize, Finding)>| (!adrift).then(at).flatten();
         let found = royal_name_at(doc, from)
-            .or_else(|| name_at(doc, from, surnames, leads))
-            .or_else(|| super::anchored_names::name_at(doc, from))
+            .or_else(|| placed(&|| name_at(doc, from, surnames, leads)))
+            .or_else(|| placed(&|| super::anchored_names::introduced_name_at(doc, from)))
+            .or_else(|| super::anchored_names::lowercase_name_at(doc, from))
             .or_else(|| super::full_names::name_at(doc, from))
-            .or_else(|| cell_name_at(doc, from))
+            .or_else(|| placed(&|| cell_name_at(doc, from)))
             .or_else(|| woman_name_at(doc, from))
             .or_else(|| told_name_at(doc, from))
             .or_else(|| sibling_name_at(doc, from));
@@ -356,7 +366,7 @@ fn royal_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         && !w[to].has_digit
         && one_space_between(doc, to)
         && w[to].name_shaped() == w[from].name_shaped()
-        && (name_token_confidence_folded(w[to].folded, w[to].raw) >= 0.5
+        && (w[to].name_confidence() >= 0.5
             || to - from == 5 && w[to].name_shaped() && crate::data::is_viet_syllable(w[to].folded))
         // `công tằng tôn nữ trúc thương nguyễn nghi`: sang tên người khác.
         && !(to - from >= 5
@@ -383,10 +393,23 @@ fn whole_name(doc: &Doc<'_>, from: usize, to: usize, note: &str) -> Finding {
     .note(note.to_string())
 }
 
+/// `phrase` là đúng hai chữ `a b`.
+pub(super) fn is_pair(phrase: &str, a: &str, b: &str) -> bool {
+    phrase.len() == a.len() + 1 + b.len()
+        && phrase
+            .strip_prefix(a)
+            .and_then(|rest| rest.strip_prefix(' '))
+            .is_some_and(|rest| rest == b)
+}
+
+/// Hai chữ đầu, đã bỏ dấu, là một cụm trong [`PHRASE_HEADS`].
+pub(super) fn opens_a_phrase(first: &str, second: &str) -> bool {
+    PHRASE_HEADS.iter().any(|p| is_pair(p, first, second))
+}
+
 /// Hai chữ đầu là một cụm quen, xét trên chữ trần.
 pub(crate) fn opens_with_a_common_pair(first: &str, second: &str) -> bool {
-    let opening = format!("{} {}", fold(first), fold(second));
-    PHRASE_HEADS.contains(&opening.as_str())
+    opens_a_phrase(&fold(first), &fold(second))
 }
 
 /// `khai sinh cho em gái Phương Thảo Nguyên`: sau một từ chỉ người thân, ba bốn chữ viết hoa đều hay
@@ -412,10 +435,8 @@ fn sibling_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     }
     let run = &w[from..to];
     ((3..=4).contains(&run.len())
-        && run
-            .iter()
-            .all(|x| name_token_confidence_folded(x.folded, x.raw) >= 0.5)
-        && crate::data::GIVEN_NAMES.contains(run[run.len() - 1].folded))
+        && run.iter().all(|x| x.name_confidence() >= 0.5)
+        && crate::data::is_given_name(run[run.len() - 1].folded))
     .then(|| (to, whole_name(doc, from, to, "đứng sau từ chỉ người thân")))
 }
 
@@ -455,7 +476,7 @@ fn told_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         return None;
     }
     let double = super::person::two_token_surname(w, from);
-    if !double && surname_confidence_folded(head.folded, head.raw) < 0.5 && !is_rare_surname(head) {
+    if !double && head.surname_confidence() < 0.5 && !is_rare_surname(head) {
         return None;
     }
     let mut to = from + 1;
@@ -465,8 +486,7 @@ fn told_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         && !w[to].name_shaped()
         && w[to].raw.is_ascii()
         && one_space_between(doc, to)
-        && (name_token_confidence_folded(w[to].folded, w[to].raw) >= 0.5
-            || double && to == from + 1)
+        && (w[to].name_confidence() >= 0.5 || double && to == from + 1)
     {
         to += 1;
     }
@@ -486,11 +506,11 @@ fn told_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
             && !opens_a_predicate(doc, to)
         // Sau `ten` thì một trong hai vai là đủ.
         || {
-            let given = crate::data::GIVEN_NAMES.contains(run[len - 1].folded);
-            let middle = double || crate::data::MIDDLE_NAMES.contains(run[1].folded);
+            let given = crate::data::is_given_name(run[len - 1].folded);
+            let middle = double || crate::data::is_middle_name(run[1].folded);
             !(given && middle || named && (given || middle))
         }
-        || PHRASE_HEADS.contains(&format!("{} {}", head.folded, run[1].folded).as_str())
+        || opens_a_phrase(head.folded, run[1].folded)
         || super::person::opens_with_a_common_word(run)
         || run
             .windows(2)
@@ -516,7 +536,7 @@ fn woman_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         || head.has_digit
         || head.name_shaped()
         || !head.raw.is_ascii()
-        || !(surname_confidence_folded(head.folded, head.raw) >= 0.5 || is_rare_surname(head))
+        || !(head.surname_confidence() >= 0.5 || is_rare_surname(head))
     {
         return None;
     }
@@ -527,7 +547,7 @@ fn woman_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         && !w[to].name_shaped()
         && w[to].raw.is_ascii()
         && one_space_between(doc, to)
-        && name_token_confidence_folded(w[to].folded, w[to].raw) >= 0.5
+        && w[to].name_confidence() >= 0.5
     {
         to += 1;
     }
@@ -542,7 +562,7 @@ fn woman_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     if !one_space_between(doc, from + 1)
         || !named && (!ends || matches!(head.folded, "ma" | "do" | "ky"))
         || len < if named { 3 } else { 4 }
-        || !crate::data::GIVEN_NAMES.contains(w[to - 1].folded)
+        || !crate::data::is_given_name(w[to - 1].folded)
         || preceded_by_address_cue(doc, &w[from..to]).is_some()
     {
         return None;
@@ -571,7 +591,7 @@ fn cell_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         return None;
     }
     // `- hồng ngọc mai: 3 bó`: họ hiếm mà gõ thường thì giống tên hoa, tên hàng.
-    let surname = surname_confidence_folded(head.folded, head.raw) >= 1.0;
+    let surname = head.surname_confidence() >= 1.0;
     if !(surname && head.name_shaped()) && is_rare_surname(head) != head.name_shaped()
         || !surname && !head.name_shaped()
     {
@@ -584,7 +604,7 @@ fn cell_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         && !w[to].all_caps
         && w[to].name_shaped() == head.name_shaped()
         && one_space_between(doc, to)
-        && name_token_confidence_folded(w[to].folded, w[to].raw) >= 1.0
+        && w[to].name_confidence() >= 1.0
     {
         to += 1;
     }
@@ -604,9 +624,9 @@ fn cell_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         || !closed
         // Chữ không dấu thì từ điển nào cũng khớp.
         || accented == 0
-        || !crate::data::MIDDLE_NAMES.contains(run[1].folded)
-        || !crate::data::GIVEN_NAMES.contains(run[len - 1].folded)
-        || PHRASE_HEADS.contains(&format!("{} {}", head.folded, run[1].folded).as_str())
+        || !crate::data::is_middle_name(run[1].folded)
+        || !crate::data::is_given_name(run[len - 1].folded)
+        || opens_a_phrase(head.folded, run[1].folded)
         || super::person::opens_with_a_common_word(run)
         || preceded_by_address_cue(doc, run).is_some()
         || crate::data::ADMIN_UNITS.contains(&doc.norm.text()[head.nstart..run[len - 1].nend])
@@ -640,7 +660,7 @@ fn name_at(
     {
         return None;
     }
-    if name_token_confidence_folded(next.folded, next.raw) < 0.5 {
+    if next.name_confidence() < 0.5 {
         return None;
     }
     // Trong câu viết hoa toàn bộ, chữ hoa cũng không chỉ ra chỗ tên bắt đầu.
@@ -648,7 +668,7 @@ fn name_at(
         head.all_caps && from > 0 && doc.words[from - 1].all_caps && one_space_between(doc, from);
     let lower = !head.name_shaped() || shouted;
     let common = plain_surname(w, from);
-    let surname = common || surname_confidence_folded(head.folded, head.raw) >= 0.5;
+    let surname = common || head.surname_confidence() >= 0.5;
     let rare = !surname && is_rare_surname(head);
     // Tên viết hoa mang họ quen thuộc là việc của `person`.
     if !rare && (!surname || !lower) {
@@ -664,16 +684,16 @@ fn name_at(
     if leads.may_hold(head.folded)
         && LEADS.iter().any(|t| t.is(head, plain_text))
         && w.get(from + 1)
-            .is_some_and(|n| surname_confidence_folded(n.folded, n.raw) >= 0.5)
+            .is_some_and(|n| n.surname_confidence() >= 0.5)
     {
         return None;
     }
     if !plain_text
         && head.raw.is_ascii()
-        && (rare || surname_confidence_folded(head.folded, head.raw) < 1.0)
+        && (rare || head.surname_confidence() < 1.0)
         && !RARE
             .iter()
-            .any(|t| t.folded == head.folded && t.key == accented_key(head.raw))
+            .any(|t| t.folded == head.folded && has_accented_key(head.raw, &t.key))
     {
         return None;
     }
@@ -688,7 +708,7 @@ fn name_at(
         && !w[to].has_digit
         && w[to].name_shaped() == head.name_shaped()
         && one_space_between(doc, to)
-        && name_token_confidence_folded(w[to].folded, w[to].raw) >= bar
+        && w[to].name_confidence() >= bar
     {
         to += 1;
     }
@@ -712,8 +732,7 @@ fn name_at(
     if plain_text && head.folded == "dinh" && from > 0 && w[from - 1].folded == "co" {
         return None;
     }
-    let opening = format!("{} {}", head.folded, w.get(from + 1)?.folded);
-    if PHRASE_HEADS.contains(&opening.as_str()) && (plain_text || rare) {
+    if (plain_text || rare) && opens_a_phrase(head.folded, next.folded) {
         return None;
     }
     let sure = !plain_text && !rare;
@@ -867,11 +886,16 @@ fn stops_at_a_verb(doc: &Doc<'_>, from: usize, to: usize) -> usize {
 }
 
 pub(super) fn is_rare_surname(w: &Word<'_>) -> bool {
-    RARE_WORDS.may_hold(w.folded)
+    if let Some(known) = w.rare.get() {
+        return known;
+    }
+    let found = RARE_WORDS.may_hold(w.folded)
         && RARE[RARE.partition_point(|t| t.folded.as_str() < w.folded)..]
             .iter()
             .take_while(|t| t.folded == w.folded)
-            .any(|t| t.is(w, true))
+            .any(|t| t.is(w, true));
+    w.rare.set(Some(found));
+    found
 }
 
 fn one_space_between(doc: &Doc<'_>, i: usize) -> bool {
@@ -884,7 +908,7 @@ fn one_space_between(doc: &Doc<'_>, i: usize) -> bool {
 /// `word` là `want`, hay là cách viết không dấu của nó khi `plain`.
 pub(super) fn reads(word: &Word<'_>, want: &str, plain: bool) -> bool {
     folds_to(want, word.folded)
-        && (plain && word.raw.is_ascii() || accented_key(word.raw) == accented_key(want))
+        && (plain && word.raw.is_ascii() || has_accented_key(word.raw, &accented_key(want)))
 }
 
 pub(super) fn left_of(doc: &Doc<'_>, i: usize, plain_text: bool) -> Option<Left> {

@@ -16,7 +16,7 @@ bộ viết tay để biết con số thật.
 
 ### Dữ liệu sinh — 20 000 mẫu, seed 42
 
-Ngưỡng 0,40, **chỉ dùng luật** (không có mô hình), 17 thực thể trong bộ che sẵn:
+Ngưỡng 0,40, **chỉ dùng luật** (không có mô hình), 18 thực thể trong bộ che sẵn:
 
 | Thực thể | Vàng | P | **R** | F1 | R (khớp phần) |
 |---|---:|---:|---:|---:|---:|
@@ -24,7 +24,7 @@ Ngưỡng 0,40, **chỉ dùng luật** (không có mô hình), 17 thực thể t
 | PERSONAL_TAX_ID | 431 | 1,000 | **1,000** | 1,000 | 1,000 |
 | OLD_ID_CARD | 603 | 1,000 | **1,000** | 1,000 | 1,000 |
 | PASSPORT | 1 048 | 1,000 | **1,000** | 1,000 | 1,000 |
-| PHONE | 8 532 | 1,000 | **0,999** | 1,000 | 0,999 |
+| PHONE | 8 532 | 1,000 | **1,000** | 1,000 | 1,000 |
 | EMAIL | 2 225 | 1,000 | **1,000** | 1,000 | 1,000 |
 | IP_ADDRESS | 895 | 1,000 | **1,000** | 1,000 | 1,000 |
 | BANK_CARD | 468 | 1,000 | **1,000** | 1,000 | 1,000 |
@@ -35,10 +35,10 @@ Ngưỡng 0,40, **chỉ dùng luật** (không có mô hình), 17 thực thể t
 | SOCIAL_INSURANCE | 232 | 1,000 | **1,000** | 1,000 | 1,000 |
 | HEALTH_INSURANCE | 447 | 1,000 | **1,000** | 1,000 | 1,000 |
 | LICENSE_PLATE | 1 847 | 1,000 | **1,000** | 1,000 | 1,000 |
-| PERSON | 14 419 | 0,986 | **0,986** | 0,986 | 1,000 |
-| ADDRESS | 6 165 | 0,999 | **0,998** | 0,998 | 0,999 |
+| PERSON | 14 419 | 0,989 | **0,989** | 0,989 | 1,000 |
+| ADDRESS | 6 165 | 1,000 | **0,998** | 0,999 | 0,999 |
 | GEO_LOCATION | 1 854 | 1,000 | **1,000** | 1,000 | 1,000 |
-| **micro** | **46 274** | **0,996** | **0,995** | **0,995** | **1,000** |
+| **micro** | **46 274** | **0,996** | **0,996** | **0,996** | **1,000** |
 
 macro F1 0,999 · macro recall 0,999
 
@@ -118,38 +118,38 @@ cargo run --release -p vietpii-eval -- --external eval/external
 | BANK_CARD | 10 | 0,909 | **1,000** | 0,952 | 0,952 |
 | BANK_ACCOUNT | 21 | 0,947 | **0,857** | 0,900 | 0,900 |
 | DRIVER_LICENSE | 14 | 1,000 | **0,857** | 0,923 | 0,923 |
-| DATE_OF_BIRTH | 29 | 1,000 | **0,931** | 0,964 | 0,964 |
+| DATE_OF_BIRTH | 29 | 1,000 | **0,966** | 0,982 | 0,982 |
 | DEVICE_ID | 16 | 1,000 | **1,000** | 1,000 | 1,000 |
-| SOCIAL_INSURANCE | 13 | 1,000 | **0,769** | 0,870 | 0,870 |
+| SOCIAL_INSURANCE | 13 | 1,000 | **0,846** | 0,917 | 0,917 |
 | HEALTH_INSURANCE | 10 | 1,000 | **1,000** | 1,000 | 1,000 |
 | LICENSE_PLATE | 24 | 0,917 | **0,917** | 0,917 | 0,917 |
 | PERSON | 181 | 0,961 | **0,950** | 0,956 | 0,989 |
-| ADDRESS | 45 | 0,978 | **0,978** | 0,978 | 1,000 |
-| **micro** | **553** | **0,968** | **0,942** | **0,955** | **0,968** |
+| ADDRESS | 45 | 0,956 | **0,956** | 0,956 | 1,000 |
+| **micro** | **553** | **0,967** | **0,944** | **0,955** | **0,970** |
 
-macro F1 0,942 · macro recall 0,920
+macro F1 0,945 · macro recall 0,925
 
 ### Hai bảng nói hai chuyện khác nhau
 
 | | dữ liệu sinh | bộ viết tay |
 |---|---|---|
-| PERSON F1 | 0,986 | **0,956** |
-| ADDRESS F1 | 0,998 | **0,978** |
-| micro F1 | 0,995 | **0,955** |
-| macro F1 | 0,999 | **0,942** |
-| precision micro | 0,996 | 0,968 |
-| recall micro | 0,995 | **0,942** |
+| PERSON F1 | 0,989 | **0,956** |
+| ADDRESS F1 | 0,999 | **0,956** |
+| micro F1 | 0,996 | **0,955** |
+| macro F1 | 0,999 | **0,945** |
+| precision micro | 0,996 | 0,967 |
+| recall micro | 0,996 | **0,944** |
 
 Dữ liệu sinh nói **tốt hơn thực tế**, vì bộ sinh bốc tên, địa danh và định dạng
 từ **chính những từ điển mà bộ nhận dùng** — nó không thấy được thứ nó không
-biết. Khoảng cách nằm gần hết ở **recall** (0,995 so với 0,942): văn bản thật có
+biết. Khoảng cách nằm gần hết ở **recall** (0,996 so với 0,944): văn bản thật có
 những dạng bộ sinh không tạo ra — viết hoa toàn bộ, hoa-thường lẫn, mã hóa URL,
 tên dán liền địa chỉ do lỗi ghép cột. Precision thì gần nhau và file mẫu âm đạt
 1,000, tức **không báo thừa**.
 
 **Điều dễ bị bỏ qua: thực thể có cấu trúc cũng tụt, và tụt mạnh hơn PERSON.** Trên
 dữ liệu sinh chúng đạt 1,000 vì bộ sinh viết chúng đúng khuôn. Trên bộ viết tay,
-`PERSONAL_TAX_ID` recall **0,625**, `SOCIAL_INSURANCE` **0,769**,
+`PERSONAL_TAX_ID` recall **0,625**, `SOCIAL_INSURANCE` **0,846**,
 `DRIVER_LICENSE` **0,857**, `PASSPORT` **0,889** — vì văn bản thật viết chúng theo những
 cách mẫu không bắt: dán liền số khác, thiếu từ khóa ngữ cảnh, định dạng lạ.
 Precision của chúng vẫn ~1,000, nên **chúng bỏ sót chứ không báo bừa**. Đừng trích
@@ -183,7 +183,7 @@ bảng này một chút. Bộ dữ liệu không được sửa để lộ ra co
 | Mục tiêu | Đích | Đo được | |
 |---|---|---|---|
 | F1 thực thể có cấu trúc | ≥ 0,95 | 1,000 sinh · **0,769–1,000 viết tay** | ⚠️ đạt trên dữ liệu sinh, chưa đạt trên bộ viết tay (`EMAIL`, `HEALTH_INSURANCE`, `DEVICE_ID` và `OLD_ID_CARD` đã đạt tuyệt đối) |
-| F1 tên người và địa chỉ | ≥ 0,80 | 0,986 / 0,998 sinh · 0,956 / 0,978 viết tay | ✅ (chưa cần mô hình) |
+| F1 tên người và địa chỉ | ≥ 0,80 | 0,989 / 0,999 sinh · 0,956 / 0,956 viết tay | ✅ (chưa cần mô hình) |
 | Thông lượng, chỉ-luật | ≥ 50 MB/s mỗi nhân | **≈ 34** văn xuôi · 10 dày | ❌ trên M1 Max (2026-12-25); 0.1.0 đạt ≈ 60 |
 
 ## Cách tính
@@ -192,12 +192,12 @@ bảng này một chút. Bộ dữ liệu không được sửa để lộ ra co
 nhau. Hai con số được báo riêng, không trộn.
 
 Khoảng cách giữa hai cột nói lên điều gì đó. Trên bộ viết tay, `ADDRESS` có F1
-khớp chặt **0,978** nhưng khớp phần **1,000**, và `PERSON` 0,956 so với 0,989 —
+khớp chặt **0,956** nhưng khớp phần **1,000**, và `PERSON` 0,956 so với 0,989 —
 nghĩa là engine gần như luôn *tìm thấy* thực thể, chỉ đôi khi lấy biên hơi rộng
 hoặc hơi hẹp. Với việc che PII thì sai biên ít nguy hiểm hơn bỏ sót, nên đây là
 kiểu sai chấp nhận được.
 
-Các thực thể có cấu trúc thì hai cột **bằng nhau** (ví dụ `DATE_OF_BIRTH` 0,964 ở
+Các thực thể có cấu trúc thì hai cột **bằng nhau** (ví dụ `DATE_OF_BIRTH` 0,982 ở
 cả hai): chúng không sai biên, chúng **không tìm thấy**. Đó là hai kiểu sai khác
 nhau và cần hai cách chữa khác nhau.
 
@@ -207,8 +207,10 @@ chặn khi **recall** tụt quá 0,01 — precision được phép dao động.
 
 ## Dữ liệu
 
-Toàn bộ do `vietpii-gen` sinh ra, với seed cố định. **Không có dữ liệu cá nhân
-thật nào**, kể cả dữ liệu đang công khai trên mạng. Bộ sinh tạo ra:
+Toàn bộ do `vietpii-gen` sinh ra, với seed cố định. Tên người được
+ghép ngẫu nhiên từ các từ điển họ, đệm, tên; một phần âm tiết trong đó rút từ một danh
+sách tên công khai của người thật ([`verification.md`](verification.md) mục 84), nhưng
+không họ tên đầy đủ nào được chép vào. Bộ sinh tạo ra:
 
 - giá trị **đúng** và **sai** cấu trúc (số định danh có mã tỉnh ngoài dải, năm
   sinh ở tương lai), để đo cả hai chiều;

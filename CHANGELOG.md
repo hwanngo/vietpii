@@ -4,13 +4,28 @@
 > and [Semantic Versioning](https://semver.org). Entries are written in
 > Vietnamese.
 
-Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
+Theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và
 [Semantic Versioning](https://semver.org/lang/vi/).
 
 ## [Chưa phát hành]
 
+**Ai dùng gói Go hay `redact_jsonl` của Python nên nâng cấp**: 0.1.0 có thể sập sau `Close()` ở Go, và để
+nguyên PII mà không báo ở Python. Xem mục Sửa.
+
+### Đổi hành vi
+
+- Bí danh **có khóa** dài 16 ký tự hex thay vì 8, nên khác với bí danh do 0.1.0 cấp. Tám ký tự thì 200.000 số
+  điện thoại đã có vài cặp chung nhãn, và khôi phục trả số của người này vào chỗ người kia. `Hash` không đổi.
+- `mask` luôn che ít nhất một nửa giá trị: `1985` ra `**85`, trước đây ra nguyên `1985`.
+- `is_fully_reversible()` là `false` khi `label` dùng chung một nhãn cho hai giá trị khác nhau.
+- Python `redact_jsonl` báo `ValueError` và không ghi gì nếu có dòng thiếu trường chuỗi cần che;
+  `strict=False` thì chép nguyên dòng ấy. CLI `redact --jsonl` thoát mã khác 0 trong cùng trường hợp.
+- Khóa HMAC rỗng, `keep_last` âm, ngưỡng âm hoặc NaN, và tên tùy chọn wasm gõ sai nay là lỗi.
+
 ### Thêm
 
+- CLI `--key-file`: đọc khóa HMAC từ tệp, để khóa không hiện trong danh sách tiến trình.
+- `vietpii-llm`: `last_error()` cho biết lần gọi model gần nhất hỏng vì sao.
 - Logo cho dự án, hiện ở README các gói, docs.rs và gói NuGet.
 - Nhận ngày sinh không có nhãn khi nó đứng sát sau tên và có thêm bằng chứng: giấy tờ tùy
   thân kề bên, từ chỉ quan hệ gia đình, hoặc danh sách từ ba dòng dưới tiêu đề như
@@ -70,6 +85,26 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 
 ### Sửa
 
+- **Vá rò: hai kết quả chồng nhau một phần** không còn làm mất hẳn một bên. `SĐT 0912 345 678 đường Lê Lợi,
+  phường Bến Nghé, quận 1` từng chỉ che số điện thoại. Nhờ vậy LLM cũng không còn gỡ được thứ luật đã tìm ra.
+- **Vá rò: Python `redact_jsonl`** từng bỏ qua `{"type":"text","text":"…"}`, khóa lặp và khóa lồng, và làm hỏng
+  emoji viết dạng `\ud83d\ude00`.
+- **Vá rò: Ruby** từng trả nguyên văn chuỗi không phải UTF-8.
+- **Go không còn sập** sau `Close()`: bộ nhớ từng bị giải phóng lần thứ hai khi GC chạy. `Close` gọi song song
+  với lệnh khác cũng an toàn.
+- **Không còn sập** khi giải `%XX` có chữ tiếng Việt, khi có ký tự U+2028 giữa dấu `+` và số điện thoại, và khi
+  `redact_findings` nhận kết quả của một văn bản khác.
+- **Một từ lặp lại trên cùng một dòng** không còn làm thời gian tăng theo bình phương độ dài: 80 KB chữ `Hoa ` từ
+  2,8 s xuống 0,02 s. `analyze` của Ruby cũng vậy.
+- Văn bản gõ tách dấu (NFD) cho kết quả y như gõ dựng sẵn; trước đây `Hà` và `Hạ` chung một bí danh.
+- Số hộ chiếu đứng ngay sau địa chỉ, và số điện thoại nằm trong email khi tắt loại EMAIL, không còn lộ.
+- NER đọc hết văn bản thay vì 256 token đầu, và hiểu nhãn không tiền tố (`NATIONAL_ID`), `S-`, `U-`.
+- `vietpii-llm` thử mọi địa chỉ của `localhost`, và không còn chờ hết hạn khi server giữ kết nối.
+- CLI: tệp `--mapping` chỉ chủ tệp đọc được, và vẫn được ghi khi một dòng JSONL hỏng.
+- Go và Ruby không còn in khóa HMAC ra log. Java không còn để lại thư viện trong thư mục tạm (trừ Windows).
+- Đầu số `0259` là Ninh Thuận, không phải Gia Lai; thêm ký hiệu biển số `39` (Đồng Nai).
+- Các gói Go, Java, .NET và npm có tệp giấy phép.
+- Tài liệu nói rõ từ điển tên có dùng âm tiết rút từ một danh sách tên thật công khai.
 - Tên viết hoa toàn bộ không còn kéo theo chữ của câu (`TRẦN GIA HUY ĐÃ THANH TOÁN`).
 - Không còn nhận nhầm tiêu đề và nhãn (`DANH SÁCH LỚP`, `Ma OTP`, `Chánh Văn phòng`), tên trường đại học,
   tiểu học, tượng đài và danh sách tuyến đường thành tên người.
@@ -90,6 +125,10 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 ### Hiệu năng
 
 - Chậm hơn 0.1.0 khoảng 1,8 lần vì xét nhiều luật hơn: ≈ 34 MB/s một nhân trên văn xuôi (0.1.0: ≈ 60).
+- Tra từ điển tên, so chữ có dấu và đọc ngày tháng không còn cấp phát hay làm lại nhiều lần: danh sách nhanh
+  hơn khoảng 32%, bảng khoảng 20% dù đã thêm các luật nhận tên và ngày sinh ở trên.
+- Câu đầu tiên của mỗi tiến trình nhanh hơn khoảng 2,5 lần (5 → 2 ms): dòng lệnh và hàm serverless chỉ đọc vài
+  câu không còn phải dựng những bảng mà chúng không dùng tới.
 
 ## [0.1.0] - 2026-12-22
 

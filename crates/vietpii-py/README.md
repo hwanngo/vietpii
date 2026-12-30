@@ -4,7 +4,7 @@
 
 > **In English:** detect and redact Vietnamese personal data (PII) in text —
 > national ID, tax ID, phone, bank card, licence plate, person names, addresses
-> and 12 more. Rules only by default: no model download, no network, no state
+> and 13 more. Rules only by default: no model download, no network, no state
 > kept between calls. The documentation below is in Vietnamese, the language of
 > the data this library is built for.
 
@@ -74,7 +74,7 @@ text[f.start:f.end]                      # SAI
 |---|---|
 | `analyze(text, **kw)` | danh sách `Finding` |
 | `redact(text, **kw)` | một `Redaction` |
-| `redact_jsonl(lines, field, **kw)` | che theo dòng JSONL |
+| `redact_jsonl(src, dst, field="text", operator="pseudonymize", strict=True)` | che một trường của tệp JSONL, trả về số dòng đã che. Dòng không che được thì ném `ValueError` và không ghi gì; `strict=False` chép nguyên dòng ấy |
 | `entity_labels()` | 20 nhãn |
 | `describe_entities()` | nhãn kèm mức nhạy cảm và bộ che mặc định |
 | `Engine(**kw)` | giữ lại cấu hình: `analyze`, `analyze_batch`, `redact`, `entities` |
@@ -106,9 +106,9 @@ analyzer.analyze(text="SĐT 0912345678", language="vi")
 
 ## Chất lượng và hạn chế
 
-F1 0,995 trên dữ liệu tự sinh, **0,955** trên bộ viết tay. Lấy con số thứ hai
-làm mốc. Công cụ **bỏ sót**: trên bộ viết tay, `PERSONAL_TAX_ID` và `OLD_ID_CARD`
-recall 0,625, `SOCIAL_INSURANCE` 0,769. Chi tiết trong
+F1 0,996 trên dữ liệu tự sinh, **0,955** trên bộ viết tay. Lấy con số thứ hai
+làm mốc. Công cụ **bỏ sót**: trên bộ viết tay, `PERSONAL_TAX_ID` có
+recall 0,625, `SOCIAL_INSURANCE` 0,846. Chi tiết trong
 [`docs/evaluation.md`](https://github.com/hwanngo/vietpii/blob/main/docs/evaluation.md).
 
 Đỉnh bộ nhớ khoảng 40 lần kích thước đầu vào, nên hãy cắt nhỏ tài liệu rất lớn.

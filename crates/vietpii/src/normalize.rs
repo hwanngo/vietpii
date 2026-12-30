@@ -28,6 +28,9 @@ pub struct Normalized {
     starts: Vec<u32>,
     /// Với mỗi byte của `text`: byte kết thúc (exclusive) của ký tự gốc sinh ra nó.
     ends: Vec<u32>,
+    /// Với mỗi khối [`BLOCK`] byte của văn bản gốc: vị trí chuẩn hóa đầu tiên thuộc khối đó
+    /// trở đi, để [`Normalized::from_original`] chỉ phải tìm trong một khối.
+    blocks: Vec<u32>,
     /// Có token nào viết chữ thường rồi chữ hoa ngay sau không ("nhUNG").
     any_internal_caps: bool,
     /// Độ dài văn bản gốc, để ánh xạ span rỗng ở cuối.
@@ -185,6 +188,21 @@ impl TokenScan {
             }
         } else if self.open {
             self.close(out);
+        }
+    }
+
+    /// Một dấu kết hợp ở `start..end`: nó thuộc về chữ ngay trước, nếu có.
+    #[cold]
+    fn extend(&mut self, start: u32, end: u32, ends: &mut [u32]) {
+        let last = ends.last().copied();
+        if last != Some(start) {
+            return;
+        }
+        for e in ends.iter_mut().rev().take_while(|e| **e == start) {
+            *e = end;
+        }
+        if self.open && self.end == start {
+            self.end = end;
         }
     }
 
@@ -348,6 +366,11 @@ pub(crate) fn is_invisible(c: char) -> bool {
     )
 }
 
+/// Dấu thanh, dấu mũ gõ tách rời chữ (NFD).
+pub(crate) fn is_mark(c: char) -> bool {
+    matches!(c, '\u{300}'..='\u{36f}')
+}
+
 /// Độ dài dãy escape `%XX` liền nhau bắt đầu tại `at`, tính theo byte gốc.
 ///
 /// Gom cả dãy chứ không từng cái một, vì một ký tự tiếng Việt mã hóa thành
@@ -429,8 +452,11 @@ impl Normalized {
                     }
                     // Dãy nào không ra UTF-8 hợp lệ thì để nguyên, đừng đoán.
                     if let Ok(decoded) = std::str::from_utf8(&buf) {
-                        let (s, e) = (i as u32, (i + run) as u32);
+                        let mut e = i as u32;
                         for c in decoded.chars() {
+                            // Mỗi byte là một `%XX`.
+                            let s = e;
+                            e += 3 * c.len_utf8() as u32;
                             if let Some((base, lower)) = strip_char_cased(c) {
                                 let ns = text.len() as u32;
                                 text.push(lower);
@@ -453,6 +479,8 @@ impl Normalized {
                                     },
                                     &mut tokens,
                                 );
+                            } else if is_mark(c) {
+                                scan.extend(s, e, &mut ends);
                             }
                         }
                         i += run;
@@ -466,7 +494,11 @@ impl Normalized {
             } else {
                 let c = original[i..].chars().next().expect("biên ký tự hợp lệ");
                 let Some((base, lower)) = strip_char_cased(c) else {
-                    i += c.len_utf8();
+                    let next = i + c.len_utf8();
+                    if is_mark(c) {
+                        scan.extend(i as u32, next as u32, &mut ends);
+                    }
+                    i = next;
                     continue;
                 };
                 (base, lower, c.len_utf8())
@@ -495,6 +527,7 @@ impl Normalized {
 
         (
             Self {
+                blocks: blocks_of(&starts, original.len()),
                 any_internal_caps: scan.any_internal_caps,
                 text,
                 starts,
@@ -562,7 +595,63 @@ impl Normalized {
     /// Dùng tìm nhị phân trên bảng ánh xạ (đã sắp tăng dần), nên không cấp phát
     /// và không phải chuẩn hóa lại một lần nữa.
     pub fn from_original(&self, pos: usize) -> usize {
-        self.starts.partition_point(|&s| (s as usize) < pos)
+        let at = |block: usize| {
+            self.blocks
+                .get(block)
+                .map_or(self.starts.len(), |&i| i as usize)
+        };
+        let (lo, hi) = (at(pos / BLOCK), at(pos / BLOCK + 1));
+        lo + self.starts[lo..hi].partition_point(|&s| (s as usize) < pos)
+    }
+}
+
+const BLOCK: usize = 64;
+
+fn blocks_of(starts: &[u32], original_len: usize) -> Vec<u32> {
+    let mut at = 0;
+    (0..=original_len / BLOCK)
+        .map(|block| {
+            // Đi tiếp từ khối trước, mỗi bước xét một đoạn ngắn.
+            loop {
+                let ahead = &starts[at..starts.len().min(at + 2 * BLOCK)];
+                let n = ahead.partition_point(|&s| (s as usize) < block * BLOCK);
+                at += n;
+                if n < ahead.len() || n == 0 {
+                    return at as u32;
+                }
+            }
+        })
+        .collect()
+}
+
+/// `c.is_alphabetic()`, trả lời ngay cho chữ Latin có dấu thay vì tra bảng Unicode.
+pub(crate) fn is_letter(c: char) -> bool {
+    match c {
+        '\u{c0}'..='\u{24f}' => !matches!(c, '×' | '÷'),
+        '\u{1e00}'..='\u{1eff}' => true,
+        _ => c.is_alphabetic(),
+    }
+}
+
+/// Chữ thường của một ký tự mà [`is_plain_latin`] nhận.
+fn lower_latin(c: char) -> char {
+    static TABLE: LazyLock<([char; 0x300], [char; VIET_END - VIET_START])> = LazyLock::new(|| {
+        let at = |i: usize| {
+            let c = char::from_u32(i as u32).unwrap_or_default();
+            c.to_lowercase().next().unwrap_or(c)
+        };
+        (
+            std::array::from_fn(at),
+            std::array::from_fn(|i| at(VIET_START + i)),
+        )
+    });
+    let i = c as usize;
+    if c.is_ascii() {
+        c.to_ascii_lowercase()
+    } else if i < VIET_START {
+        TABLE.0[i]
+    } else {
+        TABLE.1[i - VIET_START]
     }
 }
 
@@ -611,11 +700,7 @@ pub fn accent_confidence(original: &str, accepted: &[&str]) -> f32 {
 /// bản này lấy lại được tốc độ đã mất khi bắt đầu xét dấu.
 pub fn accent_confidence_prepared(original: &str, folded: &str, accepted: &[String]) -> f32 {
     if is_plain_latin(original) {
-        grade(
-            || original.chars().flat_map(char::to_lowercase),
-            folded,
-            accepted,
-        )
+        grade(|| original.chars().map(lower_latin), folded, accepted)
     } else {
         grade(|| lower_nfc(original), folded, accepted)
     }
@@ -661,6 +746,13 @@ pub fn fold(s: &str) -> String {
 
 /// `fold(s) == folded`, không cấp phát. Dùng để loại nhanh trước khi so có dấu.
 pub(crate) fn folds_to(s: &str, folded: &str) -> bool {
+    // Chữ đầu là ASCII thì so ngay được, và phần lớn dừng ở đây.
+    if let (Some(a), b) = (s.bytes().next(), folded.bytes().next())
+        && a.is_ascii()
+        && Some(a.to_ascii_lowercase()) != b
+    {
+        return false;
+    }
     s.chars().filter_map(strip_char).eq(folded.chars())
 }
 
@@ -668,25 +760,72 @@ pub(crate) fn folds_to(s: &str, folded: &str) -> bool {
 /// thanh: `Hoà` và `HÒA` ra một, `Hùng` và `Hưng` ra hai.
 pub(crate) fn accented_key(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 8);
+    each_of_key(s, |c| out.push(c));
+    out
+}
+
+/// `accented_key(s) == key`, không cấp phát.
+pub(crate) fn has_accented_key(s: &str, key: &str) -> bool {
+    let mut left = key.chars();
+    let mut same = true;
+    each_of_key(s, |c| same = same && left.next() == Some(c));
+    same && left.next().is_none()
+}
+
+fn each_of_key(s: &str, mut out: impl FnMut(char)) {
     let mut tone = None;
     let mut push = |c: char| match c {
         '\u{300}' | '\u{301}' | '\u{303}' | '\u{309}' | '\u{323}' => tone = Some(c),
-        '\u{302}'..='\u{36f}' => out.push(c),
-        'ð' => out.push('đ'),
+        '\u{302}'..='\u{36f}' => out(c),
+        'ð' => out('đ'),
         _ if is_invisible(c) => {}
-        _ if c.is_alphanumeric() => out.push(c),
-        _ => out.extend(tone.take()),
+        _ if c.is_alphanumeric() => out(c),
+        _ => {
+            if let Some(t) = tone.take() {
+                out(t);
+            }
+        }
     };
     for c in s.chars() {
         if c.is_ascii() {
             push(c.to_ascii_lowercase());
+        } else if let Some(parts) = key_parts(c) {
+            parts
+                .iter()
+                .take_while(|c| **c != '\0')
+                .for_each(|c| push(*c));
         } else {
             c.to_lowercase().nfkd().for_each(&mut push);
         }
     }
-    out.extend(tone);
-    out
+    if let Some(t) = tone {
+        out(t);
+    }
 }
+
+fn key_parts(c: char) -> Option<&'static [char; 4]> {
+    let i = c as usize;
+    if i < LATIN_END {
+        KEY_PARTS.get(i)
+    } else {
+        KEY_PARTS.get(LATIN_END + i.checked_sub(VIET_START)?)
+    }
+}
+
+/// Dạng phân rã, chữ thường, của hai khối chữ mà [`STRIPPED`] phủ; ô thừa là `\0`.
+static KEY_PARTS: LazyLock<Vec<[char; 4]>> = LazyLock::new(|| {
+    (0..LATIN_END as u32)
+        .chain(VIET_START as u32..VIET_END as u32)
+        .map(|i| {
+            let mut parts = ['\0'; 4];
+            let c = char::from_u32(i).unwrap_or_default();
+            for (slot, part) in parts.iter_mut().zip(c.to_lowercase().nfkd()) {
+                *slot = part;
+            }
+            parts
+        })
+        .collect()
+});
 
 #[cfg(test)]
 mod tests {
@@ -696,6 +835,60 @@ mod tests {
     fn the_lookup_table_agrees_with_unicode_everywhere() {
         for c in ('\0'..=char::MAX).filter(|c| !c.is_ascii()) {
             assert_eq!(strip_char_cased(c), strip_by_unicode(c), "{c:?}");
+        }
+    }
+
+    #[test]
+    fn the_shortcuts_agree_with_unicode_everywhere() {
+        for c in '\0'..=char::MAX {
+            assert_eq!(is_letter(c), c.is_alphabetic(), "{c:?}");
+            let s = c.to_string();
+            if is_plain_latin(&s) {
+                assert!(c.to_lowercase().eq([lower_latin(c)]), "{c:?}");
+            }
+            if let Some(parts) = key_parts(c).filter(|_| c != '\0') {
+                let parts = parts.iter().take_while(|c| **c != '\0');
+                assert!(c.to_lowercase().nfkd().eq(parts.copied()), "{c:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_key_can_be_compared_without_building_it() {
+        let words = [
+            "Hoà",
+            "HÒA",
+            "Hùng",
+            "Hưng",
+            "Ðặng",
+            "Nguye\u{302}\u{303}n",
+            "a-b",
+            "",
+            "H'Hen",
+        ];
+        for a in words {
+            for b in words {
+                let key = accented_key(b);
+                assert_eq!(has_accented_key(a, &key), accented_key(a) == key, "{a} {b}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_position_maps_back_like_a_plain_search() {
+        let text = "Nguye\u{302}\u{303}n Thị Ánh \u{200b}\u{200b} — số 12 ".repeat(20)
+            + &"\u{200b}".repeat(100)
+            + "hết";
+        for n in [
+            Normalized::new(&text),
+            Normalized::new(&"a".repeat(64)),
+            Normalized::new(""),
+            Normalized::new_decoding_percent(&"%E1%BA%A7 x".repeat(30)),
+        ] {
+            for pos in 0..n.original_len + 200 {
+                let plain = n.starts.partition_point(|&s| (s as usize) < pos);
+                assert_eq!(n.from_original(pos), plain, "{pos}");
+            }
         }
     }
 

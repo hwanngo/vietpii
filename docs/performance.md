@@ -455,3 +455,21 @@ mặc định lẫn ngưỡng 0,1.
 
 **Vẫn chậm hơn 0.1.0** khoảng 1,4–1,5 lần theo bảng này, 1,6 lần theo Criterion. Phần còn lại là việc thật của các luật mới; muốn nhanh hơn nữa
 thì phải bỏ bớt luật.
+
+## Câu đầu tiên của một tiến trình (2026-12-29)
+
+Câu đầu mất khoảng 5 ms, câu thứ hai 0,05 ms: phần chênh là dựng 44 bảng `LazyLock`. Đo riêng từng bảng thì
+hai bảng từ khóa dạng DFA và năm biểu thức chính quy chiếm khoảng 70%.
+
+- DFA dựng lâu gấp ba NFA, mà chỉ có lời khi văn bản nhiều. `context::Matcher` dùng NFA cho 128 KB đầu tiên
+  của tiến trình, rồi mới dựng DFA. Một văn bản dài hơn thế thì vào thẳng DFA.
+- `\d` trong `regex` nhận chữ số của mọi hệ chữ, nên `\d{4,9}` nở ra rất lớn. Các mẫu ngày, tọa độ và biển xe
+  máy nay viết `[0-9]`, và chỉ được dựng khi hình dạng quanh con số đã khớp.
+- Từ điển tên không còn chuẩn hóa mỗi từ hai lần.
+
+| Dòng lệnh, một câu | Trước | Sau |
+|---|---:|---:|
+| Cả tiến trình | 7,7 ms | 4,9 ms |
+| Đỉnh bộ nhớ | 8,5 MB | 5,8 MB |
+
+Kết quả không đổi trên khoảng 148.000 văn bản, khi chỉ dùng NFA cũng như khi dùng cả hai.

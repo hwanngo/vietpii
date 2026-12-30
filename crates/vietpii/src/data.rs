@@ -7,6 +7,7 @@
 //! bỏ sót PII nguy hiểm hơn che nhầm.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::BuildHasherDefault;
 use std::sync::LazyLock;
 
 const PROVINCE_CODES_CSV: &str = include_str!("../data/province_codes.csv");
@@ -298,56 +299,126 @@ fn both_tone_styles(form: String) -> impl Iterator<Item = String> {
         ("ũy", "uỹ"),
         ("ụy", "uỵ"),
     ];
-    let other = form
+    // Hầu hết từ không có âm tiết nào như thế.
+    let two_ways = form
         .split(' ')
-        .map(|w| {
-            PAIRS
-                .iter()
-                .find_map(|(a, b)| w.strip_suffix(a).map(|stem| format!("{stem}{b}")))
-                .unwrap_or_else(|| w.to_string())
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
-    let other = (other != form).then_some(other);
+        .any(|w| PAIRS.iter().any(|(a, _)| w.ends_with(a)));
+    let other = two_ways.then(|| {
+        form.split(' ')
+            .map(|w| {
+                PAIRS
+                    .iter()
+                    .find_map(|(a, b)| w.strip_suffix(a).map(|stem| format!("{stem}{b}")))
+                    .unwrap_or_else(|| w.to_string())
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    });
     std::iter::once(form).chain(other)
 }
 
-/// Thành tố tên người: dạng đã bỏ dấu -> các cách viết có dấu.
+/// Hàm băm cho khóa ngắn lấy từ dữ liệu nhúng, nơi không ai dựng được khóa để gây trùng.
+/// `SipHash` mặc định chiếm vài phần trăm thời gian phân tích chỉ để băm từng chữ.
+#[derive(Default)]
+struct ShortKey(u64);
+
+impl std::hash::Hasher for ShortKey {
+    fn write(&mut self, bytes: &[u8]) {
+        for part in bytes.chunks(8) {
+            let mut word = [0; 8];
+            word[..part.len()].copy_from_slice(part);
+            self.0 = (self.0.rotate_left(5) ^ u64::from_le_bytes(word))
+                .wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+    }
+
+    // Byte chốt cuối của `str`; độ dài không cần vì chữ không chứa byte 0.
+    fn write_u8(&mut self, _: u8) {}
+
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 32)
+    }
+}
+
+/// Những gì từ điển tên biết về một chữ đã bỏ dấu.
+#[derive(Default)]
+struct NameEntry {
+    /// Các cách viết có dấu, khi là họ, đệm hay tên.
+    any: Vec<String>,
+    /// Các cách viết có dấu, khi là họ.
+    surname: Vec<String>,
+    middle: bool,
+    given: bool,
+}
+
+/// Thành tố tên người, theo dạng đã bỏ dấu.
 ///
-/// Cần vì nhiều từ chỉ cấp hành chính trùng tên người sau khi bỏ dấu:
+/// Giữ các cách viết có dấu vì nhiều từ chỉ cấp hành chính trùng tên người sau khi bỏ dấu:
 /// "Quận" / "Quân", "Huế" / "Huệ", "Tổ" / "Tô". Khớp trên bản bỏ dấu để chịu
 /// được văn bản gõ không dấu, rồi xác nhận lại bằng dấu.
-static NAME_TOKEN_FORMS: LazyLock<HashMap<String, Vec<String>>> = LazyLock::new(|| {
-    let mut map: HashMap<String, Vec<String>> = HashMap::new();
-    for w in words(SURNAMES_TXT)
-        .chain(words(MIDDLE_NAMES_TXT))
-        .chain(words(GIVEN_NAMES_TXT))
-        .chain(words(ETHNIC_SURNAMES_TXT))
-    {
-        map.entry(crate::normalize::fold(w))
-            .or_default()
-            .extend(both_tone_styles(crate::normalize::nfc_lower(w)));
-    }
-    for v in map.values_mut() {
-        v.sort_unstable();
-        v.dedup();
-    }
-    map
-});
+static NAMES: LazyLock<HashMap<String, NameEntry, BuildHasherDefault<ShortKey>>> =
+    LazyLock::new(|| {
+        #[derive(PartialEq)]
+        enum Entry {
+            Surname,
+            Middle,
+            Given,
+        }
+        let mut map: HashMap<String, NameEntry, _> = HashMap::default();
+        for (text, kind) in [
+            (SURNAMES_TXT, Entry::Surname),
+            (ETHNIC_SURNAMES_TXT, Entry::Surname),
+            (MIDDLE_NAMES_TXT, Entry::Middle),
+            (GIVEN_NAMES_TXT, Entry::Given),
+        ] {
+            for w in words(text) {
+                let entry = map.entry(crate::normalize::fold(w)).or_default();
+                for form in both_tone_styles(crate::normalize::nfc_lower(w)) {
+                    if kind == Entry::Surname {
+                        entry.surname.push(form.clone());
+                    }
+                    entry.any.push(form);
+                }
+                entry.middle |= kind == Entry::Middle;
+                entry.given |= kind == Entry::Given;
+            }
+        }
+        for entry in map.values_mut() {
+            for forms in [&mut entry.any, &mut entry.surname] {
+                forms.sort_unstable();
+                forms.dedup();
+            }
+        }
+        map
+    });
 
-static SURNAME_FORMS: LazyLock<HashMap<String, Vec<String>>> = LazyLock::new(|| {
-    let mut map: HashMap<String, Vec<String>> = HashMap::new();
-    for w in words(SURNAMES_TXT).chain(words(ETHNIC_SURNAMES_TXT)) {
-        map.entry(crate::normalize::fold(w))
-            .or_default()
-            .extend(both_tone_styles(crate::normalize::nfc_lower(w)));
-    }
-    for v in map.values_mut() {
-        v.sort_unstable();
-        v.dedup();
-    }
-    map
-});
+/// `MIDDLE_NAMES.contains(folded)`.
+pub(crate) fn is_middle_name(folded: &str) -> bool {
+    NAMES.get(folded).is_some_and(|e| e.middle)
+}
+
+/// `GIVEN_NAMES.contains(folded)`.
+pub(crate) fn is_given_name(folded: &str) -> bool {
+    NAMES.get(folded).is_some_and(|e| e.given)
+}
+
+/// Độ chắc chắn là thành tố tên và là họ, trong một lần tra: xem [`name_token_confidence`] và
+/// [`surname_confidence`].
+pub(crate) fn confidences(folded: &str, original: &str) -> (f32, f32) {
+    let Some(entry) = NAMES.get(folded) else {
+        return (0.0, 0.0);
+    };
+    let any = confidence_in(Some(&entry.any), folded, original);
+    // Họ là tập con của mọi thành tố: không khớp ở kia thì cũng không khớp ở đây.
+    let surname = if any == 0.0 || entry.surname.is_empty() {
+        0.0
+    } else if any < 1.0 {
+        any
+    } else {
+        confidence_in(Some(&entry.surname), folded, original)
+    };
+    (any, surname)
+}
 
 /// Mức độ chắc chắn rằng `original` là một **họ**, có xét dấu.
 ///
@@ -363,12 +434,12 @@ pub fn surname_confidence(original: &str) -> f32 {
 /// Người gọi nằm trên đường quét token thường đã có `Word::folded`, nên dùng bản
 /// này để khỏi `fold()` lại (mỗi lần `fold` là một lần cấp phát).
 pub fn surname_confidence_folded(folded: &str, original: &str) -> f32 {
-    confidence_in(&SURNAME_FORMS, folded, original)
+    confidence_in(NAMES.get(folded).map(|e| &*e.surname), folded, original)
 }
 
-fn confidence_in(map: &HashMap<String, Vec<String>>, folded: &str, original: &str) -> f32 {
-    match map.get(folded) {
-        // Các dạng trong map đã được `nfc_lower` khi dựng, và `folded` do người
+fn confidence_in(forms: Option<&[String]>, folded: &str, original: &str) -> f32 {
+    match forms.filter(|f| !f.is_empty()) {
+        // Các dạng trong từ điển đã được `nfc_lower` khi dựng, và `folded` do người
         // gọi đưa sẵn, nên bản `_prepared` khỏi chuẩn hóa lại và khỏi cấp phát.
         Some(accented) => crate::normalize::accent_confidence_prepared(original, folded, accented),
         None => 0.0,
@@ -385,7 +456,7 @@ pub fn name_token_confidence(original: &str) -> f32 {
 
 /// Như [`name_token_confidence`], nhưng nhận sẵn dạng đã bỏ dấu.
 pub fn name_token_confidence_folded(folded: &str, original: &str) -> f32 {
-    confidence_in(&NAME_TOKEN_FORMS, folded, original)
+    confidence_in(NAMES.get(folded).map(|e| &*e.any), folded, original)
 }
 
 /// Có phải một thành tố tên người (họ, tên đệm hoặc tên gọi) không.

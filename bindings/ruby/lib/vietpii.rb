@@ -53,6 +53,8 @@ module Vietpii
     def initialize(kind, keep_last: 0, mask_char: "*", key: nil, hash_length: 8)
       raise ArgumentError, "operator không rõ: #{kind}" unless KINDS.key?(kind)
       raise ArgumentError, "operator 'hash' requires a key" if kind == :hash && key.nil?
+      raise ArgumentError, "the HMAC key must not be empty" if key && key.to_s.empty?
+      raise ArgumentError, "keep_last must not be negative" if keep_last.negative?
 
       @kind = kind
       @keep_last = keep_last
@@ -84,6 +86,13 @@ module Vietpii
     # Giá trị gốc có lấy lại được từ nhãn hay không.
     def reversible?
       kind == :label || kind == :pseudonymize
+    end
+
+    # Không in khóa HMAC: `inspect` hay nằm trong log và thông báo lỗi.
+    def inspect
+      shown = key.nil? ? "nil" : "[hidden]"
+      "#<#{self.class} kind=#{kind.inspect} keep_last=#{keep_last} " \
+        "mask_char=#{mask_char.inspect} key=#{shown} hash_length=#{hash_length}>"
     end
 
     # Dựng struct C. Trả cả con trỏ khóa để bên gọi giữ cho nó sống qua lời gọi:
@@ -134,11 +143,11 @@ module Vietpii
       @handle = FFI::AutoPointer.new(handle, Native.method(:vietpii_redaction_free))
     end
 
-    # Mọi mục trong bảng ánh xạ đều khôi phục được.
+    # Mọi **giá trị** đều khôi phục được.
     #
-    # Đúng với `label` và `pseudonymize`. **Không** có nghĩa là {#restore} trả
-    # về đúng bản gốc: với `label`, hai số điện thoại khác nhau cùng thành
-    # `<PHONE>`, nên khôi phục lấy giá trị đầu cho cả hai chỗ. Phải xét cùng
+    # Đúng với `pseudonymize`, và với `label` khi mỗi loại chỉ có một giá trị.
+    # **Không** có nghĩa là {#restore} trả về đúng bản gốc: một số viết hai cách
+    # dùng chung một nhãn, nên cả hai chỗ nhận lại cách viết đầu. Phải xét cùng
     # {#byte_exact?}.
     def fully_reversible? = @fully_reversible
 
@@ -182,8 +191,7 @@ module Vietpii
     private
 
     def restore_native(str)
-      bytes = str.dup.force_encoding(Encoding::UTF_8)
-      raise ArgumentError, "text không phải UTF-8 hợp lệ" unless bytes.valid_encoding?
+      bytes = Vietpii.utf8(str)
 
       buf = FFI::MemoryPointer.new(:uint8, bytes.bytesize + 1)
       buf.put_bytes(0, bytes) unless bytes.empty?
@@ -246,6 +254,25 @@ module Vietpii
       end
     end
 
+    # Chuỗi `text` dưới dạng UTF-8.
+    #
+    # Chuỗi mang mã khác (UTF-16, Windows-1258) phải được **chuyển mã**. Chỉ dán lại nhãn
+    # UTF-8 thì "0912" của UTF-16LE thành "0\09\01\02\0": vẫn hợp lệ, nhưng không
+    # còn số nào để tìm, và văn bản đi ra nguyên vẹn. BINARY thì không có mã để chuyển.
+    def utf8(text)
+      str = text.to_s
+      out = if str.encoding == Encoding::BINARY
+              str.dup.force_encoding(Encoding::UTF_8)
+            else
+              str.encode(Encoding::UTF_8)
+            end
+      raise ArgumentError, "text không phải UTF-8 hợp lệ" unless out.valid_encoding?
+
+      out
+    rescue EncodingError => e
+      raise ArgumentError, "text không chuyển được sang UTF-8: #{e.message}"
+    end
+
     # Chuyển mã trạng thái khác 0 thành ngoại lệ, kèm thông điệp từ lõi.
     def check!(status)
       return if status.zero?
@@ -277,8 +304,7 @@ module Vietpii
     #
     # Finds PII in `text`.
     def analyze(text)
-      bytes = text.to_s.dup.force_encoding(Encoding::UTF_8)
-      raise ArgumentError, "text không phải UTF-8 hợp lệ" unless bytes.valid_encoding?
+      bytes = Vietpii.utf8(text)
 
       buf = FFI::MemoryPointer.new(:uint8, bytes.bytesize + 1)
       buf.put_bytes(0, bytes) unless bytes.empty?
@@ -301,8 +327,7 @@ module Vietpii
     #
     # Redacts PII in `text`.
     def redact(text, op = Operator.pseudonymize)
-      bytes = text.to_s.dup.force_encoding(Encoding::UTF_8)
-      raise ArgumentError, "text không phải UTF-8 hợp lệ" unless bytes.valid_encoding?
+      bytes = Vietpii.utf8(text)
 
       buf = FFI::MemoryPointer.new(:uint8, bytes.bytesize + 1)
       buf.put_bytes(0, bytes) unless bytes.empty?
@@ -325,8 +350,12 @@ module Vietpii
       return [] if count.zero?
 
       data = Native.vietpii_findings_data(handle)
+      # Kết quả đã sắp theo vị trí: đếm tiếp từ kết quả trước, đừng đếm lại từ đầu.
+      chars = counted = 0
       Array.new(count) do |i|
         f = Native::Finding.new(data + (i * Native::Finding.size))
+        chars += bytes.byteslice(counted, f[:start] - counted).length
+        counted = f[:start]
         slice = bytes.byteslice(f[:start], f[:end] - f[:start])
         Finding.new(
           entity: f[:entity].to_s,
@@ -337,8 +366,8 @@ module Vietpii
           finish: f[:end],
           # Offset ký tự tính từ chính chuỗi gốc, không hỏi lõi: lõi chỉ khai
           # byte và UTF-16, mà Ruby thì đếm theo ký tự.
-          char_start: bytes.byteslice(0, f[:start]).length,
-          char_finish: bytes.byteslice(0, f[:start]).length + (slice ? slice.length : 0),
+          char_start: chars,
+          char_finish: chars + slice.length,
           score: f[:score]
         ).freeze
       end

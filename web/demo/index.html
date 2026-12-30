@@ -103,7 +103,7 @@
       Phát hiện và che dữ liệu cá nhân trong văn bản tiếng Việt: tên người,
       địa chỉ, ngày sinh, số định danh, mã số thuế, GPLX, bảo hiểm xã hội và
       y tế, điện thoại, email, số thẻ, tài khoản, biển số xe, định danh thiết bị
-      — <strong>19 loại</strong>.
+      — <strong>20 loại</strong>.
     </p>
     <p class="privacy">
       Toàn bộ xử lý chạy trong trình duyệt của bạn, bằng WebAssembly. Văn bản
@@ -236,7 +236,10 @@ function run() {
         </tr>`).join("");
 
     status.className = "status";
-    status.textContent = redaction.byteExact
+    // `byteExact` đúng một cách rỗng nghĩa khi không mục nào khôi phục được (xóa, che một phần).
+    status.textContent = !redaction.fullyReversible
+      ? "Không khôi phục được."
+      : redaction.byteExact
       ? "Khôi phục được đúng từng byte."
       : "Khôi phục đúng giá trị; một giá trị viết nhiều cách sẽ gộp về một cách.";
   } catch (e) {

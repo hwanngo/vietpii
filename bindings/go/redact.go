@@ -6,6 +6,7 @@ package vietpii
 import "C"
 
 import (
+	"fmt"
 	"runtime"
 	"unsafe"
 )
@@ -17,6 +18,14 @@ type Operator struct {
 	// struct C rồi giữ lại sẽ vi phạm quy tắc truyền con trỏ của cgo.
 	key []byte
 }
+
+// String không in khóa: Operator hay nằm trong log cấu hình qua %v hoặc %+v.
+func (o Operator) String() string {
+	return fmt.Sprintf("Operator{kind: %d, key: [hidden, %d bytes]}", int32(o.c.kind), len(o.key))
+}
+
+// GoString là String cho %#v.
+func (o Operator) GoString() string { return o.String() }
 
 // Label thay mỗi giá trị bằng nhãn loại, ví dụ "<PHONE>". Khôi phục được khi
 // mỗi loại chỉ xuất hiện một lần.
@@ -37,7 +46,7 @@ func Remove() Operator {
 
 // Mask che bằng ch và giữ lại keepLast ký tự cuối. Không khôi phục được.
 //
-// ch là một rune; truyền 0 để dùng '*'.
+// ch là một rune; truyền 0 để dùng '*'. keepLast âm thì Redact trả về lỗi.
 func Mask(keepLast int, ch rune) Operator {
 	var o Operator
 	o.c = C.vietpii_operator_default()
@@ -97,9 +106,10 @@ type Redaction struct {
 // Truyền Operator rỗng (giá trị zero) là lỗi lập trình; dùng [Label],
 // [Pseudonymize], [Mask], [Hash] hoặc [Remove].
 func (e *Engine) Redact(text string, op Operator) (*Redaction, error) {
-	if e.h.ptr == nil {
+	if !e.h.acquire() {
 		return nil, ErrClosed
 	}
+	defer e.h.release()
 	// Khóa nằm trong bộ nhớ Go, và cgo cấm truyền một struct chứa con trỏ Go
 	// chưa được ghim ("Go pointer to unpinned Go pointer"). runtime.Pinner ghim
 	// nó trong đúng phạm vi lệnh gọi; tầng C chỉ đọc khóa trong lúc gọi nên
@@ -117,7 +127,6 @@ func (e *Engine) Redact(text string, op Operator) (*Redaction, error) {
 	err := call(func() C.VietpiiStatus {
 		return C.vietpii_engine_redact(e.ptr(), bytePtr(text), C.size_t(len(text)), &copt, &rh)
 	})
-	runtime.KeepAlive(e.h)
 	if err != nil {
 		return nil, err
 	}
@@ -175,14 +184,14 @@ func (r *Redaction) ptr() *C.VietpiiRedaction {
 }
 
 func (r *Redaction) restore(text string) (string, error) {
-	if r.h.ptr == nil {
+	if !r.h.acquire() {
 		return "", ErrClosed
 	}
+	defer r.h.release()
 	var out C.VietpiiOwnedStr
 	err := call(func() C.VietpiiStatus {
 		return C.vietpii_redaction_restore_in(r.ptr(), bytePtr(text), C.size_t(len(text)), &out)
 	})
-	runtime.KeepAlive(r.h)
 	if err != nil {
 		return "", err
 	}

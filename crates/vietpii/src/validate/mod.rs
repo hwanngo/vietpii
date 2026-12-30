@@ -62,6 +62,12 @@ pub(crate) fn current_year() -> u32 {
     }
 }
 
+/// `y <= current_year()`. Năm hiện tại không bao giờ trước năm build, nên phần lớn câu hỏi
+/// trả lời được mà không cần xem đồng hồ.
+pub(crate) fn is_past_or_present(y: u32) -> bool {
+    y <= BUILD_YEAR || y <= current_year()
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

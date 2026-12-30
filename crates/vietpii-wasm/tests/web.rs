@@ -150,6 +150,36 @@ fn unknown_entity_is_an_error_not_a_panic() {
 }
 
 #[wasm_bindgen_test]
+fn a_misspelt_option_is_an_error() {
+    let opts = js_sys::Object::new();
+    js_sys::Reflect::set(&opts, &"allow_list".into(), &js_sys::Array::new()).unwrap();
+    assert!(Engine::new(Some(opts.into())).is_err());
+    assert!(Engine::new(Some(js_sys::Object::new().into())).is_ok());
+}
+
+#[wasm_bindgen_test]
+fn a_negative_tail_is_an_error() {
+    let engine = Engine::new(None).unwrap();
+    let mask = |n| engine.redact("SĐT 0912345678", Some("mask".into()), None, Some(n));
+    assert!(mask(-1.0).is_err());
+    assert!(mask(2.0).is_ok());
+}
+
+#[wasm_bindgen_test]
+fn a_restored_value_is_not_read_as_a_label() {
+    let row = |placeholder: &str, original: &str| {
+        let o = js_sys::Object::new();
+        js_sys::Reflect::set(&o, &"placeholder".into(), &placeholder.into()).unwrap();
+        js_sys::Reflect::set(&o, &"original".into(), &original.into()).unwrap();
+        js_sys::Reflect::set(&o, &"restorable".into(), &JsValue::TRUE).unwrap();
+        o
+    };
+    let mapping = js_sys::Array::of2(&row("<PERSON_1>", "x <PHONE_1>"), &row("<PHONE_1>", "09"));
+    let back = restore("<PERSON_1> <PHONE_1>", mapping.into()).unwrap();
+    assert_eq!(back, "x <PHONE_1> 09");
+}
+
+#[wasm_bindgen_test]
 fn unknown_operator_is_an_error_not_a_panic() {
     assert!(redact("x", Some("khong-co".into())).is_err());
 }

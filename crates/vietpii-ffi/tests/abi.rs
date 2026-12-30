@@ -327,6 +327,18 @@ fn bad_threshold_is_an_error() {
 }
 
 #[test]
+fn a_nan_threshold_is_an_error_not_the_default() {
+    let mut opts = vietpii_engine_options_default();
+    opts.threshold = f32::NAN;
+    let mut e: *mut VietpiiEngine = ptr::null_mut();
+    assert_eq!(
+        unsafe { vietpii_engine_new(&opts, &mut e) },
+        VietpiiStatus::BadThreshold
+    );
+    assert!(e.is_null());
+}
+
+#[test]
 fn hash_without_key_is_an_error_not_a_panic() {
     let e = new_default_engine();
     let op = VietpiiOperator {

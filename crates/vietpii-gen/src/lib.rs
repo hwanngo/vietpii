@@ -1,7 +1,7 @@
 //! Bộ sinh dữ liệu test và train cho `vietpii`.
 //!
-//! **Không dùng dữ liệu cá nhân thật**, kể cả dữ liệu đang công khai trên mạng.
-//! Mọi giá trị được sinh ra: đúng cấu trúc, nội dung ngẫu nhiên.
+//! Mọi giá trị được sinh ra: đúng cấu trúc, nội dung ngẫu nhiên. Tên người ghép từ
+//! từ điển của `vietpii`; nguồn các âm tiết ghi ở đầu `given_names.txt`.
 //!
 //! Hai thứ làm bộ này khác một đoạn script sinh dữ liệu thông thường:
 //!
@@ -174,7 +174,7 @@ impl Generator {
             "COMPANY_TAX" => (values::company_tax_id(r), Some(Entity::CompanyTaxId)),
             "TAX_OLD" => (values::personal_tax_id_old(r), Some(Entity::PersonalTaxId)),
             // Từ 01/7/2025 MST cá nhân chính là số định danh cá nhân
-            // (TT 86/2024/TT-BTC), nên giá trị giống NATIONAL_ID nhưng nhãn khác:
+            // (TT 86/2024/TT-BTC, nay là TT 90/2026/TT-BTC), nên giá trị giống NATIONAL_ID nhưng nhãn khác:
             // mẫu câu luôn đặt từ khóa "MST" trước nó.
             "PERSONAL_TAX" => (values::national_id(r, true), Some(Entity::PersonalTaxId)),
             "EMAIL" => (values::email(r), Some(Entity::Email)),

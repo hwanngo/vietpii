@@ -1,7 +1,7 @@
 //! Sinh giá trị cho từng loại thực thể.
 //!
-//! Mọi giá trị đều **tổng hợp**: đúng về cấu trúc, ngẫu nhiên về nội dung. Không
-//! có dòng nào trong đây lấy từ dữ liệu cá nhân thật, kể cả dữ liệu đang công khai.
+//! Mọi giá trị đều **tổng hợp**: đúng về cấu trúc, ngẫu nhiên về nội dung. Tên người
+//! ghép từ từ điển của `vietpii`; nguồn các âm tiết ghi ở đầu `given_names.txt`.
 
 use rand::Rng;
 use rand::seq::IndexedRandom;
@@ -538,7 +538,7 @@ pub fn geo_lon<R: Rng>(rng: &mut R) -> String {
     format!("{:.6}", rng.random_range(102.3..109.4_f64))
 }
 
-/// Số giấy phép lái xe: 12 chữ số theo TT 35/2024/TT-BGTVT.
+/// Số giấy phép lái xe: 12 chữ số theo TT 12/2025/TT-BCA.
 ///
 /// `mã tỉnh (2) + thế kỷ&giới tính (1) + năm sát hạch (2) + số thứ tự (7)`.
 ///

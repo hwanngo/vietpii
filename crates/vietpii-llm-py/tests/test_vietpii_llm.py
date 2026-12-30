@@ -160,6 +160,25 @@ def test_hash_requires_a_key(server):
         e.redact("SĐT 0912345678", operator="hash")
 
 
+def test_an_empty_key_is_rejected(server):
+    FakeOllama.reply = []
+    for op in ("hash", "pseudonymize"):
+        with pytest.raises(ValueError, match="key"):
+            engine_for(server).redact("SĐT 0912345678", operator=op, key=b"")
+
+
+def test_a_failed_call_can_be_seen(server):
+    FakeOllama.reply = []
+    e = engine_for(server)
+    e.analyze("SĐT 0912345678")
+    assert e.last_error() is None
+
+    # Cổng 1 không ai nghe: luật vẫn chạy, và lý do hỏng phải lấy ra được.
+    e = engine_for(1)
+    assert [f.entity for f in e.analyze("SĐT 0912345678")] == ["PHONE"]
+    assert e.last_error()
+
+
 def test_engine_entities_default_set(server):
     # Bộ che mặc định của `vietpii`. Thêm một thực thể vào bộ ấy thì sửa cả con
     # số ở đây — đúng chỗ này đã làm đỏ CI khi `GEO_LOCATION` được thêm.

@@ -12,12 +12,10 @@
 use super::anchored_names::{closes, trims_a_connective};
 use super::person::{preceded_by_a_landmark, preceded_by_address_cue};
 use super::placed_names::{
-    Left, PHRASE_HEADS, Right, WordList, end_of_name, left_of, opens_a_predicate, reads,
+    Left, Right, WordList, end_of_name, left_of, opens_a_phrase, opens_a_predicate, reads,
 };
 use super::{Doc, Word, floor_boundary};
-use crate::data::{
-    ADMIN_UNITS, GIVEN_NAMES, MIDDLE_NAMES, name_token_confidence_folded, surname_confidence_folded,
-};
+use crate::data::{ADMIN_UNITS, is_given_name, is_middle_name};
 use crate::entity::Entity;
 use crate::finding::Finding;
 use crate::normalize::fold;
@@ -459,19 +457,27 @@ const OPENS_THE_REST: &[&str] = &[
 
 struct Phrase {
     last: &'static str,
+    /// `last` đã bỏ dấu, để loại nhanh.
+    folded: String,
     first: Option<&'static str>,
 }
 
+/// Xếp theo `folded`, để [`ends_with`] tìm nhị phân.
 fn phrases(list: &[&'static str]) -> Vec<Phrase> {
-    list.iter()
+    let mut phrases: Vec<Phrase> = list
+        .iter()
         .map(|p| {
             let mut words = p.rsplitn(2, ' ');
+            let last = words.next().unwrap_or(p);
             Phrase {
-                last: words.next().unwrap_or(p),
+                last,
+                folded: fold(last),
                 first: words.next(),
             }
         })
-        .collect()
+        .collect();
+    phrases.sort_by(|a, b| a.folded.cmp(&b.folded));
+    phrases
 }
 
 static ROLE_PHRASES: LazyLock<Vec<Phrase>> = LazyLock::new(|| phrases(ROLES));
@@ -529,7 +535,9 @@ pub(super) fn follows_a_role(doc: &Doc<'_>, from: usize) -> bool {
 
 fn ends_with(doc: &Doc<'_>, i: usize, list: &[Phrase], plain: bool) -> bool {
     let w = doc.words;
-    list.iter().any(|p| {
+    let from = list.partition_point(|p| p.folded.as_str() < w[i].folded);
+    let same = list[from..].iter().take_while(|p| p.folded == w[i].folded);
+    { same }.any(|p| {
         reads(&w[i], p.last, plain)
             && p.first.is_none_or(|first| {
                 // Nhãn nhiều hơn hai chữ thì hai chữ cuối đã đủ riêng.
@@ -584,7 +592,7 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     let mixed = !all_plain && (from..from + 3).all(bare);
     let plain = all_plain || mixed;
     let bar = if plain { 0.5 } else { 1.0 };
-    if surname_confidence_folded(head.folded, head.raw) < bar {
+    if head.surname_confidence() < bar {
         return None;
     }
 
@@ -595,7 +603,7 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         && same_case(&w[to])
         && &doc.text[w[to - 1].end..w[to].start] == " "
         && (!mixed || w[to].raw.is_ascii())
-        && name_token_confidence_folded(w[to].folded, w[to].raw) >= bar
+        && w[to].name_confidence() >= bar
     {
         to += 1;
     }
@@ -603,7 +611,7 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     to = trims_a_connective(doc, from, to);
     // `nguyen van hung co toi`, `tran my linh da ky`: chữ cuối không phải tên gọi.
     while to - from > 3
-        && (!GIVEN_NAMES.contains(w[to - 1].folded)
+        && (!is_given_name(w[to - 1].folded)
             || closes(doc, to) == Right::Word && OPENS_THE_REST.contains(&w[to - 1].folded))
     {
         to -= 1;
@@ -615,9 +623,9 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     let typical = len >= 3
         && run[1..len - 1]
             .iter()
-            .all(|x| MIDDLE_NAMES.contains(x.folded) || GIVEN_NAMES.contains(x.folded))
-        && MIDDLE_NAMES.contains(run[1].folded)
-        && GIVEN_NAMES.contains(run[len - 1].folded);
+            .all(|x| is_middle_name(x.folded) || is_given_name(x.folded))
+        && is_middle_name(run[1].folded)
+        && is_given_name(run[len - 1].folded);
 
     let lead = if !could_lead {
         Lead::Nothing
@@ -656,7 +664,7 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         Lead::Call if plain => typical,
         Lead::Role => {
             len >= 3 && (typical || closed || known_head)
-                || len == 2 && closed && known_head && GIVEN_NAMES.contains(run[1].folded)
+                || len == 2 && closed && known_head && is_given_name(run[1].folded)
         }
         Lead::Call => typical || len >= 3 && closed && known_head,
         Lead::Nothing => typical && known_head && stands_alone(doc, from, gap, plain),
@@ -667,7 +675,7 @@ pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     let folded = &doc.norm.text()[head.nstart..run[len - 1].nend];
     let opening = format!("{} {}", head.folded, run[1].folded);
     if ADMIN_UNITS.contains(folded)
-        || PHRASE_HEADS.contains(&opening.as_str())
+        || opens_a_phrase(head.folded, run[1].folded)
         || COMPOUNDS.contains(&opening.as_str())
         || run[1].folded == "phu" && run.get(2).is_some_and(|x| x.folded == "lieu")
         // `ban nguyen minh duc`: gõ không dấu thì `bạn` giống `bản`, nhưng không bản làng nào

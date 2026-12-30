@@ -90,6 +90,11 @@ public final class Engine implements AutoCloseable {
                     options.allowList().size());
         }
         if (options.threshold() != null) {
+            // Tầng C hiểu số âm là "dùng mặc định", nên phải chặn ở đây.
+            if (options.threshold() < 0) {
+                throw new VietpiiException(
+                        4, "BAD_THRESHOLD", "threshold must be in [0, 1]: " + options.threshold());
+            }
             seg.set(ValueLayout.JAVA_FLOAT, Layouts.offset(Layouts.ENGINE_OPTIONS, "threshold"),
                     options.threshold());
         }

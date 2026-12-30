@@ -141,16 +141,19 @@ records comparable across files.
 This is the one place where a plausible reading is wrong, so check
 `restores_exactly?` rather than either flag alone.
 
-`fully_reversible?` only says every mapping entry is marked restorable. Under
-`label`, two different numbers both become `<PHONE>`, so restore puts the first
-one in both places and silently loses the second:
+`fully_reversible?` says every **value** can be read back, not every spelling.
+One number written two ways shares an alias, so restore writes the first
+spelling in both places:
 
 ```ruby
-r = engine.redact("Gọi 0912345678 hoặc 0987654321", Vietpii::Operator.label)
+r = engine.redact("Gọi 0912345678 hoặc +84912345678")
 r.fully_reversible?   # => true
 r.byte_exact?         # => false
-r.restore             # => "Gọi 0912345678 hoặc 0912345678"   ❌
+r.restore             # => "Gọi 0912345678 hoặc 0912345678"
 ```
+
+Under `label`, two different numbers both become `<PHONE>` and the second one is
+lost on restore, so both flags are `false`.
 
 `byte_exact?` has the mirror-image problem. The core only examines entries that
 are restorable, so when none of them is — `remove`, `mask` — the check passes

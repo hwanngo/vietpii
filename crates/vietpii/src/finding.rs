@@ -94,6 +94,29 @@ impl Finding {
         self.len() == 0
     }
 
+    /// Phần của kết quả này nằm trong `span`, bỏ dấu câu ở rìa. `None` khi chẳng còn gì đáng che.
+    fn within(&self, span: Range<usize>) -> Option<Finding> {
+        const LEAST: usize = 2;
+        let start = self.start.max(span.start);
+        let part = self
+            .text
+            .get(start - self.start..self.end.min(span.end).checked_sub(self.start)?)?;
+        let edge = |c: char| !c.is_alphanumeric();
+        let left = part.trim_start_matches(edge);
+        let start = start + part.len() - left.len();
+        let text = left.trim_end_matches(|c: char| edge(c) && !crate::normalize::is_mark(c));
+        // Một chữ lẻ của cái tên (`MAC`, `cong`) không nói được đó là ai.
+        let enough = text.chars().filter(|c| c.is_alphanumeric()).count() >= LEAST
+            && (self.entity != Entity::Person || text.contains(char::is_whitespace));
+        enough.then(|| Finding {
+            start,
+            end: start + text.len(),
+            text: text.to_string(),
+            normalized: None,
+            ..self.clone()
+        })
+    }
+
     /// Whether two findings overlap.
     ///
     /// Hai kết quả có chồng lấn nhau không.
@@ -143,7 +166,8 @@ impl Finding {}
 ///    một ADDRESS ("25 Nguyễn Huệ, Quận 1") sẽ loại cả địa chỉ, và phần còn lại
 ///    của địa chỉ bị lộ. Đổi lại, nhãn có thể rộng hơn thực tế; theo kế hoạch,
 ///    bỏ sót nguy hiểm hơn che nhầm nên đây là chiều đánh đổi đúng.
-/// 2. **Chồng lấn một phần thì giữ điểm cao hơn**, rồi span dài hơn.
+/// 2. **Chồng lấn một phần thì giữ điểm cao hơn**, rồi span dài hơn. Bên thua vẫn che phần
+///    không ai phủ: bỏ hẳn nó thì `SĐT 0912 345 678 đường Lê Lợi, quận 1` lộ cả địa chỉ.
 ///
 /// Cả hai bước đều là `O(n log n)`. Cách làm hiển nhiên — so từng cặp — là
 /// `O(n²)`, và với một file 2 MB thì có hàng chục nghìn kết quả: đo được 5,9
@@ -154,8 +178,38 @@ pub(crate) fn resolve_overlaps(findings: Vec<Finding>) -> Vec<Finding> {
     if findings.len() <= 1 {
         return findings;
     }
-    let survivors = drop_contained(findings);
-    keep_best_of_overlaps(survivors)
+    let (survivors, swallowed) = drop_contained(findings);
+    let (mut kept, lost) = keep_best_of_overlaps(survivors);
+    if lost.is_empty() {
+        return kept;
+    }
+    // Kết quả bị bên thua nuốt ở bước 1 cũng được xét lại: container của nó không còn.
+    let inside_a_loser = |f: &Finding| {
+        let next = lost.partition_point(|l| l.end < f.end);
+        lost.get(next).is_some_and(|l| l.start <= f.start)
+    };
+    let left_over: Vec<Finding> = lost
+        .iter()
+        .chain(swallowed.iter().filter(|f| inside_a_loser(f)))
+        .filter_map(|f| {
+            let next = kept.partition_point(|k| k.end <= f.start);
+            let from = kept
+                .get(next)
+                .filter(|k| k.start <= f.start)
+                .map_or(f.start, |k| k.end);
+            let to = kept[next..]
+                .iter()
+                .find(|k| k.start >= from)
+                .map_or(f.end, |k| k.start.min(f.end));
+            (from < to).then(|| f.within(from..to)).flatten()
+        })
+        .collect();
+    // Phần còn lại không chạm vào cái nào đã giữ, nên chỉ phải xếp chúng với nhau.
+    if !left_over.is_empty() {
+        kept.extend(resolve_overlaps(left_over));
+        kept.sort_by_key(|f| (f.start, f.end));
+    }
+    kept
 }
 
 /// Bước 1: bỏ mọi kết quả nằm trọn trong một kết quả khác.
@@ -163,10 +217,13 @@ pub(crate) fn resolve_overlaps(findings: Vec<Finding>) -> Vec<Finding> {
 /// Sắp theo `start` tăng rồi `end` giảm, sau đó quét một lượt và chỉ cần nhớ
 /// "container tốt nhất đã gặp". Quan hệ bao trùm có tính bắc cầu nên một lượt
 /// là đủ: a ⊃ b ⊃ c thì cũng có a ⊃ c.
-fn drop_contained(mut findings: Vec<Finding>) -> Vec<Finding> {
+///
+/// Trả về những cái còn lại và những cái đã bỏ.
+fn drop_contained(mut findings: Vec<Finding>) -> (Vec<Finding>, Vec<Finding>) {
     findings.sort_by(|a, b| a.start.cmp(&b.start).then(b.end.cmp(&a.end)));
 
     let mut out: Vec<Finding> = Vec::with_capacity(findings.len());
+    let mut dropped = Vec::new();
     // (end, start) của kết quả có `end` lớn nhất đã gặp.
     let mut best: Option<(usize, usize)> = None;
 
@@ -196,11 +253,13 @@ fn drop_contained(mut findings: Vec<Finding>) -> Vec<Finding> {
                 _ => best = Some((f.end, f.start)),
             }
         }
-        if !swallowed {
+        if swallowed {
+            dropped.push(f);
+        } else {
             out.push(f);
         }
     }
-    out
+    (out, dropped)
 }
 
 /// Bước 2: với các kết quả chồng lấn một phần, giữ điểm cao hơn.
@@ -208,7 +267,9 @@ fn drop_contained(mut findings: Vec<Finding>) -> Vec<Finding> {
 /// Sau bước 1 không còn kết quả nào bao trùm kết quả nào, nên tập đã nhận luôn
 /// rời nhau và chỉ hai kết quả kề nhau mới có thể chồng lấn một ứng viên mới.
 /// Dùng `BTreeMap` theo `start` để tìm hai cái kề đó trong `O(log n)`.
-fn keep_best_of_overlaps(findings: Vec<Finding>) -> Vec<Finding> {
+///
+/// Trả về bên thắng và bên thua. URL thua thì bỏ hẳn: nó chỉ là chú thích.
+fn keep_best_of_overlaps(findings: Vec<Finding>) -> (Vec<Finding>, Vec<Finding>) {
     // `findings` đã sắp theo `start`. Hầu hết không chồng lên ai, nên chỉ từng nhóm chồng
     // nhau mới phải xếp hạng; hai nhóm rời nhau không ảnh hưởng gì tới nhau.
     let mut keep = vec![true; findings.len()];
@@ -225,11 +286,15 @@ fn keep_best_of_overlaps(findings: Vec<Finding>) -> Vec<Finding> {
         }
         from = to;
     }
-    findings
-        .into_iter()
-        .zip(keep)
-        .filter_map(|(f, k)| k.then_some(f))
-        .collect()
+    let (mut kept, mut lost) = (Vec::with_capacity(findings.len()), Vec::new());
+    for (f, keep) in findings.into_iter().zip(keep) {
+        if keep {
+            kept.push(f);
+        } else if f.entity != Entity::Url {
+            lost.push(f);
+        }
+    }
+    (kept, lost)
 }
 
 /// Trong một nhóm chồng nhau, giữ cái điểm cao trước rồi loại những cái chồng lên nó.

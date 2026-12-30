@@ -12,10 +12,10 @@
 use super::Word;
 use super::address_edges::{grow_left, is_an_amount, is_house_number, skip_a_name};
 use super::{Doc, Recognizer};
-use crate::context::{word_ends_at, word_starts_at};
+use crate::context::{Matcher, word_ends_at, word_starts_at};
 use crate::entity::Entity;
 use crate::finding::Finding;
-use aho_corasick::{AhoCorasick, MatchKind};
+use aho_corasick::MatchKind;
 use std::ops::Range;
 use std::sync::LazyLock;
 
@@ -115,7 +115,7 @@ struct Def {
 }
 
 struct Signals {
-    ac: AhoCorasick,
+    ac: Matcher,
     defs: Vec<Def>,
 }
 
@@ -144,13 +144,7 @@ static SIGNALS: LazyLock<Signals> = LazyLock::new(|| {
         });
     }
 
-    let ac = AhoCorasick::builder()
-        .match_kind(MatchKind::LeftmostLongest)
-        // Mặc định là NFA gọn; bảng này nhỏ nên dựng thẳng DFA. Số đo ở
-        // `docs/performance.md`.
-        .kind(Some(aho_corasick::AhoCorasickKind::DFA))
-        .build(&patterns)
-        .expect("bảng tín hiệu địa chỉ dựng được");
+    let ac = Matcher::new(MatchKind::LeftmostLongest, patterns);
     Signals { ac, defs }
 });
 
@@ -194,7 +188,7 @@ fn find_signals(doc: &Doc<'_>) -> Vec<Sig> {
     let s = &*SIGNALS;
     let mut out: Vec<Sig> = Vec::new();
 
-    for m in s.ac.find_iter(hay) {
+    for m in s.ac.for_text(hay.len()).find_iter(hay) {
         let left_ok = word_starts_at(hay, m.start());
         // Một pattern tự kết thúc bằng ký tự không phải chữ — các viết tắt
         // "p.", "q.", "đ." — đã TỰ cung cấp biên phải: trong "P.12" thì byte
@@ -643,7 +637,7 @@ fn opens_inside_a_name(doc: &Doc<'_>, cue: &Sig) -> bool {
     if !(1..=3).contains(&(last - from))
         || !house.raw.starts_with(|c: char| c.is_ascii_digit())
         || &doc.text[w[last].end..house.start] != ", "
-        || crate::data::surname_confidence_folded(w[from].folded, w[from].raw) == 0.0
+        || w[from].surname_confidence() == 0.0
         || crate::data::admin_unit_confidence(&doc.text[w[from].start..w[last].end]) > 0.0
     {
         return false;
@@ -839,10 +833,8 @@ fn opens_a_name(doc: &Doc<'_>, at: usize) -> bool {
         })
         .count();
     (3..=4).contains(&n)
-        && crate::data::surname_confidence_folded(run[0].folded, run[0].raw) > 0.0
-        && run[1..n]
-            .iter()
-            .all(|w| crate::data::name_token_confidence_folded(w.folded, w.raw) > 0.0)
+        && run[0].surname_confidence() > 0.0
+        && run[1..n].iter().all(|w| w.name_confidence() > 0.0)
         && crate::data::admin_unit_confidence(&doc.text[run[0].start..run[n - 1].end]) == 0.0
 }
 
@@ -996,7 +988,7 @@ fn is_a_name_in_capitals(doc: &Doc<'_>, span: Range<usize>) -> bool {
         && name
             .windows(2)
             .all(|p| &doc.text[p[0].end..p[1].start] == " ")
-        && crate::data::surname_confidence_folded(name[0].folded, name[0].raw) > 0.0
+        && name[0].surname_confidence() > 0.0
 }
 
 fn opens_with_a_street(doc: &Doc<'_>, start: usize, raw_start: usize) -> Option<usize> {
@@ -1313,10 +1305,18 @@ fn words_in<'a>(doc: &Doc<'a>, span: &Range<usize>) -> &'a [Word<'a>] {
 ///   Còn "25 Nguyễn Huệ, Quận 1" có số nhà và tên đường nằm ngoài cấp, nên vẫn
 ///   là địa chỉ thật dù chỉ có một từ chỉ cấp.
 fn value_count(doc: &Doc<'_>, span: Range<usize>, cluster: &[Sig]) -> usize {
+    // Tín hiệu và token cùng sắp theo vị trí, nên đi song song một lượt.
+    let mut signals = cluster.iter().peekable();
+    let mut covered = 0;
     words_in(doc, &span)
         .iter()
         // Bỏ chính các token là tín hiệu: chúng là nhãn, không phải giá trị.
-        .filter(|w| !cluster.iter().any(|s| w.start < s.end && s.start < w.end))
+        .filter(|w| {
+            while let Some(s) = signals.next_if(|s| s.start < w.end) {
+                covered = covered.max(s.end);
+            }
+            covered <= w.start
+        })
         .filter(|w| w.has_digit || w.capitalized || w.all_caps)
         .count()
 }

@@ -240,7 +240,7 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
     };
     let end = at + len;
     // `bà PHẠM LAN DIỆU LỆ (1999)`. Không có xưng hô thì có thể là năm xuất bản.
-    let grown = year + 10 <= crate::validate::current_year();
+    let grown = crate::validate::is_past_or_present(year + 10);
     if (len == 4 || grown)
         && text[..at].ends_with(" (")
         && text[end..].starts_with(')')

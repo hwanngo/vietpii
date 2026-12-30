@@ -7,7 +7,7 @@ use vietpii_gen::Generator;
 #[derive(Parser)]
 #[command(
     name = "vietpii-generator",
-    about = "Sinh dữ liệu test/train tổng hợp cho vietpii (không dùng dữ liệu thật)",
+    about = "Sinh dữ liệu test/train tổng hợp cho vietpii",
     version
 )]
 struct Args {

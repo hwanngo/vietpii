@@ -14,7 +14,7 @@ static ENGINE: LazyLock<Engine> = LazyLock::new(Engine::rules_only);
 fuzz_target!(|text: &str| {
     for op in [Operator::Label, Operator::Pseudonymize { key: None }] {
         let r = ENGINE.redact(text, &op);
-        assert!(r.is_fully_reversible(), "operator này phải khôi phục được");
+        assert!(r.mapping.iter().all(|m| m.restorable), "operator này phải khôi phục được");
 
         // Mọi giá trị trong bảng ánh xạ phải là đúng đoạn văn bản gốc.
         for m in &r.mapping {

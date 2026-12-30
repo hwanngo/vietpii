@@ -262,20 +262,25 @@ impl Transport for PrivateHttp {
         body: &str,
         headers: &[(&str, &str)],
     ) -> Result<String, TransportError> {
-        let addr = (self.host.as_str(), self.port)
-            .to_socket_addrs()?
-            .next()
-            .ok_or_else(|| TransportError::BadAddress(self.host.clone()))?;
-        // Kiểm lại ngay trước khi nối, trên đúng địa chỉ sẽ nối tới: DNS có thể
+        let addrs: Vec<SocketAddr> = (self.host.as_str(), self.port).to_socket_addrs()?.collect();
+        // Kiểm lại ngay trước khi nối, trên mọi địa chỉ có thể nối tới: DNS có thể
         // đổi sau lúc dựng.
-        if !self.reach.allows(addr.ip()) {
+        if let Some(a) = addrs.iter().find(|a| !self.reach.allows(a.ip())) {
             return Err(TransportError::OutOfReach {
                 host: self.host.clone(),
-                addr: addr.ip(),
+                addr: a.ip(),
                 reach: self.reach,
             });
         }
-        let mut sock = TcpStream::connect_timeout(&addr, self.timeout)?;
+        // `localhost` thường ra `::1` trước, còn Ollama chỉ nghe ở `127.0.0.1`.
+        let mut connected = Err(TransportError::BadAddress(self.host.clone()));
+        for addr in &addrs {
+            connected = TcpStream::connect_timeout(addr, self.timeout).map_err(Into::into);
+            if connected.is_ok() {
+                break;
+            }
+        }
+        let mut sock = connected?;
         sock.set_read_timeout(Some(self.timeout))?;
         sock.set_write_timeout(Some(self.timeout))?;
 
@@ -303,10 +308,48 @@ impl Transport for PrivateHttp {
         sock.write_all(req.as_bytes())?;
         sock.flush()?;
 
-        let mut raw = Vec::new();
-        sock.read_to_end(&mut raw)?;
-        parse_response(&raw)
+        parse_response(&read_response(&mut sock)?)
     }
+}
+
+/// Đọc một phản hồi, dừng ngay khi đủ `Content-Length`.
+///
+/// Có server giữ kết nối mở dù đã được bảo `Connection: close`; đọc tới khi nó đóng thì hết
+/// hạn chờ, và câu trả lời đã nhận đủ bị vứt đi.
+fn read_response(sock: &mut impl Read) -> std::io::Result<Vec<u8>> {
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 16 * 1024];
+    let mut end = None;
+    let mut in_head = true;
+    while end.is_none_or(|end| raw.len() < end) {
+        let n = match sock.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        raw.extend_from_slice(&buf[..n]);
+        if in_head {
+            if let Some(split) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                in_head = false;
+                end = content_length(&raw[..split]).map(|len| (split + 4).saturating_add(len));
+            }
+        }
+    }
+    raw.truncate(end.unwrap_or(raw.len()));
+    Ok(raw)
+}
+
+/// `Content-Length` của phần header; `None` nếu không có, hoặc thân đi theo chunk.
+fn content_length(head: &[u8]) -> Option<usize> {
+    let head = String::from_utf8_lossy(head).to_ascii_lowercase();
+    if head.contains("\ntransfer-encoding:") {
+        return None;
+    }
+    let value = head
+        .lines()
+        .find_map(|l| l.strip_prefix("content-length:"))?;
+    value.trim().parse().ok()
 }
 
 /// Tách thân khỏi phản hồi HTTP/1.1.

@@ -15,10 +15,11 @@
 use super::{Doc, Recognizer, Word};
 use crate::data::{
     ADDRESS_CUE_FORMS, ADMIN_UNITS, ETHNIC_SURNAMES, HONORIFICS, ORG_FILLERS, ROLE_PREFIXES,
-    is_viet_syllable, name_token_confidence_folded, surname_confidence_folded,
+    is_viet_syllable,
 };
 use crate::entity::Entity;
 use crate::finding::Finding;
+use crate::normalize::{accented_key, has_accented_key};
 use std::sync::LazyLock;
 
 const NAME: &str = "person-rules";
@@ -66,6 +67,11 @@ const GENDER_PREFIXES: &[&str] = &["y", "ka"];
 /// (`Women's`, `We're`), mạo từ tiếng Pháp (`L'Oréal`) và họ Ireland (`O'Connor`) ở
 /// ngoài: trên tin tức và Wikipedia, chúng từng là đa số của nhóm này.
 pub(super) fn has_apostrophe(w: &Word<'_>) -> bool {
+    // Phụ âm chiếm một hay hai byte, nên dấu nháy chỉ có thể mở đầu ở byte 1 hay 2.
+    let quote = |i: usize| matches!(w.raw.as_bytes().get(i), Some(b'\'' | 0xE2));
+    if !quote(1) && !quote(2) {
+        return false;
+    }
     let Some((head, tail)) = w.raw.split_once(['\'', '\u{2019}']) else {
         return false;
     };
@@ -261,7 +267,7 @@ pub(super) fn plain_surname(w: &[Word<'_>], i: usize) -> bool {
     // Họ `Nguyên` có thật nhưng hiếm; `nguyên văn` viết thường thì ở đâu cũng có.
     PLAIN_SURNAMES.contains(&f)
         && !(f == "nguyen" && w[i].raw.contains(['ê', 'Ê']))
-        && surname_confidence_folded(f, w[i].raw) >= MIN_DICT_CONFIDENCE
+        && w[i].surname_confidence() >= MIN_DICT_CONFIDENCE
         && (!PLAIN_ONLY_WITH_ACCENTS.contains(&f) || accented(w, i))
 }
 
@@ -280,7 +286,7 @@ fn emit_lowercase(
         && to - from < MAX_TOKENS
         && !w[to].has_digit
         && (to == from || only_spaces_between(hay, &w[to - 1], &w[to]))
-        && name_token_confidence_folded(w[to].folded, w[to].raw) >= MIN_DICT_CONFIDENCE
+        && w[to].name_confidence() >= MIN_DICT_CONFIDENCE
     {
         to += 1;
     }
@@ -358,14 +364,12 @@ const MIN_DICT_CONFIDENCE: f32 = 0.5;
 /// Token có thể là một thành tố tên: trong từ điển họ/đệm/tên của người Kinh,
 /// hoặc là họ của một dân tộc thiểu số. **Có xét dấu.**
 fn is_name_component(w: &[Word<'_>], i: usize) -> bool {
-    name_token_confidence_folded(w[i].folded, w[i].raw) >= MIN_DICT_CONFIDENCE
-        || two_token_surname(w, i)
+    w[i].name_confidence() >= MIN_DICT_CONFIDENCE || two_token_surname(w, i)
 }
 
 /// Token mở đầu dãy có phải một họ không, **có xét dấu**.
 fn leads_with_surname(run: &[Word<'_>]) -> bool {
-    surname_confidence_folded(run[0].folded, run[0].raw) >= MIN_DICT_CONFIDENCE
-        || two_token_surname(run, 0)
+    run[0].surname_confidence() >= MIN_DICT_CONFIDENCE || two_token_surname(run, 0)
 }
 
 /// Token ở `i` là **từ dẫn** cần cắt (lời chào, từ xưng hô, nhãn trường) chứ
@@ -414,7 +418,7 @@ fn trims_as_leading_filler(w: &[Word<'_>], i: usize, end: usize) -> bool {
     // hiếm hơn nhiều, nên vẫn cắt: phần tên đứng sau vẫn được che.
     if honorific
         && end - i >= 3
-        && surname_confidence_folded(tok.folded, tok.raw) >= MIN_DICT_CONFIDENCE
+        && tok.surname_confidence() >= MIN_DICT_CONFIDENCE
         // `Chu Hà Khôi`, `Châu Hoàng Hải`: chữ sau cũng là một họ, nhưng văn bản có dấu
         // mà không viết `Chú`, `Cháu`.
         && (!leads_with_surname(&w[i + 1..end])
@@ -473,7 +477,7 @@ fn names_a_passenger(doc: &Doc<'_>, i: usize) -> bool {
         && next.all_caps
         && &doc.text[w[i].end..given.start] == "/"
         && &doc.text[given.end..next.start] == " "
-        && surname_confidence_folded(w[i].folded, w[i].raw) > 0.0
+        && w[i].surname_confidence() > 0.0
         && is_name_component(w, i + 1)
         && (TITLES.contains(&next.raw) || is_name_component(w, i + 2))
 }
@@ -519,6 +523,10 @@ fn opens_a_new_field(rest: &[Word<'_>]) -> bool {
         })
 }
 
+/// Một dãy viết hoa dài hơn chừng này thì không đọc tiếp một lượt: mỗi cái tên cắt ra từ nó
+/// lại đi hết phần còn lại, nên một dòng 1 MB toàn chữ hoa đầu từng mất hàng phút.
+const LONGEST_RUN: usize = 48;
+
 /// Các dãy token liên tiếp có dạng tên người.
 fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
     let mut runs = Vec::new();
@@ -562,6 +570,7 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
         // của `docs/verification.md`.
         let mut j = i + 1;
         while j < w.len()
+            && j - i < LONGEST_RUN
             && (only_spaces_between(doc.norm.text(), &w[j - 1], &w[j])
                 || j == i + 1 && w[i].raw == "H" && matches!(gap_after(doc, i), "' " | "’ "))
         {
@@ -623,7 +632,7 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
                     && w[k - 1].all_caps
                     && !NAME_MIDDLE_MARKERS.contains(&w[k - 1].folded)
                     && (k.saturating_sub(4).max(start)..k - 1).any(|t| {
-                        (surname_confidence_folded(w[t].folded, w[t].raw) >= 1.0
+                        (w[t].surname_confidence() >= 1.0
                             || super::placed_names::is_rare_surname(&w[t]))
                             && (t + 1..k - 1).all(|x| is_name_component(w, x))
                             && (is_name_component(w, k - 1)
@@ -662,7 +671,7 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
                 crate::normalize::nfc_lower(w[from].raw).as_str(),
                 "nữ" | "nam" | "tôi"
             )
-            && (surname_confidence_folded(w[from + 1].folded, w[from + 1].raw) >= 1.0
+            && (w[from + 1].surname_confidence() >= 1.0
                 || super::placed_names::is_rare_surname(&w[from + 1]))
         {
             from += 1;
@@ -759,8 +768,27 @@ fn candidate_runs<'d, 'a>(doc: &'d Doc<'a>) -> Vec<&'d [Word<'a>]> {
 /// đứng một mình thì "Hiệu trưởng và Nguyễn Văn An" rút về "truong", trùng từ
 /// khóa địa chỉ, và một cái tên thật bị chặn mất.
 fn strip_org_fillers(mut before: &str) -> &str {
+    /// Byte cuối của mọi từ đệm, kể cả `va`. Gần hết các đoạn ra về ở phép hỏi này.
+    static LAST_BYTES: LazyLock<[bool; 256]> = LazyLock::new(|| {
+        let mut last = [false; 256];
+        for b in ORG_FILLERS
+            .iter()
+            .chain([&"va"])
+            .filter_map(|f| f.bytes().last())
+        {
+            last[usize::from(b)] = true;
+        }
+        last
+    });
     let mut stripped_any = false;
     'outer: loop {
+        if !before
+            .bytes()
+            .last()
+            .is_some_and(|b| LAST_BYTES[usize::from(b)])
+        {
+            return before;
+        }
         for f in ORG_FILLERS.iter().chain(stripped_any.then_some(&"va")) {
             if let Some(rest) = before.strip_suffix(*f) {
                 // Phải đúng ranh giới từ, nếu không "va" sẽ cắt vào "Nha".
@@ -778,6 +806,19 @@ fn strip_org_fillers(mut before: &str) -> &str {
         return before;
     }
 }
+
+type Cue = (String, Vec<String>);
+
+/// [`ADDRESS_CUE_FORMS`] chia theo byte cuối của từ khóa.
+static CUES_BY_LAST_BYTE: LazyLock<Vec<Vec<&'static Cue>>> = LazyLock::new(|| {
+    let mut by_last = vec![Vec::new(); 256];
+    for entry in ADDRESS_CUE_FORMS.iter() {
+        if let Some(b) = entry.0.bytes().last() {
+            by_last[usize::from(b)].push(entry);
+        }
+    }
+    by_last
+});
 
 /// Ngay trước dãy có từ chỉ địa chỉ / tổ chức không.
 ///
@@ -806,12 +847,11 @@ pub(super) fn preceded_by_address_cue(doc: &Doc<'_>, run: &[Word<'_>]) -> Option
         .folded(window)
         .trim_end_matches(|c: char| !c.is_alphanumeric());
     let before = strip_org_fillers(before);
-    ADDRESS_CUE_FORMS
+    // Chỉ xét những từ khóa có cùng byte cuối, vẫn theo thứ tự của bảng gốc.
+    CUES_BY_LAST_BYTE[usize::from(*before.as_bytes().last()?)]
         .iter()
         .find(|(cue, accented)| {
-            // So chữ cuối trước: gần hết từ khóa ra về ở đây.
-            if before.as_bytes().last() != cue.as_bytes().last() || !before.ends_with(cue.as_str())
-            {
+            if !before.ends_with(cue.as_str()) {
                 return false;
             }
             let head = &before[..before.len() - cue.len()];
@@ -988,8 +1028,8 @@ impl<'a> Evidence<'a> {
                 && (0..len)
                     .filter(|&i| !is_name_component(run, i))
                     .all(|i| is_viet_syllable(run[i].folded)),
-            last_is_given: crate::data::GIVEN_NAMES.contains(last.folded)
-                && name_token_confidence_folded(last.folded, last.raw) >= MIN_DICT_CONFIDENCE,
+            last_is_given: crate::data::is_given_name(last.folded)
+                && last.name_confidence() >= MIN_DICT_CONFIDENCE,
             all_caps: run.iter().all(|w| w.all_caps),
         }
     }
@@ -1286,33 +1326,24 @@ const COMMON_WORDS_PLAIN: &[&str] = &[
 
 /// `run` mở đầu bằng một từ ghép thường gặp.
 pub(super) fn opens_with_a_common_word(run: &[Word<'_>]) -> bool {
-    static WORDS: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
-        let mut words: Vec<(String, String)> = COMMON_WORDS
+    /// Từng chữ bỏ dấu, và từng chữ dạng [`accented_key`]; vế sau rỗng thì phải gõ không dấu.
+    type Compound = (Vec<String>, Vec<String>);
+    static WORDS: LazyLock<Vec<Compound>> = LazyLock::new(|| {
+        let split = |p: &str, form: fn(&str) -> String| p.split(' ').map(form).collect();
+        let mut words: Vec<Compound> = COMMON_WORDS
             .iter()
-            .map(|p| {
-                (
-                    crate::normalize::fold(p),
-                    p.split(' ')
-                        .map(crate::normalize::accented_key)
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                )
-            })
+            .map(|p| (split(p, crate::normalize::fold), split(p, accented_key)))
             .chain(
                 COMMON_WORDS_PLAIN
                     .iter()
-                    .map(|p| (p.to_string(), String::new())),
+                    .map(|p| (split(p, str::to_string), Vec::new())),
             )
             .collect();
         words.sort();
         words
     });
     static FIRST: LazyLock<super::placed_names::WordList> = LazyLock::new(|| {
-        super::placed_names::WordList::of(
-            WORDS
-                .iter()
-                .filter_map(|(f, _)| f.split(' ').next().map(String::from)),
-        )
+        super::placed_names::WordList::of(WORDS.iter().map(|(plain, _)| plain[0].clone()))
     });
     let [first, second, ..] = run else {
         return false;
@@ -1322,31 +1353,26 @@ pub(super) fn opens_with_a_common_word(run: &[Word<'_>]) -> bool {
     }
     // `Hoa Hồng Tuệ`, `NGHIÊM TRỌNG KHIÊM`: đủ họ, đệm và tên gọi thì vẫn là người.
     if let [_, middle, given] = run
-        && crate::data::MIDDLE_NAMES.contains(middle.folded)
-        && crate::data::GIVEN_NAMES.contains(given.folded)
+        && crate::data::is_middle_name(middle.folded)
+        && crate::data::is_given_name(given.folded)
     {
         return false;
     }
-    let from = WORDS.partition_point(|(f, _)| f.split(' ').next() < Some(first.folded));
-    WORDS[from..]
+    let pair = (first.folded, second.folded);
+    let of = |c: &Compound| (c.0[0].as_str(), c.0[1].as_str()).cmp(&pair);
+    WORDS[WORDS.partition_point(|c| of(c).is_lt())..]
         .iter()
-        .take_while(|(f, _)| f.split(' ').next() == Some(first.folded))
-        .any(|(f, key)| {
-            let mut parts = f.split(' ').skip(1);
-            if parts.next() != Some(second.folded) {
+        .take_while(|c| of(c).is_eq())
+        .any(|(plain, keys)| {
+            if run.len() < plain.len() || plain.iter().zip(run).any(|(p, w)| w.folded != p) {
                 return false;
             }
-            let third = parts.next();
-            if third.is_some_and(|t| run.get(2).is_none_or(|w| w.folded != t)) {
-                return false;
+            if keys.is_empty() {
+                return run[..plain.len()].iter().all(|w| w.raw.is_ascii());
             }
-            let len = 2 + usize::from(third.is_some());
-            if key.is_empty() {
-                return run[..len].iter().all(|w| w.raw.is_ascii());
-            }
-            key.split(' ')
+            keys.iter()
                 .zip(run)
-                .all(|(k, w)| crate::normalize::accented_key(w.raw) == k)
+                .all(|(k, w)| has_accented_key(w.raw, k))
         })
 }
 
@@ -1443,11 +1469,11 @@ fn is_a_heading(doc: &Doc<'_>, folded: &str, run: &[Word<'_>]) -> bool {
 fn ends_like_a_name(run: &[Word<'_>]) -> bool {
     run.len() == 3
         && run.iter().any(|w| !w.raw.is_ascii())
-        && name_token_confidence_folded(run[2].folded, run[2].raw) >= MIN_DICT_CONFIDENCE
+        && run[2].name_confidence() >= MIN_DICT_CONFIDENCE
 }
 
 fn spelled_as(w: &Word<'_>, plain: &str) -> bool {
-    crate::normalize::accented_key(w.raw) == crate::normalize::accented_key(plain)
+    has_accented_key(w.raw, &accented_key(plain))
 }
 
 fn is_one_of(folded: &str, run: &[Word<'_>], list: &Phrases) -> bool {
@@ -1727,6 +1753,11 @@ fn is_one_of_several_streets(doc: &Doc<'_>, start: usize) -> bool {
 ///
 /// Phải có từ chỉ nơi chốn đứng trước: `cầu thủ số 7 Nguyễn Văn Quyết` là người.
 fn house_number_before(doc: &Doc<'_>, street: usize) -> Option<usize> {
+    // Số nhà dài nhất bốn byte, rồi một dấu cách. Hỏi trước khi phải tìm từ.
+    let near = &doc.text.as_bytes()[street.saturating_sub(5)..street];
+    if near.last() != Some(&b' ') || !near.iter().any(u8::is_ascii_digit) {
+        return None;
+    }
     let end = doc.words.partition_point(|w| w.end <= street);
     let mut at = end.checked_sub(1)?;
     let number = &doc.words[at];
@@ -1748,6 +1779,9 @@ fn house_number_before(doc: &Doc<'_>, street: usize) -> Option<usize> {
     let place = &doc.words[at.checked_sub(1)?];
     let start = doc.words[at].start;
     let known = matches!(
+        place.folded,
+        "o" | "tai" | "ra" | "den" | "toi" | "ve" | "ghe" | "tru"
+    ) && matches!(
         place.raw.to_lowercase().as_str(),
         "ở" | "tại" | "ra" | "đến" | "den" | "tới" | "về" | "ghé" | "trú"
     );

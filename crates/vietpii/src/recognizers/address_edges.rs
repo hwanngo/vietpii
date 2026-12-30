@@ -283,7 +283,7 @@ pub(super) fn skip_a_name(doc: &Doc<'_>, start: usize) -> usize {
     }
     let smallest =
         is_house_number(next) || room_at(doc, to) || SMALLEST.iter().any(|s| reads(next, s));
-    let named = crate::data::surname_confidence_folded(first.folded, first.raw) > 0.0
+    let named = first.surname_confidence() > 0.0
         && crate::data::admin_unit_confidence(&doc.text[first.start..w[to - 1].end]) == 0.0
         // `Tổ Hai, thôn …`, `DUONG LANG, 12 …`: mở đầu bằng một từ chỉ cấp.
         && !SMALLEST.iter().any(|s| reads(first, s))

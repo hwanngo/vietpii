@@ -4,6 +4,7 @@ use crate::context::Context;
 use crate::entity::Entity;
 use crate::normalize::is_invisible;
 use crate::validate::{PhoneClass, inspect_national_id, inspect_phone, luhn_ok};
+use std::cell::Cell;
 
 /// Một dãy chữ số liên tục, có thể có dấu phân cách bên trong.
 ///
@@ -628,7 +629,9 @@ fn phone_groups(digits: &str, group: usize, groups: &[usize], rest: &[u8]) -> bo
     // Lần nối đầu tiên phải thấy được phần còn lại, để `0800 - 1700` không dính.
     let mut total = digits.len() + next;
     let mut at = next;
-    while let Some(j) = wide_gap(rest, at) {
+    while total <= 11
+        && let Some(j) = wide_gap(rest, at)
+    {
         let n = rest[j..].iter().take_while(|x| x.is_ascii_digit()).count();
         total += n;
         at = j + n;
@@ -664,9 +667,36 @@ pub(crate) struct Word<'a> {
     /// Có chữ thường rồi chữ hoa ngay sau ("nhUNG"): dấu vết dữ liệu bị máy
     /// làm hỏng chữ hoa. Xem [`crate::normalize::TokenSpan::internal_caps`].
     pub internal_caps: bool,
+    /// Kết quả tra từ điển tên, xem [`Word::confidences`]. Gói trong một byte vì văn bản lớn có
+    /// hàng trăm nghìn từ: `0` là chưa tra, còn lại là `1 + 3 × tên + họ`, đơn vị nửa điểm.
+    seen: Cell<u8>,
+    /// Kết quả của [`super::placed_names::is_rare_surname`], cũng chỉ tra một lần.
+    pub rare: Cell<Option<bool>>,
 }
 
 impl Word<'_> {
+    /// Độ chắc chắn là một thành tố tên, xem [`crate::data::name_token_confidence`].
+    pub fn name_confidence(&self) -> f32 {
+        self.confidences().0
+    }
+
+    /// Độ chắc chắn là một họ, xem [`crate::data::surname_confidence`].
+    pub fn surname_confidence(&self) -> f32 {
+        self.confidences().1
+    }
+
+    /// Một chữ trong tên bị nhiều luật hỏi lại, nên chỉ tra từ điển lần đầu.
+    fn confidences(&self) -> (f32, f32) {
+        let half = |n: u8| f32::from(n) / 2.0;
+        if let Some(known) = self.seen.get().checked_sub(1) {
+            return (half(known / 3), half(known % 3));
+        }
+        let found = crate::data::confidences(self.folded, self.raw);
+        let halves = |c: f32| (c * 2.0) as u8;
+        self.seen.set(1 + 3 * halves(found.0) + halves(found.1));
+        found
+    }
+
     /// Token có thể là một thành tố tên người: viết hoa, hoặc toàn hoa, không có số.
     pub fn name_shaped(&self) -> bool {
         !self.has_digit && !self.folded.is_empty() && (self.capitalized || self.all_caps)
@@ -704,6 +734,8 @@ pub(crate) fn words<'a>(
             all_caps: t.all_caps,
             has_digit: t.has_digit,
             internal_caps: t.internal_caps,
+            seen: Cell::new(0),
+            rare: Cell::new(None),
         });
     }
     out

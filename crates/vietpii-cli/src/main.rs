@@ -75,8 +75,13 @@ enum Command {
         #[arg(long, value_enum, default_value_t = OperatorArg::Pseudonymize)]
         operator: OperatorArg,
         /// Khóa HMAC cho `hash`, hoặc để bí danh ổn định giữa các văn bản.
-        #[arg(long)]
+        ///
+        /// Ai xem được danh sách tiến trình đều thấy khóa này; dùng `--key-file` để tránh.
+        #[arg(long, conflicts_with = "key_file")]
         key: Option<String>,
+        /// Đọc khóa HMAC từ file (bỏ dấu xuống dòng ở cuối).
+        #[arg(long)]
+        key_file: Option<String>,
         /// Số ký tự cuối giữ lại khi dùng `mask`.
         #[arg(long, default_value_t = 4)]
         keep_last: usize,
@@ -187,37 +192,52 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
             input,
             operator,
             key,
+            key_file,
             keep_last,
             mapping,
             jsonl,
             field,
         } => {
-            let op = build_operator(operator, key.as_deref(), keep_last)?;
+            let key = match key_file {
+                Some(path) => Some(read_key(&path)?),
+                None => key.map(String::into_bytes),
+            };
+            let op = build_operator(operator, key, keep_last)?;
             if jsonl {
                 let text = read_input(input.as_deref())?;
                 let mut all_mappings = Vec::new();
                 let mut untouched = 0;
+                let mut failed: Option<String> = None;
                 for (n, line) in records(&text) {
-                    let (redacted, found) = redact_record(&engine, &op, line, &field)
-                        .map_err(|e| format!("dòng {}: {e}", n + 1))?;
+                    let (redacted, found) = match redact_record(&engine, &op, line, &field) {
+                        Ok(done) => done,
+                        Err(e) => {
+                            failed = Some(format!("dòng {}: {e}", n + 1));
+                            break;
+                        }
+                    };
                     untouched += usize::from(found.is_none());
                     // Dòng không có gì để che vẫn giữ một chỗ: `restore` ghép theo dòng.
                     all_mappings.push(found.unwrap_or_default());
-                    writeln!(out, "{redacted}")?;
+                    if let Err(e) = writeln!(out, "{redacted}") {
+                        failed = Some(e.to_string());
+                        break;
+                    }
+                }
+                // Ghi trước khi báo lỗi: những dòng đã in ra phải còn khôi phục được.
+                if let Some(path) = mapping {
+                    write_private(&path, &serde_json::to_string_pretty(&all_mappings)?)?;
+                }
+                out.flush()?;
+                if let Some(message) = failed {
+                    return Err(message.into());
                 }
                 if untouched > 0 {
                     let total = all_mappings.len();
-                    let message = format!(
+                    return Err(format!(
                         "{untouched}/{total} dòng không có trường chuỗi `{field}` nên KHÔNG được che"
-                    );
-                    if untouched == total {
-                        out.flush()?;
-                        return Err(message.into());
-                    }
-                    eprintln!("cảnh báo: {message}");
-                }
-                if let Some(path) = mapping {
-                    std::fs::write(path, serde_json::to_string_pretty(&all_mappings)?)?;
+                    )
+                    .into());
                 }
             } else {
                 let text = read_input(input.as_deref())?;
@@ -227,7 +247,7 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
                     writeln!(out)?;
                 }
                 if let Some(path) = mapping {
-                    std::fs::write(path, serde_json::to_string_pretty(&r.mapping)?)?;
+                    write_private(&path, &serde_json::to_string_pretty(&r.mapping)?)?;
                 }
                 if !r.is_fully_reversible() {
                     eprintln!(
@@ -314,7 +334,7 @@ fn redact_record(
     let mut done = 0;
     let mut mapping = None;
     for (_, value) in fields.iter().filter(|(k, _)| k == field) {
-        let Ok(text) = serde_json::from_str::<String>(value.get()) else {
+        let Some(text) = json_string(value.get()) else {
             continue;
         };
         let r = engine.redact(&text, op);
@@ -327,6 +347,42 @@ fn redact_record(
     }
     out.push_str(&line[done..]);
     Ok((out, mapping))
+}
+
+/// Chuỗi trong một giá trị JSON, hoặc `None` nếu nó không phải chuỗi.
+///
+/// Log bị cắt giữa một emoji để lại nửa cặp surrogate (`\ud83d`), mà Rust không chứa được
+/// nó. Phần còn lại của chuỗi vẫn có PII thật, nên nửa cặp ấy thành U+FFFD.
+fn json_string(raw: &str) -> Option<String> {
+    serde_json::from_str(raw)
+        .or_else(|_| serde_json::from_str(&replace_lone_surrogates(raw)))
+        .ok()
+}
+
+fn replace_lone_surrogates(raw: &str) -> String {
+    let unit = |at: usize| {
+        let hex = raw.get(at..at + 6)?.strip_prefix("\\u")?;
+        u16::from_str_radix(hex, 16).ok()
+    };
+    let mut out = String::with_capacity(raw.len());
+    let (mut done, mut at) = (0, 0);
+    while let Some(off) = raw[at..].find('\\') {
+        at += off;
+        let skip = match unit(at) {
+            Some(0xd800..=0xdbff) if matches!(unit(at + 6), Some(0xdc00..=0xdfff)) => 12,
+            Some(0xd800..=0xdfff) => {
+                out.push_str(&raw[done..at]);
+                out.push('\u{fffd}');
+                done = at + 6;
+                6
+            }
+            // `\\` và `\"` phải đi cả cặp, nếu không ký tự sau bị đọc như một mã thoát mới.
+            _ => 1 + raw[at + 1..].chars().next().map_or(0, char::len_utf8),
+        };
+        at += skip;
+    }
+    out.push_str(&raw[done..]);
+    out
 }
 
 fn restorer(mapping: Vec<Mapping>) -> Redaction {
@@ -349,24 +405,49 @@ fn restore_record(line: &str, mut mapping: Vec<Mapping>) -> serde_json::Result<S
 
 fn build_operator(
     arg: OperatorArg,
-    key: Option<&str>,
+    key: Option<Vec<u8>>,
     keep_last: usize,
 ) -> Result<Operator, Box<dyn std::error::Error>> {
+    // `--key "$KHOA"` khi biến chưa đặt: băm với khóa rỗng thì ai cũng dò ngược được.
+    if key.as_ref().is_some_and(Vec::is_empty) {
+        return Err("khóa HMAC rỗng".into());
+    }
     Ok(match arg {
         OperatorArg::Label => Operator::Label,
         OperatorArg::Remove => Operator::Remove,
         OperatorArg::Mask => Operator::Mask { keep_last, ch: '*' },
         OperatorArg::Hash => {
-            let key = key.ok_or("`--operator hash` cần `--key`")?;
-            Operator::Hash {
-                key: key.as_bytes().to_vec(),
-                len: 8,
-            }
+            let key = key.ok_or("`--operator hash` cần `--key-file` hoặc `--key`")?;
+            Operator::Hash { key, len: 8 }
         }
-        OperatorArg::Pseudonymize => Operator::Pseudonymize {
-            key: key.map(|k| k.as_bytes().to_vec()),
-        },
+        OperatorArg::Pseudonymize => Operator::Pseudonymize { key },
     })
+}
+
+fn read_key(path: &str) -> std::io::Result<Vec<u8>> {
+    let mut key = std::fs::read(path)?;
+    if key.ends_with(b"\n") {
+        key.pop();
+        if key.ends_with(b"\r") {
+            key.pop();
+        }
+    }
+    Ok(key)
+}
+
+/// Ghi bảng ánh xạ. Nó chứa toàn bộ giá trị gốc, nên chỉ chủ file được đọc.
+fn write_private(path: &str, text: &str) -> std::io::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    // `mode` chỉ có tác dụng khi tạo mới; file có sẵn giữ quyền cũ.
+    #[cfg(unix)]
+    if file.metadata()?.is_file() {
+        file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    }
+    file.write_all(text.as_bytes())
 }
 
 fn read_input(path: Option<&str>) -> std::io::Result<String> {

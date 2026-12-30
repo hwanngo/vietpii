@@ -16,6 +16,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 vietpii = { workspace = true, features = ["serde", "parallel"] }
 pyo3 = { version = "0.30", features = ["abi3-py39"] }
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 
 [features]
 # `extension-module` không link vào libpython, nên `cargo test` không chạy được

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"sync"
 	"unsafe"
 )
 
@@ -185,15 +186,21 @@ type Engine struct {
 //
 // Kiểu là unsafe.Pointer chứ không phải *C.VietpiiEngine, vì kiểu mờ của C là
 // kiểu chưa hoàn chỉnh và Go không cho dùng nó làm tham số kiểu.
+//
+// mu giữ con trỏ sống trong lúc tầng C đang dùng nó: mỗi lệnh gọi giữ khóa đọc,
+// còn close chờ khóa ghi. Không có nó thì Close song song với Analyze là đọc
+// vùng nhớ đã giải phóng.
 type handle struct {
-	ptr  unsafe.Pointer
-	free func(unsafe.Pointer)
+	mu      sync.RWMutex
+	ptr     unsafe.Pointer
+	free    func(unsafe.Pointer)
+	cleanup runtime.Cleanup
 }
 
 func newHandle(ptr unsafe.Pointer, free func(unsafe.Pointer)) *handle {
 	h := &handle{ptr: ptr, free: free}
 	// Chỉ bắt giữ con trỏ thô và hàm free, không bắt giữ h.
-	runtime.AddCleanup(h, func(c cleanup) {
+	h.cleanup = runtime.AddCleanup(h, func(c cleanup) {
 		if c.ptr != nil {
 			c.free(c.ptr)
 		}
@@ -206,14 +213,33 @@ type cleanup struct {
 	free func(unsafe.Pointer)
 }
 
-// close giải phóng con trỏ. An toàn khi gọi nhiều lần.
+// acquire giữ con trỏ sống tới khi gọi release. Trả về false nếu đã close.
+func (h *handle) acquire() bool {
+	h.mu.RLock()
+	if h.ptr == nil {
+		h.mu.RUnlock()
+		return false
+	}
+	return true
+}
+
+// release đi đôi với acquire. Nó cũng giữ h sống tới đây, nên cleanup không chạy
+// được trong lúc tầng C còn dùng con trỏ.
+func (h *handle) release() { h.mu.RUnlock() }
+
+// close giải phóng con trỏ, sau khi các lệnh gọi đang chạy xong. An toàn khi gọi
+// nhiều lần, kể cả song song.
 func (h *handle) close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if h.ptr == nil {
 		return
 	}
-	p := h.ptr
+	// Cleanup mang bản sao riêng của con trỏ: không hủy nó thì GC sẽ giải phóng
+	// lần thứ hai.
+	h.cleanup.Stop()
+	h.free(h.ptr)
 	h.ptr = nil
-	h.free(p)
 }
 
 // New dựng engine mặc định: chỉ dùng luật, không đọc file nào, không cần model.
@@ -236,6 +262,14 @@ func NewWithOptions(opts Options) (*Engine, error) {
 
 	// cStrings cấp bộ nhớ bằng C.CString, tức bộ nhớ C: không có con trỏ Go
 	// nào nằm trong copts, nên không cần ghim gì ở đây.
+	if opts.Threshold != nil && *opts.Threshold < 0 {
+		// Tầng C hiểu số âm là "dùng mặc định".
+		return nil, &Error{
+			Status:  Status(C.VIETPII_STATUS_BAD_THRESHOLD),
+			Name:    "BAD_THRESHOLD",
+			Message: fmt.Sprintf("threshold must be in [0, 1]: %v", *opts.Threshold),
+		}
+	}
 	copts := C.vietpii_engine_options_default()
 	copts.entities = ents
 	copts.entities_len = C.size_t(len(opts.Entities))
@@ -265,7 +299,8 @@ func (e *Engine) ptr() *C.VietpiiEngine {
 	return (*C.VietpiiEngine)(e.h.ptr)
 }
 
-// Close giải phóng engine. An toàn khi gọi nhiều lần.
+// Close giải phóng engine, sau khi các lệnh gọi đang chạy xong. An toàn khi gọi
+// nhiều lần.
 //
 // Kết quả của Analyze và Redact **không** phụ thuộc vào engine: chúng vẫn dùng
 // được sau khi engine đã Close.
@@ -276,9 +311,10 @@ func (e *Engine) Close() error {
 
 // Entities trả về nhãn các thực thể engine này đang bật, đã sắp xếp.
 func (e *Engine) Entities() []string {
-	if e.h.ptr == nil {
+	if !e.h.acquire() {
 		return nil
 	}
+	defer e.h.release()
 	n := int(C.vietpii_engine_entity_len(e.ptr()))
 	out := make([]string, 0, n)
 	for i := range n {
@@ -286,7 +322,6 @@ func (e *Engine) Entities() []string {
 			out = append(out, s)
 		}
 	}
-	runtime.KeepAlive(e.h)
 	return out
 }
 
@@ -294,9 +329,10 @@ func (e *Engine) Entities() []string {
 //
 // Offset trong kết quả là byte trên text, dùng trực tiếp được để cắt chuỗi.
 func (e *Engine) Analyze(text string) ([]Finding, error) {
-	if e.h.ptr == nil {
+	if !e.h.acquire() {
 		return nil, ErrClosed
 	}
+	defer e.h.release()
 	var fh *C.VietpiiFindings
 	if err := call(func() C.VietpiiStatus {
 		return C.vietpii_engine_analyze(e.ptr(), bytePtr(text), C.size_t(len(text)), &fh)
@@ -304,7 +340,6 @@ func (e *Engine) Analyze(text string) ([]Finding, error) {
 		return nil, err
 	}
 	defer C.vietpii_findings_free(fh)
-	runtime.KeepAlive(e.h)
 
 	n := int(C.vietpii_findings_len(fh))
 	if n == 0 {

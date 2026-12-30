@@ -84,7 +84,7 @@ static PLATE_SPECIAL_RE: LazyLock<Regex> = LazyLock::new(|| {
 /// Chỉ chữ hoa, và phải có dấu ngăn trước dãy số: `12-a1 2024` là một mã phòng.
 static PLATE_MOTORBIKE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"^(\d{{2}})[ \-‐‑–]([{s}]\d|(?i:[{s}]{{2}}|[{s}]\d))[\s\-‐‑–](\d{{3}}\.\d{{2}}|\d{{4,5}})\b",
+        r"^([0-9]{{2}})[ \-‐‑–]([{s}][0-9]|(?i:[{s}]{{2}}|[{s}][0-9]))[\s\-‐‑–]([0-9]{{3}}\.[0-9]{{2}}|[0-9]{{4,5}})\b",
         s = PLATE_SERIES
     ))
     .unwrap()
@@ -321,7 +321,7 @@ fn geo_locations(doc: &Doc<'_>, out: &mut Vec<Finding>) {
         // Dấu trừ ngay trước một dãy thuộc về con số. Chỉ cần cho mức toàn cầu:
         // khung Việt Nam nằm trọn ở bắc bán cầu và đông bán cầu.
         let start = if a.left == Some('-') {
-            a.start - 1
+            doc.text[..a.start].rfind('-').unwrap_or(a.start)
         } else {
             a.start
         };
@@ -396,7 +396,7 @@ fn geo_locations(doc: &Doc<'_>, out: &mut Vec<Finding>) {
 /// Một tọa độ ở ngay đầu chuỗi: `10.7298`, `10,7298`, `21°02'09.7"N`.
 static COORDINATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r#"^(?:(\d{1,3})[.,](\d{4,9})|(\d{1,3}) ?° ?(\d{1,2}) ?['’′] ?(\d{1,2}(?:[.,]\d{1,4})?) ?(?:"|”|″|''|’’)?(?: ?[NEBĐnebđ]\b)?)"#,
+        r#"^(?:([0-9]{1,3})[.,]([0-9]{4,9})|([0-9]{1,3}) ?° ?([0-9]{1,2}) ?['’′] ?([0-9]{1,2}(?:[.,][0-9]{1,4})?) ?(?:"|”|″|''|’’)?(?: ?[NEBĐnebđ]\b)?)"#,
     )
     .unwrap()
 });
@@ -413,6 +413,19 @@ fn coordinate_at(text: &str) -> Option<(f64, usize)> {
     let mut to = text.len().min(40);
     while !text.is_char_boundary(to) {
         to -= 1;
+    }
+    // Cổng rẻ: sau phần nguyên phải là bốn chữ số lẻ hoặc dấu độ.
+    let b = text.as_bytes();
+    let head = b.iter().take_while(|x| x.is_ascii_digit()).count();
+    let shaped = match b.get(head..)? {
+        [b'.' | b',', frac @ ..] => frac.iter().take_while(|x| x.is_ascii_digit()).count() >= 4,
+        rest => rest
+            .strip_prefix(b" ")
+            .unwrap_or(rest)
+            .starts_with("°".as_bytes()),
+    };
+    if !shaped {
+        return None;
     }
     let c = COORDINATE.captures(&text[..to])?;
     let len = c.get(0)?.end();
@@ -759,6 +772,10 @@ fn obfuscated_email_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
 }
 
 fn urls(doc: &Doc<'_>, out: &mut Vec<Finding>) {
+    // Văn bản ngắn thì tìm chuỗi rẻ hơn nhiều so với dựng mẫu; văn bản dài thì mẫu tự lọc.
+    if doc.text.len() < 4096 && !doc.text.contains("://") && !doc.norm.text().contains("www.") {
+        return;
+    }
     for m in URL.find_iter(doc.text) {
         // Dấu câu cuối câu không thuộc URL.
         let trimmed = m
@@ -884,7 +901,7 @@ fn plate_finding(
         }
         None => {
             f = f.note(format!(
-                "mã địa phương {code} không có trong bảng TT 79/2024 (bảng chưa đối chiếu bản gốc)"
+                "mã địa phương {code} không có trong bảng TT 51/2025/TT-BCA"
             ));
         }
     }

@@ -226,10 +226,10 @@ public sealed class Redaction : IDisposable
     /// <summary>Whether every replaced value could be read back from its placeholder.</summary>
     ///
     /// <remarks>
-    /// Đúng với <c>Label</c> và <c>Pseudonymize</c>. Nó <b>không</b> có nghĩa
-    /// là <see cref="Restore"/> trả về nguyên bản: với <c>Label</c>, hai số
-    /// điện thoại khác nhau cùng thành <c>&lt;PHONE&gt;</c>, nên khôi phục lấy
-    /// giá trị đầu cho cả hai chỗ.
+    /// Đúng với <c>Pseudonymize</c>, và với <c>Label</c> khi mỗi loại chỉ có một
+    /// giá trị. Nó <b>không</b> có nghĩa là <see cref="Restore"/> trả về nguyên
+    /// bản: một số viết hai cách dùng chung một nhãn, nên cả hai chỗ nhận lại
+    /// cách viết đầu.
     /// </remarks>
     public bool FullyReversible { get; }
 

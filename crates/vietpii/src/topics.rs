@@ -372,7 +372,13 @@ fn spoken_dates(doc: &Doc<'_>) -> Vec<(usize, usize)> {
     };
     let mut i = 0;
     while i < doc.words.len() {
-        if !is_number(i) {
+        // Một chữ số lẻ loi thì chưa thành ngày nào.
+        if !doc
+            .words
+            .get(i + 1)
+            .is_some_and(|w| PLAIN.contains(&w.folded))
+            || !is_number(i)
+        {
             i += 1;
             continue;
         }
@@ -434,7 +440,7 @@ fn a_year_in_k(doc: &Doc<'_>, w: &Word<'_>) -> bool {
     let left = doc.folded(floor_boundary(doc.text, w.start.saturating_sub(16))..w.start);
     years
         .parse::<u32>()
-        .is_ok_and(|y| 2000 + y <= crate::validate::current_year())
+        .is_ok_and(|y| crate::validate::is_past_or_present(2000 + y))
         && ["sinh nam ", "nam sinh ", "nam sinh: ", " sn ", " sinh "]
             .iter()
             .any(|l| left.ends_with(l))
@@ -656,7 +662,7 @@ fn births_by_topic(
                 && earlier.is_some_and(|f| {
                     f.end - f.start == 4 && !doc.text[f.end..run.start].contains('\n')
                 })
-                && year.is_some_and(|y| y + 2 <= crate::validate::current_year())
+                && year.is_some_and(|y| crate::validate::is_past_or_present(y + 2))
                 && year.and_then(crate::validate::check_birth_year).is_some()
                 && !words(sentence).rev().take(3).any(|w| EVENTS.contains(&w))
             {
@@ -742,7 +748,7 @@ fn births_by_topic(
         let called = doc.words[..doc.words.partition_point(|w| w.start < run.start)]
             .last()
             .filter(|w| w.end + 1 == run.start)
-            .is_some_and(|w| w.name_shaped() && crate::data::GIVEN_NAMES.contains(w.folded));
+            .is_some_and(|w| w.name_shaped() && crate::data::is_given_name(w.folded));
         if (VALUES.contains(&last) || last == "tu") && left.ends_with(' ')
             || (last, second) == ("ngay", "cung")
             || called

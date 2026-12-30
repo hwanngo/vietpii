@@ -57,15 +57,16 @@ pub fn check_dob(day: u32, month: u32, year: u32) -> Option<Dob> {
     if !(1..=12).contains(&month) || day == 0 || day > days_in_month(year, month) {
         return None;
     }
-    let now = super::current_year();
-    if year > now || year + MAX_AGE < now {
-        return None;
-    }
+    check_birth_year(year)?;
     Some(Dob { day, month, year })
 }
 
 /// Năm sinh đứng một mình ("sinh năm 1985").
 pub fn check_birth_year(year: u32) -> Option<u32> {
+    // Sinh từ 1950 thì trước năm 2075 chưa ai quá `MAX_AGE`: khỏi phải xem đồng hồ.
+    if (1950..=super::BUILD_YEAR).contains(&year) {
+        return Some(year);
+    }
     let now = super::current_year();
     (year <= now && year + MAX_AGE >= now).then_some(year)
 }

@@ -84,9 +84,10 @@ r.RestoreIn(reply);   // Tôi đã gọi 0987654321 trước.
 Lõi phơi ra hai vị từ, và **không cái nào một mình** trả lời được câu hỏi bạn
 thật sự hỏi.
 
-`FullyReversible` nói mọi mục đều khôi phục được — đúng từng mục một. Nhưng với
-`Label`, hai số điện thoại khác nhau cùng thành `<PHONE>`, nên khôi phục không
-biết chỗ nào là chỗ nào:
+`FullyReversible` nói mọi **giá trị** đều khôi phục được, không phải mọi cách
+viết: `0912345678` và `+84912345678` dùng chung một nhãn, nên cả hai chỗ nhận lại
+cách viết đầu. Với `Label`, hai số điện thoại khác nhau cùng thành `<PHONE>`, khôi
+phục không biết chỗ nào là chỗ nào, nên nó là `false`:
 
 ```
 Gọi <PHONE> hoặc <PHONE>

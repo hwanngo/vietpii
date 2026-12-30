@@ -32,7 +32,7 @@ assert_eq!(out.restore(), "Gọi 0912345678 cho anh An");
 
 Số định danh cá nhân (CCCD) · mã số thuế cá nhân và doanh nghiệp · CMND 9 số ·
 hộ chiếu · giấy phép lái xe · bảo hiểm xã hội · bảo hiểm y tế · ngày sinh ·
-điện thoại · email · URL · IPv4 · số thẻ ngân hàng · số tài khoản · mã thiết bị
+điện thoại · email · URL · IPv4 và IPv6 · số thẻ ngân hàng · số tài khoản · mã thiết bị
 (IMEI/MAC) · biển số xe · tên người · địa chỉ · toạ độ vị trí.
 
 `URL` và `COMPANY_TAX_ID` được nhận nhưng **không che**: chúng không phải dữ
@@ -41,11 +41,11 @@ liệu cá nhân.
 Mặc định chạy **không cần mô hình nào**: khởi động 0,3 µs, dùng được trong
 WebAssembly.
 
-| | dữ liệu sinh (46 562 nhãn) | **bộ viết tay** (553 nhãn) |
+| | dữ liệu sinh (46 274 nhãn) | **bộ viết tay** (553 nhãn) |
 |---|---:|---:|
-| micro F1 | 0,995 | **0,955** |
-| `PERSON` F1 | 0,986 | **0,956** |
-| `ADDRESS` F1 | 0,998 | **0,978** |
+| micro F1 | 0,996 | **0,955** |
+| `PERSON` F1 | 0,989 | **0,956** |
+| `ADDRESS` F1 | 0,999 | **0,956** |
 
 Lấy bộ viết tay làm mốc; dữ liệu sinh nói tốt hơn thực tế vì bộ sinh dùng chính
 từ điển của bộ nhận. Chi tiết: `docs/evaluation.md`.

@@ -189,13 +189,13 @@ cách đóng gói khác nhau. Đây là quyết định, cùng lý do:
 ### Java: nhúng sẵn trong jar
 
 Thư viện cho năm nền tảng — `linux-x64`, `linux-arm64`, `darwin-arm64`,
-`darwin-x64`, `windows-x64` — được dựng trên runner của chính nền tảng ấy và
-nhúng vào jar dưới `/vietpii/native/<os>-<arch>/`. Lúc chạy,
+`darwin-x64`, `windows-x64` — được dựng trên runner GitHub (`darwin-x64` dựng chéo
+trên máy arm64) rồi nhúng vào jar dưới `/vietpii/native/<os>-<arch>/`. Lúc chạy,
 `NativeLibrary` giải nén ra file tạm rồi nạp.
 
 Làm được vì **Java nạp thư viện lúc chạy**: một jar mang được nhị phân cho mọi
-nền tảng, và JVM chỉ lấy đúng cái nó cần. Người dùng khai một dependency Maven
-là xong — không cần Rust, không cần biết vietpii viết bằng gì.
+nền tảng, và JVM chỉ lấy đúng cái nó cần. Người dùng thêm jar vào
+classpath là xong (chưa có trên Maven Central, tải ở Releases) — không cần Rust, không cần biết vietpii viết bằng gì.
 
 Nền tảng ngoài danh sách thì tự dựng và chỉ đường bằng
 `-Dvietpii.library.path=...`. Danh sách năm nền tảng trên là những gì

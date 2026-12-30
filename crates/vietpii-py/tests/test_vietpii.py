@@ -3,6 +3,7 @@
 Chạy: ``maturin develop && pytest crates/vietpii-py/tests``
 """
 
+import json
 import re
 
 import pytest
@@ -156,13 +157,57 @@ def test_redact_jsonl(tmp_path):
         "khong-phai-json\n",
         encoding="utf-8",
     )
-    n = vietpii.redact_jsonl(str(src), str(dst), field="text")
+    # Dòng không che được thì báo lỗi, và không để lại đầu ra dở dang.
+    with pytest.raises(ValueError, match="line 3"):
+        vietpii.redact_jsonl(str(src), str(dst), field="text")
+    assert not dst.exists()
+
+    n = vietpii.redact_jsonl(str(src), str(dst), field="text", strict=False)
     assert n == 2
     out = dst.read_text(encoding="utf-8").splitlines()
     assert "0912345678" not in out[0]
     assert '"keep":true' in out[0], "các trường khác phải giữ nguyên"
     assert "0987654321" not in out[1]
     assert out[2] == "khong-phai-json", "dòng không phân tích được thì giữ nguyên"
+
+
+def test_redact_jsonl_finds_the_real_field(tmp_path):
+    src, dst = tmp_path / "in.jsonl", tmp_path / "out.jsonl"
+    src.write_text(
+        '{"type":"text","text":"SĐT 0912345678"}\n'
+        '{"meta":{"text":"hi"},"text":"SĐT 0912345678"}\n'
+        '{"text":"s","te\\u0078t":"SĐT 0912345678 \\ud83d\\ude00 \\b\\f"}\n',
+        encoding="utf-8",
+    )
+    assert vietpii.redact_jsonl(str(src), str(dst)) == 3
+    out = dst.read_text(encoding="utf-8")
+    assert "0912345678" not in out
+    assert json.loads(out.splitlines()[2])["text"] == "SĐT <PHONE_1> 😀 \b\f"
+
+
+def test_an_empty_key_is_rejected():
+    for op in ("hash", "pseudonymize"):
+        with pytest.raises(ValueError, match="key"):
+            vietpii.redact("SĐT 0912345678", operator=op, key=b"")
+
+
+def test_anonymizer_is_safe_across_threads():
+    import sys
+    from concurrent.futures import ThreadPoolExecutor
+
+    from vietpii.langchain import Anonymizer
+
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        for n in range(100):
+            anon = Anonymizer()
+            texts = [f"SĐT 09{10_000_000 + n * 100 + i}" for i in range(16)]
+            with ThreadPoolExecutor(16) as pool:
+                hidden = list(pool.map(anon.anonymize, texts))
+            assert [anon.deanonymize(t) for t in hidden] == texts
+    finally:
+        sys.setswitchinterval(interval)
 
 
 def test_empty_and_odd_inputs():

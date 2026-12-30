@@ -11,12 +11,10 @@ use super::person::{
 use std::sync::LazyLock;
 
 use super::placed_names::{
-    Left, PHRASE_HEADS, Right, WordList, end_of_name, is_rare_surname, right_of,
+    Left, Right, WordList, end_of_name, is_pair, is_rare_surname, opens_a_phrase, right_of,
 };
 use super::{Doc, Word, floor_boundary};
-use crate::data::{
-    ADMIN_UNITS, is_viet_syllable, name_token_confidence_folded, surname_confidence_folded,
-};
+use crate::data::{ADMIN_UNITS, is_viet_syllable};
 use crate::entity::Entity;
 use crate::finding::Finding;
 use crate::normalize::{fold, nfc_lower};
@@ -153,7 +151,7 @@ static LEAD_FORMS: LazyLock<Vec<(String, &str, String)>> = LazyLock::new(|| {
         .collect()
 });
 /// Chữ cuối của mọi từ dẫn, của mô-đun này lẫn của [`super::placed_names`].
-static LEAD_WORDS: LazyLock<WordList> = LazyLock::new(|| {
+pub(super) static LEAD_WORDS: LazyLock<WordList> = LazyLock::new(|| {
     WordList::of(
         LEAD_FORMS
             .iter()
@@ -364,7 +362,7 @@ fn spelled_out(doc: &Doc<'_>, from: usize) -> Option<usize> {
         && !w[to].has_digit
         && !w[to].name_shaped()
         && one_space(doc, to)
-        && name_token_confidence_folded(w[to].folded, w[to].raw) >= 1.0
+        && w[to].name_confidence() >= 1.0
     {
         to += 1;
     }
@@ -378,7 +376,7 @@ fn head_is(w: &Word<'_>, want: &str) -> bool {
 }
 
 /// `nữ, phạm ngọc yến về nhất`, `- trịnh toàn: 2 thùng bia`, `em là trần mẫn bên …`.
-fn lowercase_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
+pub(super) fn lowercase_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     const TITLES: &[&str] = &[
         "em là",
         "mình là",
@@ -434,11 +432,7 @@ fn lowercase_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     Some((to, f))
 }
 
-pub(super) fn name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
-    introduced_name_at(doc, from).or_else(|| lowercase_name_at(doc, from))
-}
-
-fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
+pub(super) fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     let w = doc.words;
     let head = &w[from];
     if head.has_digit || w.get(from + 1)?.has_digit {
@@ -463,7 +457,7 @@ fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
         return None;
     }
     let surname = katu && matches!(w[from + 1].folded, "rat" | "lang" | "ting")
-        || surname_confidence_folded(head.folded, head.raw) >= 0.5
+        || head.surname_confidence() >= 0.5
         || two_token_surname(w, from);
     let rare = !surname && is_rare_surname(head);
     // `Y Krai Ênuôl`, nhưng không phải `sinh viên y khoa`.
@@ -497,11 +491,10 @@ fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     }
     // `Kính gửi: Ông Đặng Gia Chiến`, `chau be la khong manh sang`: tên bắt đầu ở chữ sau.
     // `hồ bá tuấn`: viết đủ dấu thì đã rõ là một cái họ.
-    let spelled_head =
-        !head.raw.is_ascii() && surname_confidence_folded(head.folded, head.raw) >= 1.0;
+    let spelled_head = !head.raw.is_ascii() && head.surname_confidence() >= 1.0;
     if HEADS_OF_A_CALL.contains(&head.folded)
         && !spelled_head
-        && (surname_confidence_folded(w[from + 1].folded, w[from + 1].raw) >= 0.5
+        && (w[from + 1].surname_confidence() >= 0.5
             || is_rare_surname(&w[from + 1])
             || HEADS_OF_A_CALL.contains(&w[from + 1].folded))
     {
@@ -534,7 +527,7 @@ fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
             && (head.all_caps || hyphen || !cased || !w[to].all_caps || w[to].raw.chars().count() < 2)
             && (one_space(doc, to) || hyphen && to == from + 1)
             && (by_shape
-                || name_token_confidence_folded(w[to].folded, w[to].raw) >= 0.5
+                || w[to].name_confidence() >= 0.5
                 || is_rare_surname(&w[to])
                 || has_apostrophe(&w[to])
                 || to == from + 1 && two_token_surname(w, from)
@@ -574,9 +567,8 @@ fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     let run = &w[from..to];
     let span = head.start..run[len - 1].end;
     let folded = &doc.norm.text()[head.nstart..run[len - 1].nend];
-    let opening = format!("{} {}", head.folded, run[1].folded);
     if ADMIN_UNITS.contains(folded)
-        || PHRASE_HEADS.contains(&opening.as_str()) && nfc_lower(head.raw) != "má"
+        || opens_a_phrase(head.folded, run[1].folded) && nfc_lower(head.raw) != "má"
         || is_middle_marker(&run[1])
             && w.get(from + 2).is_some_and(|x| {
                 matches!(x.folded, "truong" | "phan" | "gia" | "tran" | "hieu" | "phong" | "ban" | "hoa" | "minh")
@@ -584,7 +576,7 @@ fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
             })
         || NOT_NAMES
             .iter()
-            .any(|n| opening == *n || head.folded == *n && !surname && !rare)
+            .any(|n| is_pair(n, head.folded, run[1].folded) || head.folded == *n && !surname && !rare)
         // `gặp Hoàng Anh Gia Lai trên sân`: tên đội bóng mang tên tỉnh ở cuối.
         || len >= 4
             && anchor == Anchor::Lead
@@ -598,7 +590,7 @@ fn introduced_name_at(doc: &Doc<'_>, from: usize) -> Option<(usize, Finding)> {
     }
     let in_dict = run
         .iter()
-        .filter(|x| name_token_confidence_folded(x.folded, x.raw) >= 0.5 || is_rare_surname(x))
+        .filter(|x| x.name_confidence() >= 0.5 || is_rare_surname(x))
         .count();
     let reads = |x: &Word<'_>| is_viet_syllable(x.folded) || !x.raw.is_ascii() || has_apostrophe(x);
     let syllables = if known {
@@ -808,7 +800,7 @@ fn side(doc: &Doc<'_>, to: usize) -> Right {
 fn is_letters(w: &Word<'_>) -> bool {
     w.raw
         .chars()
-        .all(|c| c.is_alphabetic() || matches!(c, '\'' | '\u{2019}' | '\u{306}'))
+        .all(|c| crate::normalize::is_letter(c) || matches!(c, '\'' | '\u{2019}' | '\u{306}'))
 }
 
 fn one_space(doc: &Doc<'_>, i: usize) -> bool {

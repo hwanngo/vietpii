@@ -283,7 +283,8 @@ fn proper(doc: &Doc<'_>, from: usize, after_words: bool) -> Option<usize> {
         return None;
     }
     let mut to = from;
-    while to < w.len() && is_proper(&w[to]) && (to == from || same_part(doc, to)) {
+    while to < w.len() && to - from <= 4 && is_proper(&w[to]) && (to == from || same_part(doc, to))
+    {
         to += 1;
     }
     (1..=4).contains(&(to - from)).then_some(to)

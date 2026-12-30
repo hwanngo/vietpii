@@ -30,7 +30,7 @@ Chuỗi văn bản về số định danh cá nhân:
 |---|---|---|
 | TT 07/2016/TT-BCA | 2016 | ❌ hết hiệu lực 01/07/2021 |
 | TT 59/2021/TT-BCA | 01/07/2021 | ❌ bị thay thế |
-| **TT 17/2024/TT-BCA** | **01/07/2024** | ✅ **đang áp dụng** |
+| **TT 17/2024/TT-BCA** | **01/07/2024** | ✅ **đang áp dụng**, đã sửa đổi bởi TT 53/2025 và TT 118/2026 (xem [Văn bản đã đổi](#văn-bản-đã-đổi-2026-12-29)) |
 
 Luật nền cũng đã đổi: Luật Căn cước công dân 59/2014 → **Luật Căn cước
 26/2023/QH15**; NĐ 137/2015 → **NĐ 70/2024/NĐ-CP**. **Cấu trúc 12 số không đổi
@@ -79,7 +79,8 @@ phổ biến hơn nhiều trong văn bản có PII. Có test
 `overlaps_national_id_by_design` chốt điều này lại để không ai "sửa" nó về sau.
 
 Một đính chính: GPLX do **Bộ Giao thông vận tải** cấp, không phải Bộ Công an.
-Bộ Công an chỉ xác minh dữ liệu khi có nghi vấn.
+Bộ Công an chỉ xác minh dữ liệu khi có nghi vấn. *(Đúng tới hết 28/02/2025: từ 01/03/2025 Bộ Công an
+sát hạch và cấp GPLX, xem [Văn bản đã đổi](#văn-bản-đã-đổi-2026-12-29).)*
 
 ### 6. Ba hệ mã tỉnh khác nhau
 
@@ -223,15 +224,32 @@ Nên **mã không bao giờ bị dùng lại cho tỉnh khác** — chỉ có T�
 xung đột mã, đọc Điều 3 mới thấy không phải. Đã thêm cột `sau_2025` cho 8 mã
 loại này, và câu giải thích nay nói cả hai tên thay vì khẳng định một.
 
+## Văn bản đã đổi (2026-12-29)
+
+Vài văn bản trích ở các mục trên đã bị thay hoặc sửa. **Chưa đọc được bản gốc nào trong bảng này**: Cổng
+TTĐT Chính phủ, vbpl.vn và trang Bộ Công an không trả về toàn văn. "Toàn văn" ở cột cuối là bản chép của
+LuatVietnam; còn lại là bài tóm tắt.
+
+| Trích ở trên | Nay | Đọc từ |
+|---|---|---|
+| TT 86/2024/TT-BTC (mã số thuế) | TT 90/2026/TT-BTC thay thế từ 01/07/2026; cá nhân vẫn dùng số định danh làm mã số thuế | bài giới thiệu của Cục Thuế, đăng lại |
+| TT 35/2024/TT-BGTVT (GPLX) | TT 12/2025/TT-BCA quy định sát hạch, cấp GPLX từ 01/03/2025, Cục Cảnh sát giao thông cấp; khoản 3 Điều 26 giữ số GPLX quốc gia **12 chữ số** | toàn văn |
+| TT 12/2025/TT-BCA | TT 108/2026/TT-BCA thay thế từ 01/07/2026, một số điều và phụ lục cũ còn dùng đến 28/02/2027. **Chưa biết** độ dài số có được nhắc lại không | bài tóm tắt |
+| TT 79/2024/TT-BCA, Phụ lục 02 (mã biển số) | TT 51/2025/TT-BCA thay Phụ lục 02 từ 01/07/2025 (TT 13/2025/TT-BCA đã sửa trước đó) | toàn văn |
+| TT 17/2024/TT-BCA (số định danh) | còn hiệu lực, sửa đổi bởi TT 53/2025/TT-BCA và TT 118/2026/TT-BCA. **Chưa biết** Phụ lục I có đổi không | bài tóm tắt |
+
+Phụ lục 02 của TT 51/2025 có 81 mã địa phương, trùng đúng tập 81 mã trong `plate_codes.csv`. Tên thì khác:
+phụ lục dùng tên tỉnh sau sắp xếp, bảng giữ tên cũ.
+
 ## Bảng
 
 | File | Nguồn pháp lý | Trạng thái | Ghi chú |
 |---|---|---|---|
 | `province_codes.csv` | TT 17/2024/TT-BCA, **Phụ lục I** | ⚠️ trích dẫn đã sửa, **số liệu chưa đối chiếu** | 63 mã lấy từ nguồn thứ cấp. Mã chạy 001–096. |
 | `phone_prefixes.csv` | QĐ 2036/QĐ-BTTTT; MNP theo TT 35/2017/TT-BTTTT | ⚠️ **một phần** | 37 đầu số di động đã đối chiếu; mã vùng cố định mới xác minh 42/63. Cột nhà mạng = khối được cấp, không phải nhà mạng hiện tại. |
-| `plate_codes.csv` | TT 79/2024/TT-BCA | ❌ **chưa đối chiếu** | Nguồn tra cứu trả HTTP 403. **Định dạng** đã xác minh, kể cả điều khoản chuyển tiếp. |
+| `plate_codes.csv` | TT 79/2024/TT-BCA; Phụ lục 02 nay theo TT 51/2025/TT-BCA | ⚠️ **một phần** | Tập mã khớp bản chép toàn văn của TT 51/2025, chưa đọc bản Công báo. **Định dạng** đã xác minh, kể cả điều khoản chuyển tiếp. |
 | `admin_units.csv` | Nghị quyết 60-NQ/TW, sáp nhập 2025 | ⚠️ **một phần** | 34 tỉnh từ 12/06/2025. Các nguồn thứ cấp **mâu thuẫn nhau** ở vài cặp sáp nhập — cần đối chiếu nghị quyết gốc. Giữ cả danh mục cũ 63 tỉnh vì văn bản lịch sử vẫn dùng. |
-| `surnames/middle/given_names.txt` | — | ➖ không áp dụng | Dữ liệu ngôn ngữ. Một phần từ duyet/vietnamese-namedb (MIT) — permission notice nằm trong header `given_names.txt`. |
+| `surnames/middle/given_names.txt` | — | ➖ không áp dụng | Dữ liệu ngôn ngữ. Một phần từ duyet/vietnamese-namedb (MIT), gồm cả âm tiết rút từ danh sách tên thật `uit_member.json` (mục 84) — permission notice nằm trong header `given_names.txt`. |
 | BHXH / BHYT | QĐ 1351/QĐ-BHXH | ❌ **chưa đối chiếu** | Cấu trúc 15 ký tự lấy từ nguồn thứ cấp. |
 
 ## Đã xác minh
@@ -240,18 +258,20 @@ loại này, và câu giải thích nay nói cả hai tên thay vì khẳng đ�
 năm sinh, 6 số ngẫu nhiên. **Không có chữ số kiểm tra** — đây là lý do
 `national_id.rs` kiểm bằng cấu trúc chứ không bằng checksum.
 
-**Mã số thuế cá nhân = số định danh cá nhân** từ 01/07/2025 — TT 86/2024/TT-BTC.
+**Mã số thuế cá nhân = số định danh cá nhân** từ 01/07/2025 — TT 86/2024/TT-BTC,
+nay là TT 90/2026/TT-BTC.
 Đây là lý do `PERSONAL_TAX_ID` và `NATIONAL_ID` cạnh tranh trên cùng dãy 12 số.
 
 **Định dạng biển số** — TT 79/2024/TT-BCA, hiệu lực 01/01/2025: dãy 5 chữ số,
 20 ký hiệu seri trong nước (không dùng I, J, O, Q, R, W), seri đặc biệt NG, NN,
 QT, CV, CD, RM, HC, KT; **cộng điều khoản chuyển tiếp Điều 39** cho biển 3 và 4
-số. Chưa xác minh là *bảng mã địa phương*.
+số. *Bảng mã địa phương* mới đối chiếu với bản chép, chưa với Công báo.
 
 ## Việc còn lại
 
 1. Tải Công báo bản PDF TT 17/2024/TT-BCA, đối chiếu **Phụ lục I** 63 mã tỉnh.
-2. Đọc TT 79/2024/TT-BCA phụ lục mã địa phương biển số.
+2. Đọc bản Công báo Phụ lục 02 của TT 51/2025/TT-BCA (mã địa phương biển số), và
+   TT 108/2026/TT-BCA xem còn quy định số GPLX 12 chữ số không.
 3. Hoàn tất 21 mã vùng điện thoại cố định còn lại.
 4. Đối chiếu nghị quyết gốc về sáp nhập tỉnh 2025 (nguồn thứ cấp mâu thuẫn).
 5. Xác minh cấu trúc BHYT/BHXH với QĐ 1351/QĐ-BHXH bản gốc.
@@ -5183,8 +5203,10 @@ Trong bộ 10.000 đoạn, tên có đủ chữ trong từ điển được nh�
 Khoảng một nửa số tên còn lộ có ít nhất một chữ ngoài từ điển.
 
 **Nguồn bổ sung**, không lấy chữ nào từ bộ đo: ba bài Wikipedia tiếng Việt về họ người Việt, họ người
-Chăm và họ người Thái (ghi ở đầu `surnames_ambiguous.txt`); và một danh sách tên công khai, từ đó chỉ
-rút âm tiết và số lần gặp ở vị trí đệm, vị trí tên gọi. Ví dụ `Tấn` gặp 136 lần ở vị trí đệm mà từ điển
+Chăm và họ người Thái (ghi ở đầu `surnames_ambiguous.txt`); và `uit_member.json` của
+[duyet/vietnamese-namedb](https://github.com/duyet/vietnamese-namedb), một danh sách công khai có họ tên
+đầy đủ của người thật. Từ tệp ấy chỉ rút âm tiết và số lần gặp ở vị trí đệm, vị trí tên gọi; không họ tên
+đầy đủ nào nằm trong kho này. Ví dụ `Tấn` gặp 136 lần ở vị trí đệm mà từ điển
 chưa có.
 
 **Hai bậc.** Họ không lẫn với từ thường (`Khúc`, `Giáp`, `Khuất`) vào `surnames.txt`. Họ trùng từ thường
@@ -5338,3 +5360,20 @@ trừ khi có nhãn hay xưng hô đứng trước. Số tiền có nhóm `000` 
 
 **Còn yếu.** Tên gõ thường không dấu ở giữa câu vẫn trượt phần lớn: 203 trên 258 từ dẫn thử với một tên. Nới
 ra thì văn xuôi không dấu bị báo thừa quá nhiều. Nửa B còn lộ nhiều nhất ở tên, ngày sinh, số tài khoản và mã BHXH.
+
+## 89. Rà soát toàn bộ và đợt vá lỗi (2026-12-29)
+
+Đợt này không thêm luật nhận dạng nào; nó tìm cách làm công cụ sập, chậm hoặc trả lại PII nguyên vẹn. Danh sách lỗi
+nằm trong `CHANGELOG.md`; ca tái hiện nằm trong `tests/overlapping.rs` và `tests/hostile_input.rs`.
+
+| Phép đo | Trước | Sau |
+|---|---|---|
+| Bộ 10.000 đoạn: lộ hẳn / báo thừa | 359 / 501 | 353 / 502 |
+| Bộ viết tay `eval/external`: micro F1 | 0,955 | 0,955 |
+| Đoạn cho kết quả khác khi gõ NFD (trên 2.500) | 913 | 0 |
+| 80 KB chữ `Hoa ` trên một dòng, dòng lệnh | 0,77 s | 0,02 s |
+
+Khoảng 660.000 văn bản bị phá ngẫu nhiên (chèn ký tự ẩn, tách dấu, mã hoá `%XX`, cắt ghép) chạy qua lõi không sập lần
+nào, và quét theo lô cho kết quả y như quét từng văn bản.
+
+**Chưa kiểm.** Phần sửa ở `ner/mod.rs` chưa biên dịch trên máy phát triển vì thiếu crate tải về; job `ner-build` sẽ kiểm.

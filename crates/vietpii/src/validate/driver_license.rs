@@ -1,8 +1,8 @@
 //! Kiểm tra cấu trúc số giấy phép lái xe (GPLX).
 //!
-//! **Nguồn:** Thông tư 35/2024/TT-BGTVT (hiệu lực 01/01/2025, thay Thông tư
-//! 12/2017/TT-BGTVT), bản gốc trên Cổng TTĐT Chính phủ. GPLX do **Bộ Giao thông
-//! vận tải** cấp, không phải Bộ Công an.
+//! **Nguồn:** Thông tư 35/2024/TT-BGTVT (hiệu lực 01/01/2025), bản gốc trên Cổng
+//! TTĐT Chính phủ. Từ 01/3/2025 Bộ Công an cấp GPLX theo Thông tư 12/2025/TT-BCA
+//! (khoản 3 Điều 26 giữ 12 chữ số), rồi Thông tư 108/2026/TT-BCA từ 01/7/2026 (chưa đọc).
 //!
 //! # Đã đối chiếu bản gốc: thông tư KHÔNG quy định cấu trúc bên trong
 //!

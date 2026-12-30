@@ -39,8 +39,8 @@ ghim rồi mục đi.
 | `node-app` | npm | `npm install vietpii-wasm` |
 | `go-app` | kho Go | `go get github.com/hwanngo/vietpii/bindings/go` |
 
-Ruby và .NET chưa có mặt ở đây vì chưa lên chợ nào; chúng đã được CI kiểm từ
-cây mã nguồn.
+Ruby đã lên RubyGems nhưng chưa có bài ở đây; Java và .NET chưa lên chợ nào. Cả ba
+được CI kiểm từ cây mã nguồn.
 
 ## Vì sao không có job CI
 
@@ -49,16 +49,7 @@ hành chứ không kiểm mã nguồn trong PR — một cổng hoặc luôn xan
 luôn đỏ ngay sau khi bump version (phiền, rồi bị tắt). Chỗ đúng của nó là chạy
 tay **sau mỗi lần phát hành**.
 
-## Hai chỗ không chạy thẳng được
-
-**Node.** Gói npm 0.1.0-rc.2 dựng theo `--target web`, nên `await init()` trần
-đi `fetch` file `.wasm` qua URL tương đối — hợp trình duyệt và bundler, không
-hợp Node chạy thẳng. `node-app/main.mjs` tự đọc byte rồi đưa vào.
-
-Trong cây mã nguồn thì đã sửa: gói giờ có nhánh `exports.node` trỏ vào
-`node.mjs`, nên chỉ cần `import`. Nhưng bài test này đo **chợ**, nên
-`node-app/main.mjs` chỉ được rút gọn sau khi bản mới lên npm — rút sớm thì nó
-đỏ, và đỏ vì một lý do chẳng liên quan gì tới gói đang phát hành.
+## Chỗ không chạy thẳng được
 
 **Go.** `go get` lấy được mã nguồn, nhưng cgo cần một thư viện tĩnh và
 `bindings/go/lib` trong module cache là **chỉ đọc**, nên `build.sh` không có
@@ -66,5 +57,4 @@ chỗ đặt file. `run-all.sh` dựng `libvietpii_ffi.a` từ kho rồi trỏ
 `CGO_LDFLAGS` vào. Linker cảnh báo thư mục `lib` không tồn tại — vô hại,
 đường `-L` đứng trước và tìm thấy thư viện.
 
-Cả hai đã được ghi trong `crates/vietpii-wasm/README.md` và
-`bindings/go/README.md`.
+Đã ghi trong `bindings/go/README.md`.

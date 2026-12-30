@@ -71,6 +71,7 @@ pub use api::Api;
 pub use guard::{Limits, Rejected};
 pub use transport::{PrivateHttp, Reach, Transport, TransportError};
 
+use std::sync::{Arc, Mutex};
 use vietpii::NerEngine;
 use vietpii::entity::Entity;
 
@@ -100,6 +101,7 @@ pub struct LlmNer<T: Transport> {
     max_tokens: u32,
     entities: Vec<Entity>,
     limits: Limits,
+    last_error: LastError,
 }
 
 impl<T: Transport> std::fmt::Debug for LlmNer<T> {
@@ -126,6 +128,7 @@ impl<T: Transport> LlmNer<T> {
             max_tokens: DEFAULT_MAX_TOKENS,
             entities: vec![Entity::Person, Entity::Address],
             limits: Limits::default(),
+            last_error: LastError::default(),
         }
     }
 
@@ -167,6 +170,24 @@ impl<T: Transport> LlmNer<T> {
     pub fn with_entities(mut self, entities: &[Entity]) -> Self {
         self.entities = entities.to_vec();
         self
+    }
+
+    /// Chỗ xem lần gọi gần nhất có hỏng không, vì `analyze` chỉ thấy một danh sách rỗng.
+    ///
+    /// ```no_run
+    /// # use vietpii::Engine;
+    /// # use vietpii_llm::{LlmNer, PrivateHttp};
+    /// let llm = LlmNer::new(PrivateHttp::ollama()?, "qwen2.5:7b");
+    /// let last_error = llm.last_error();
+    /// let engine = Engine::builder().ner(llm).build()?;
+    /// engine.analyze("Chị Hoa dặn gửi về chỗ cũ.");
+    /// if let Some(why) = last_error.get() {
+    ///     eprintln!("chỉ có kết quả của luật: {why}");
+    /// }
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn last_error(&self) -> LastError {
+        self.last_error.clone()
     }
 
     /// Tên model, để ghi vào vết kiểm tra.
@@ -250,6 +271,15 @@ fn anchor(
     if out.is_empty() { inside } else { out }
 }
 
+/// Mảng `findings` trong câu trả lời của model, hoặc `None` nếu nó sai hợp đồng.
+fn findings_list(content: &str) -> Option<Vec<serde_json::Value>> {
+    let mut v: serde_json::Value = serde_json::from_str(guard::strip_code_fence(content)).ok()?;
+    match v.get_mut("findings")?.take() {
+        serde_json::Value::Array(list) => Some(list),
+        _ => None,
+    }
+}
+
 /// Đọc JSON model trả về thành danh sách kết quả đã neo và đã qua hàng rào.
 ///
 /// Tách khỏi phần gọi mạng để test được mà không cần model nào.
@@ -260,11 +290,7 @@ pub fn parse_findings(
     score: f32,
     limits: &Limits,
 ) -> Result<Vec<(Entity, usize, usize, f32)>, Rejected> {
-    let cleaned = guard::strip_code_fence(content);
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(cleaned) else {
-        return Ok(Vec::new());
-    };
-    let Some(list) = v["findings"].as_array() else {
+    let Some(list) = findings_list(content) else {
         return Ok(Vec::new());
     };
     // Chặn sớm theo số phần tử model khai, trước khi neo: một phản hồi khai
@@ -274,7 +300,7 @@ pub fn parse_findings(
     }
 
     let mut out = Vec::new();
-    for f in list {
+    for f in &list {
         let Some(label) = f["type"].as_str() else {
             continue;
         };
@@ -302,16 +328,43 @@ pub fn parse_findings(
     Ok(out)
 }
 
-impl<T: Transport> NerEngine for LlmNer<T> {
-    fn predict(&self, text: &str) -> Vec<(Entity, usize, usize, f32)> {
-        if text.trim().is_empty() || text.len() > self.limits.max_input_bytes {
-            return Vec::new();
+/// Vì sao lần gọi model gần nhất hỏng. Lấy bằng [`LlmNer::last_error`].
+///
+/// Bản sao nào cũng nhìn vào cùng một chỗ, nên giữ lại một bản trước khi đưa [`LlmNer`] cho
+/// engine. Nhiều luồng quét song song thì đây là lần gọi xong sau cùng, của luồng nào cũng vậy.
+#[derive(Debug, Clone, Default)]
+pub struct LastError(Arc<Mutex<Option<String>>>);
+
+impl LastError {
+    /// The reason the most recent call failed, or `None` if it succeeded.
+    ///
+    /// Không bao giờ chứa văn bản đang quét hay thân phản hồi của server.
+    pub fn get(&self) -> Option<String> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn set(&self, error: Option<String>) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = error;
+    }
+}
+
+impl<T: Transport> LlmNer<T> {
+    fn ask(&self, text: &str) -> Result<Vec<(Entity, usize, usize, f32)>, String> {
+        if text.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        if text.len() > self.limits.max_input_bytes {
+            return Err(format!(
+                "text is {} bytes, over the {} byte limit; it was not sent to the model",
+                text.len(),
+                self.limits.max_input_bytes
+            ));
         }
         let tag = guard::fence_tag(text);
         // Văn bản chứa đúng nhãn vừa sinh thì nó có thể đóng được hàng rào.
         // Gần như không xảy ra, nhưng nếu xảy ra thì không gửi.
         if text.contains(&tag) {
-            return Vec::new();
+            return Err("the text contains the fence tag; it was not sent to the model".into());
         }
         let body = self.api.request_body(
             &self.model,
@@ -319,20 +372,43 @@ impl<T: Transport> NerEngine for LlmNer<T> {
             &Self::data_message(text, &tag),
             self.max_tokens,
         );
-        // Model không trả lời được thì coi như không tìm thấy gì: nguồn phụ trợ
-        // không được làm cả lần quét thất bại.
-        let Ok(raw) = self
+        let raw = self
             .transport
             .post_json(self.path(), &body, self.api.headers())
-        else {
-            return Vec::new();
-        };
-        let Some(content) = self.api.extract_content(&raw) else {
-            return Vec::new();
-        };
+            .map_err(|e| match e {
+                // Thân lỗi của server có thể chép lại chính văn bản đã gửi.
+                TransportError::Http(code, _) => format!("endpoint returned HTTP {code}"),
+                e => e.to_string(),
+            })?;
+        let content = self
+            .api
+            .extract_content(&raw)
+            .ok_or("the response has no model message in it")?;
+        if findings_list(&content).is_none() {
+            return Err("the model did not reply with the expected JSON".into());
+        }
         // Phản hồi vượt trần thì bỏ cả gói: nó đã bị lái, phần còn lại cũng
         // không đáng tin.
-        parse_findings(text, &content, &self.entities, self.score, &self.limits).unwrap_or_default()
+        parse_findings(text, &content, &self.entities, self.score, &self.limits).map_err(
+            |e| match e {
+                Rejected::TooManyFindings(n) => {
+                    format!("the model returned {n} findings, over the limit")
+                }
+            },
+        )
+    }
+}
+
+impl<T: Transport> NerEngine for LlmNer<T> {
+    fn predict(&self, text: &str) -> Vec<(Entity, usize, usize, f32)> {
+        // Model không trả lời được thì coi như không tìm thấy gì: nguồn phụ trợ
+        // không được làm cả lần quét thất bại. Lý do nằm ở `last_error`.
+        let (found, error) = match self.ask(text) {
+            Ok(found) => (found, None),
+            Err(why) => (Vec::new(), Some(why)),
+        };
+        self.last_error.set(error);
+        found
     }
 
     fn name(&self) -> &'static str {
