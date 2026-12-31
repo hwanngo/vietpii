@@ -9,6 +9,9 @@ Lõi viết bằng Rust. Cùng một lõi phục vụ Rust, dòng lệnh, Python
 (WebAssembly), Go, Ruby, Java và .NET, và dùng được làm recognizer cho
 [Presidio](https://microsoft.github.io/presidio/).
 
+**[Dùng thử ngay trong trình duyệt](https://hwanngo.github.io/vietpii/demo/)** — dán một đoạn văn bản và xem
+kết quả. Văn bản được xử lý trên máy bạn, không gửi đi đâu.
+
 > **Công cụ kỹ thuật, không phải tư vấn pháp lý.** Dùng vietpii không tự làm hệ
 > thống của bạn tuân thủ Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 hay Nghị định
 > 356/2025/NĐ-CP. Thư viện giúp bạn tìm và che dữ liệu; phần còn lại là việc của

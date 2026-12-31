@@ -1,6 +1,7 @@
 {%- comment -%}
-Bản sao khung mặc định của jekyll-theme-primer, chỉ khác một chỗ: dòng chữ tên
-trang ở đầu được thay bằng logo.
+Bản sao khung mặc định của jekyll-theme-primer, khác hai chỗ: dòng chữ tên trang
+ở đầu được thay bằng logo, và liên kết sửa trang ghi rõ nhánh main, thư mục docs/ thay
+vì hỏi cài đặt nguồn của Pages.
 {%- endcomment -%}
 <!DOCTYPE html>
 <html lang="{{ page.lang | default: site.lang | default: "en-US" }}">
@@ -21,7 +22,7 @@ trang ở đầu được thay bằng logo.
 
       {% if site.github.private != true and site.github.license %}
       <div class="footer border-top border-gray-light mt-5 pt-3 text-right text-gray">
-        This site is open source. {% github_edit_link "Improve this page" %}.
+        This site is open source. <a href="{{ site.github.repository_url }}/edit/main/docs/{{ page.path }}">Improve this page</a>.
       </div>
       {% endif %}
     </div>

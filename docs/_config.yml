@@ -1,8 +1,8 @@
 # Trang tài liệu của vietpii, phục vụ tại https://hwanngo.github.io/vietpii/
 #
-# Nguồn là thư mục docs/ trên nhánh main, dựng bằng trình Jekyll sẵn có của
-# GitHub Pages — không có workflow riêng, không có công cụ phải cài. Đổi lại:
-# chỉ những gì nằm trong docs/ mới được phục vụ. Liên kết trỏ ra ngoài thư mục
+# Dựng bằng .github/workflows/pages.yml: Jekyll của GitHub Pages trên thư mục
+# docs/, cộng demo chép từ web/demo vào /demo/. Ngoài hai thứ đó không có gì
+# được phục vụ. Liên kết trỏ ra ngoài thư mục
 # này phải viết URL tuyệt đối, nếu không nó 404 trên trang (trên GitHub thì vẫn
 # chạy, nên lỗi kiểu đó rất dễ lọt).
 title: vietpii

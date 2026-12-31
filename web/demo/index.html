@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>vietpii — phát hiện dữ liệu cá nhân tiếng Việt</title>
+<title>Dùng thử vietpii — che dữ liệu cá nhân tiếng Việt ngay trong trình duyệt</title>
+<meta name="description" content="Dán một đoạn tiếng Việt và xem vietpii tìm, che tên người, địa chỉ, số định danh, điện thoại, tài khoản… Chạy bằng WebAssembly trong trình duyệt, văn bản không được gửi đi.">
+<link rel="canonical" href="https://hwanngo.github.io/vietpii/demo/">
+<!-- Trình duyệt chặn mọi kết nối ra ngoài tên miền này, nên lời hứa "không gửi đi đâu" không chỉ là lời hứa. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22 role=%22img%22 aria-label=%22vietpii%22%3E%3Ctitle%3Evietpii%3C/title%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%238a3324%22/%3E%3Cg transform=%22translate%286.4 7%29 scale%28.8%29%22%3E%3Cpath d=%22M18 19.5 32 7.5 46 19.5%22 fill=%22none%22 stroke=%22%23f3c9a5%22 stroke-width=%227%22/%3E%3Crect x=%229%22 y=%2225%22 width=%2246%22 height=%2221%22 rx=%222.5%22 fill=%22%23fbfaf8%22/%3E%3Ccircle cx=%2232%22 cy=%2255%22 r=%225%22 fill=%22%23f3c9a5%22/%3E%3C/g%3E%3C/svg%3E">
 <style>
   :root {
@@ -38,8 +42,10 @@
     margin-top: .9rem; font-size: .83rem; color: var(--muted);
     border-left: 2px solid var(--accent); padding-left: .7rem;
   }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
-  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  a { color: var(--accent); }
+  .links { margin: .9rem 0 0; font-size: .88rem; display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+  @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
   .panel {
     background: var(--panel); border: 1px solid var(--line);
     border-radius: 10px; padding: 1rem 1.1rem;
@@ -56,12 +62,13 @@
   }
   textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .controls { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .85rem 0; }
-  label { font-size: .85rem; color: var(--muted); display: inline-flex; gap: .35rem; align-items: center; }
+  label { font-size: .85rem; color: var(--muted); display: inline-flex; gap: .35rem; align-items: center; max-width: 100%; white-space: nowrap; }
   select, button {
     font: inherit; font-size: .88rem; padding: .35rem .6rem;
     border: 1px solid var(--line); border-radius: 6px;
     background: var(--panel); color: var(--ink);
   }
+  select { max-width: 100%; min-width: 0; }
   button { cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button:disabled { opacity: .5; cursor: default; }
@@ -79,11 +86,13 @@
     font-size: .68em; text-transform: uppercase; letter-spacing: .05em;
     color: var(--accent); margin-left: .25em; vertical-align: .08em;
   }
+  .scroll { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: .85rem; margin-top: 1.25rem; }
   th, td { text-align: left; padding: .4rem .55rem; border-bottom: 1px solid var(--line); }
   th { font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
   td.score { font-variant-numeric: tabular-nums; }
   td.val { font-family: ui-monospace, Menlo, monospace; }
+  #rows .why { min-width: 15rem; }
   .why { color: var(--muted); font-size: .8rem; }
   .status { font-size: .85rem; color: var(--muted); margin-top: 1rem; }
   .status.err { color: var(--accent); }
@@ -107,8 +116,11 @@
     </p>
     <p class="privacy">
       Toàn bộ xử lý chạy trong trình duyệt của bạn, bằng WebAssembly. Văn bản
-      bạn dán vào <strong>không được gửi đi đâu cả</strong> — trang này không có
-      máy chủ nào để gửi tới.
+      bạn dán vào <strong>không được gửi đi đâu cả</strong>.
+    </p>
+    <p class="links">
+      <a href="https://hwanngo.github.io/vietpii/">Tài liệu và số đo</a>
+      <a href="https://github.com/hwanngo/vietpii">Mã nguồn</a>
     </p>
   </header>
 
@@ -146,20 +158,21 @@
 
   <section class="panel" style="margin-top:1.25rem">
     <h2>Chi tiết — <span id="count">0</span> thực thể</h2>
-    <table>
+    <div class="scroll"><table>
       <thead>
         <tr><th>Thực thể</th><th>Giá trị</th><th>Điểm</th><th>Vì sao</th></tr>
       </thead>
       <tbody id="rows"></tbody>
-    </table>
+    </table></div>
     <p class="status" id="status">Đang nạp WebAssembly…</p>
   </section>
 
   <footer>
-    vietpii là công cụ kỹ thuật, <strong>không phải tư vấn pháp lý</strong>. Dùng
+    Công cụ <strong>có thể bỏ sót hoặc bắt nhầm</strong>: hãy tự đọc lại trước khi
+    chia sẻ văn bản đã che. vietpii là công cụ kỹ thuật, <strong>không phải tư vấn pháp lý</strong>. Dùng
     vietpii không tự làm hệ thống của bạn tuân thủ Luật Bảo vệ dữ liệu cá nhân
     91/2025/QH15. Mọi ví dụ trên trang này là dữ liệu bịa, không phải thông tin
-    của người thật.
+    của người thật. <a href="pkg/NOTICE-THIRD-PARTY.txt">Giấy phép bên thứ ba</a>.
   </footer>
 </div>
 
@@ -174,7 +187,7 @@ Số CCCD: 001185123456
 Địa chỉ: số 45 đường Giải Phóng, phường Phương Mai, quận Đống Đa, Hà Nội
 Điện thoại: 0912 345 678
 Số hồ sơ: BV2026/04512 — Chi phí: 2.450.000 đồng`,
-  "Hóa đơn": `Xuất hóa đơn cho Công ty TNHH ABC, MST 0101243150
+  "Hóa đơn": `Xuất hóa đơn cho Công ty TNHH ABC, MST 0111111114
 Người nhận: Trần Văn Bình, MST cá nhân 001185123456
 Thẻ 4111111111111111, biển số 30A-123.45
 Hóa đơn 883834167084 trị giá 15.000.000 đồng`,
@@ -264,7 +277,7 @@ $("threshold").addEventListener("change", run);
 try {
   await init();
   ready = true;
-  $("version").textContent = "v" + version();
+  $("version").textContent = `v${version()} · dựng từ nhánh main`;
   status.textContent = `Sẵn sàng · ${describeEntities().length} loại thực thể · chạy cục bộ`;
   input.value = SAMPLES["Hồ sơ"];
   run();

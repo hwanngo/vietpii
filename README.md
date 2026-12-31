@@ -173,7 +173,7 @@ const engine = new Engine({ threshold: 0.4 });
 engine.analyze("SĐT 0912345678");   // charStart/charEnd là offset UTF-16 của JS
 ```
 
-Văn bản không rời khỏi máy người dùng. Demo: [`web/demo`](web/demo).
+Văn bản không rời khỏi máy người dùng. [Dùng thử](https://hwanngo.github.io/vietpii/demo/), mã ở [`web/demo`](web/demo).
 
 ### Node / TypeScript
 

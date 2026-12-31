@@ -1,8 +1,10 @@
 # Demo chạy trong trình duyệt
 
+Bản trên mạng: <https://hwanngo.github.io/vietpii/demo/>, do `.github/workflows/pages.yml`
+dựng lại ở mỗi lần đẩy lên `main`. Chạy tại máy:
+
 ```bash
-./crates/vietpii-wasm/build.sh                      # dựng pkg/
-cp crates/vietpii-wasm/pkg/vietpii.js crates/vietpii-wasm/pkg/vietpii_bg.wasm web/demo/pkg/
+web/demo/build.sh
 python3 -m http.server -d web/demo 8080
 ```
 

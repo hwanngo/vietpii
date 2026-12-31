@@ -29,6 +29,7 @@ nguyên PII mà không báo ở Python. Xem mục Sửa.
 - Báo thừa ít hơn: nhãn biểu mẫu gõ không dấu (`HO VA TEN`, `HO CHIEU`, `MA GD`) không còn là tên người;
   `khóa 2014`, `quyển 2021` và `created_at` đứng sau một ngày sinh không còn là ngày sinh; mã giao dịch, hóa đơn,
   `ref=` cạnh tên ngân hàng không còn là số tài khoản; cột MSSV không còn là hộ chiếu.
+- Trang dùng thử trong trình duyệt: <https://hwanngo.github.io/vietpii/demo/>.
 - CLI `--key-file`: đọc khóa HMAC từ tệp, để khóa không hiện trong danh sách tiến trình.
 - `vietpii-llm`: `last_error()` cho biết lần gọi model gần nhất hỏng vì sao.
 - Logo cho dự án, hiện ở README các gói, docs.rs và gói NuGet.

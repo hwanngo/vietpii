@@ -8,6 +8,7 @@ __pycache__/
 /python/**/dist
 /python/**/*.egg-info
 /web/demo/pkg
+/docs/demo
 /models/*.onnx
 /out
 /fuzz/artifacts

@@ -1,0 +1,70 @@
+name: pages
+
+# Trang https://hwanngo.github.io/vietpii/ gồm tài liệu trong docs/ và demo ở /demo/.
+# Wasm được dựng từ chính commit này chứ không commit vào kho, nên demo luôn khớp
+# mã trên main.
+#
+# Cần một lần cài đặt trong kho: Settings → Pages → Source = "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Không huỷ giữa chừng: một lần triển khai dở có thể để trang ở trạng thái lỗi.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build site · dựng trang
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: wasm-pack@0.15.1
+      # Chép vào docs/ trước khi Jekyll chạy: file không có front matter được
+      # Jekyll chép nguyên.
+      - run: web/demo/build.sh docs/demo
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: docs
+          destination: _site
+      # Thiếu một trong mấy file này thì trang vẫn triển khai "xanh" mà hỏng.
+      - name: trang có đủ tài liệu và demo
+        run: |
+          set -euo pipefail
+          for f in index.html architecture.html assets/css/style.css assets/logo/vietpii-icon.svg \
+                   demo/index.html demo/pkg/vietpii.js demo/pkg/vietpii_bg.wasm; do
+            test -s "_site/$f" || { echo "::error::thiếu $f"; exit 1; }
+          done
+          cmp web/demo/index.html _site/demo/index.html
+          cmp crates/vietpii-wasm/pkg/vietpii_bg.wasm _site/demo/pkg/vietpii_bg.wasm
+      - uses: actions/upload-pages-artifact@v5
+
+  deploy:
+    name: deploy · đưa lên GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
