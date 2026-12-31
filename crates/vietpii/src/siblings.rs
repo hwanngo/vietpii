@@ -155,10 +155,16 @@ pub(crate) fn add(text: &str, runs: &[DigitRun<'_>], found: &mut Vec<Finding>, t
     // `sinh viên năm nhất đỗ cát tường vi, 14.2.2006, cần tìm phòng`: không nhãn, nhưng ngày đã xa.
     let dated: Vec<Range<usize>> = runs
         .iter()
-        .filter(|r| matches!(r.groups[0], 1 | 2) && text[..r.start].ends_with(", "))
         .filter(|r| {
-            crate::recognizers::plain_date(&text[r.start..])
-                .is_some_and(|(len, y)| len > 5 && crate::validate::is_past_or_present(y + 15))
+            // `, 14.2.2006`, hoặc trọn trong ngoặc: `nguyen phuoc quoc duy (09/04/1980)`.
+            let bracket = text[..r.start].ends_with(" (");
+            matches!(r.groups[0], 1 | 2)
+                && (bracket || text[..r.start].ends_with(", "))
+                && crate::recognizers::plain_date(&text[r.start..]).is_some_and(|(len, y)| {
+                    len > 5
+                        && crate::validate::is_past_or_present(y + 15)
+                        && (!bracket || text[r.start + len..].starts_with(')'))
+                })
         })
         .filter_map(|r| name_before(text, r.start - 2, true))
         .collect();

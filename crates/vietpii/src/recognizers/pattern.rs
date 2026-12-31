@@ -1090,6 +1090,22 @@ fn spaced_passport_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
     out.push(f);
 }
 
+/// Bảng điểm có cột đầu là mã sinh viên: `MSSV⇥Họ tên⏎B6954037⇥Doãn Tuyết Thúy`.
+fn in_a_column_of_codes(doc: &Doc<'_>, at: usize) -> bool {
+    /// Không truy ngược quá xa, để một bảng dài không tốn thời gian.
+    const BACK: usize = 1500;
+    if at == 0 || doc.text.as_bytes()[at - 1] != b'\n' {
+        return false;
+    }
+    let from = super::floor_boundary(doc.text, at.saturating_sub(BACK));
+    doc.folded(from..at).lines().any(|line| {
+        ["mssv", "ma sv", "ma sinh vien", "ma nv", "ma nhan vien"]
+            .iter()
+            .filter_map(|k| line.strip_prefix(k))
+            .any(|rest| rest.starts_with(['\t', '|', ',', ';', ' ']))
+    })
+}
+
 fn passport_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
     if w.raw.len() == 7 && w.raw.bytes().all(|b| b.is_ascii_digit()) {
         spaced_passport_at(doc, w, out);
@@ -1124,6 +1140,9 @@ fn passport_at(doc: &Doc<'_>, w: &Word<'_>, out: &mut Vec<Finding>) {
     // cùng bảy chữ số đã là một dạng khá riêng.
     let (b, note) =
         super::numeric::boost_in(doc, Entity::Passport, m.start()..m.end(), LEFT_WINDOW, 36);
+    if b == 0.0 && in_a_column_of_codes(doc, m.start()) {
+        return;
+    }
     let mut score = 0.20 + b;
     let mut f = Finding::new(
         Entity::Passport,

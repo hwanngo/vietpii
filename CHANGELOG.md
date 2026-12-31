@@ -24,6 +24,11 @@ nguyên PII mà không báo ở Python. Xem mục Sửa.
 
 ### Thêm
 
+- Nhận thêm ngày sinh: `Đỗ Sinh, sinh 14/11/2014`, `Nam, 15/12/1994`, `sinh tại Nghệ An ngày …`, ngày đã xa đứng
+  sát số hộ chiếu, `Cụ Lê Văn Tư (1945 - 2019)`.
+- Báo thừa ít hơn: nhãn biểu mẫu gõ không dấu (`HO VA TEN`, `HO CHIEU`, `MA GD`) không còn là tên người;
+  `khóa 2014`, `quyển 2021` và `created_at` đứng sau một ngày sinh không còn là ngày sinh; mã giao dịch, hóa đơn,
+  `ref=` cạnh tên ngân hàng không còn là số tài khoản; cột MSSV không còn là hộ chiếu.
 - CLI `--key-file`: đọc khóa HMAC từ tệp, để khóa không hiện trong danh sách tiến trình.
 - `vietpii-llm`: `last_error()` cho biết lần gọi model gần nhất hỏng vì sao.
 - Logo cho dự án, hiện ở README các gói, docs.rs và gói NuGet.

@@ -73,6 +73,7 @@ pub(crate) fn add(text: &str, found: &mut Vec<Finding>, threshold: f32) {
         .filter(|&i| found[i].entity == Entity::Person)
         .filter_map(|i| row_at(text, found, i))
         .collect();
+    beside_a_paper(text, found);
     if rows.is_empty() {
         return;
     }
@@ -156,9 +157,71 @@ pub(crate) fn add(text: &str, found: &mut Vec<Finding>, threshold: f32) {
     }
 }
 
+/// `b1234567 | 30/03/1962`, `30-08-1976 hộ chiếu C3186126`: ngày đã xa đứng sát số hộ chiếu
+/// kể cả khi không nhận ra tên.
+///
+/// Hộ chiếu có hạn mười năm, nên ngày cách nay từ 15 năm không thể là ngày cấp của nó. Số căn
+/// cước thì không tính: `CCCD … 13/09/2007 Nguyễn Văn An` không nói ngày ấy là ngày gì.
+fn beside_a_paper(text: &str, found: &mut Vec<Finding>) {
+    const LABELS: &[&str] = &["hộ chiếu", "ho chieu", "passport"];
+    const LONGEST: usize = 10;
+    let long_ago = |(len, year): &(usize, u32)| {
+        *len >= 8 && crate::validate::is_past_or_present(year + LONG_AGO)
+    };
+    let mut dates: Vec<(usize, usize)> = Vec::new();
+    for f in found.iter() {
+        if f.entity != Entity::Passport {
+            continue;
+        }
+        if let Some(at) = skip_gap(text, f.end).filter(|&at| at > f.end)
+            && let Some(date) = crate::recognizers::plain_date(&text[at..]).filter(long_ago)
+        {
+            dates.push((at, at + date.0));
+        }
+        let lo = crate::recognizers::floor_boundary(text, f.start.saturating_sub(40));
+        let gap: &[char] = &[' ', ',', ';', '|', '-', '–', ':', '(', ')'];
+        let mut left = text[lo..f.start].trim_end_matches(gap);
+        let lower = nfc_lower(left);
+        if lower.len() == left.len()
+            && let Some(l) = LABELS.iter().find(|l| lower.ends_with(*l))
+        {
+            left = left[..left.len() - l.len()].trim_end_matches(gap);
+        }
+        let end = lo + left.len();
+        let date = (8..=LONGEST).rev().find_map(|n| {
+            let at = end
+                .checked_sub(n)
+                .filter(|&at| at >= lo && text.is_char_boundary(at))?;
+            let alone = !text[..at].ends_with(|c: char| c.is_alphanumeric() || "/-.".contains(c));
+            (alone
+                && crate::recognizers::plain_date(&text[at..end])
+                    .filter(long_ago)?
+                    .0
+                    == n)
+                .then_some((at, end))
+        });
+        dates.extend(date);
+    }
+    for (start, end) in dates {
+        let i = found.partition_point(|f| f.start < start);
+        let taken = |f: &Finding| f.start < end && start < f.end;
+        if found.get(i).is_some_and(taken) || i > 0 && taken(&found[i - 1]) {
+            continue;
+        }
+        let raw = &text[start..end];
+        found.insert(
+            i,
+            Finding::new(Entity::DateOfBirth, start..end, SCORE, raw, "listed-births")
+                .note("không có nhãn, nhưng đã xa và đứng sát một số hộ chiếu"),
+        );
+    }
+}
+
 fn names_another_date(line: &str) -> bool {
     // `Đăng ký người phụ thuộc`: không phải ngày ký.
-    let line = nfc_lower(line).replace("đăng ký", "");
+    let line = nfc_lower(line)
+        .replace("đăng ký", "")
+        .replace("dang ky", "");
     // `nhan vien moi`: không phải `nhận`.
     let line = line
         .replace("nhan vien", "")
@@ -267,6 +330,15 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
         let line = text[from..at].rsplit('\n').next().unwrap_or("");
         vouched |= fold(&nfc_lower(line)).contains("sinh nhat");
     }
+    // `Cụ Lê Văn Tư (1945 - 2019)`: năm sinh và năm mất.
+    if len == 4 && text[..at].ends_with(" (") && after_an_honorific(text, found[person].start) {
+        let until = text[end..].trim_start_matches(' ');
+        vouched |= until.starts_with(['-', '–'])
+            && until
+                .trim_start_matches([' ', '-', '–'])
+                .split_once(')')
+                .is_some_and(|(year, _)| year.len() == 4 && bare_year(year).is_some());
+    }
     if len == 4 && text[..at].ends_with(" (") {
         vouched |= then_a_residence(&text[end..])
             || text[end..].starts_with(')') && lists_guests(text, found[person].start);
@@ -281,7 +353,11 @@ fn row_at(text: &str, found: &[Finding], person: usize) -> Option<Row> {
                 role.as_str(),
                 "lập" | "lap" | "ký" | "ky" | "duyệt" | "duyet"
             )
-            || age >= 2 && matches!(role.as_str(), "cháu" | "bé" | "con" | "chau" | "be");
+            || age >= 2
+                && matches!(
+                    role.as_str(),
+                    "cháu" | "bé" | "con" | "chau" | "be" | "hs" | "học sinh" | "hoc sinh"
+                );
     }
     // `Bệnh nhân Nguyễn Văn An 1985 vào viện`, `Họ tên: Nguyễn Văn An (1985)`.
     if len == 4
@@ -521,9 +597,11 @@ fn after_an_honorific(text: &str, at: usize) -> bool {
         .next()
         .unwrap_or("");
     let word = nfc_lower(word);
-    ["ông", "bà", "anh", "chị", "em", "cháu", "bé", "cô", "chú"]
-        .iter()
-        .any(|h| is_word(&word, h))
+    [
+        "ông", "bà", "anh", "chị", "em", "cháu", "bé", "cô", "chú", "cụ",
+    ]
+    .iter()
+    .any(|h| is_word(&word, h))
 }
 
 /// Bỏ qua dấu ngăn giữa hai trường; `None` khi gặp hết dòng.

@@ -5377,3 +5377,20 @@ Khoảng 660.000 văn bản bị phá ngẫu nhiên (chèn ký tự ẩn, tách 
 nào, và quét theo lô cho kết quả y như quét từng văn bản.
 
 **Chưa kiểm.** Phần sửa ở `ner/mod.rs` chưa biên dịch trên máy phát triển vì thiếu crate tải về; job `ner-build` sẽ kiểm.
+
+## 90. Bớt báo thừa ở nhãn biểu mẫu và ngày tháng (2026-12-31)
+
+| Phép đo | Mục 89 | Nay |
+|---|---|---|
+| Bộ 10.000 đoạn: lộ hẳn / báo thừa | 353 / 502 | 344 / 394 |
+| Bộ mục 88, nửa A: lộ hẳn / báo thừa | 36 / 125 | 36 / 107 |
+| Bộ mục 88, nửa B (kín): lộ hẳn / báo thừa | 156 / 158 | 155 / 148 |
+| Bộ viết tay `eval/external` | | từng kết quả y hệt |
+
+Trên bộ 10.000 đoạn và nửa A, không kết quả đúng nào bị mất.
+
+**Phần kín gần như không bớt lộ.** 132 cách viết ngày sinh và số tài khoản tự nghĩ ra giảm từ 35 xuống 16 chỗ trượt, nhưng
+nửa B chỉ bớt một chỗ lộ. Nửa B còn lộ nhiều nhất ở ngày sinh (58), tên (39) và số tài khoản (30).
+
+**Đã thử và bỏ.** Coi ngày đã xa đứng cạnh số căn cước là ngày sinh: thêm 108 chỗ báo thừa trên bộ sinh
+(`CCCD … 13/09/2007 Nguyễn Văn An` không nói ngày ấy là ngày gì). Chỉ giữ cho số hộ chiếu.
